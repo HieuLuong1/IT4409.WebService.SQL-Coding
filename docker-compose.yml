@@ -1,0 +1,43 @@
+# PostgreSQL cho môi trường phát triển: docker compose up -d
+#   db          — CSDL chính của ứng dụng
+#   sandbox-db  — CSDL riêng để chạy SQL của sinh viên khi chấm bài
+name: sql-arena
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-sqlarena}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Thiếu POSTGRES_PASSWORD trong .env}
+      POSTGRES_DB: ${POSTGRES_DB:-sqlarena}
+    ports:
+      - "${APP_DB_PORT:-5433}:5432"
+    volumes:
+      - app_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      retries: 10
+
+  sandbox-db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sandbox_admin
+      POSTGRES_PASSWORD: ${SANDBOX_ADMIN_PASSWORD:?Thiếu SANDBOX_ADMIN_PASSWORD trong .env}
+      POSTGRES_DB: sqlarena_sandbox
+      SANDBOX_RUNNER_PASSWORD: ${SANDBOX_RUNNER_PASSWORD:?Thiếu SANDBOX_RUNNER_PASSWORD trong .env}
+    ports:
+      - "${SANDBOX_DB_PORT:-5434}:5432"
+    volumes:
+      - ./docker/sandbox-db/init:/docker-entrypoint-initdb.d:ro
+      - sandbox_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sandbox_admin -d sqlarena_sandbox"]
+      interval: 5s
+      retries: 10
+
+volumes:
+  app_db_data:
+  sandbox_db_data:

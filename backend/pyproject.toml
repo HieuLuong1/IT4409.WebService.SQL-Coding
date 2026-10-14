@@ -1,0 +1,30 @@
+[project]
+name = "sql-arena-backend"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi[standard]>=0.143",
+    "sqlalchemy>=2.1",
+    "alembic>=1.20",
+    "psycopg[binary]>=3.3",
+    "pydantic-settings>=2.15",
+]
+
+[dependency-groups]
+dev = ["pytest>=9.0", "ruff>=0.17"]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["alembic/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["B008"]  # FastAPI dùng Depends() làm giá trị mặc định
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
