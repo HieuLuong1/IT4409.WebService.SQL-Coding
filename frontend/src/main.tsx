@@ -1,27 +1,52 @@
 import { StrictMode } from 'react'
+import '@/styles/global.css'
 import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { App as AntApp, ConfigProvider } from 'antd'
 import viVN from 'antd/locale/vi_VN'
 import { createBrowserRouter, Navigate, RouterProvider } from 'react-router'
 import { App } from '@/App'
-import { RoomsPage } from '@/features/rooms/RoomsPage'
+import { DatabasesWorkspace } from '@/features/databases/DatabasesWorkspace'
+import { RoomDetail } from '@/features/rooms/RoomDetail'
+import { RoomsWorkspace } from '@/features/rooms/RoomsWorkspace'
+import { StudentWorkspace } from '@/features/practice/StudentWorkspace'
+import { QuestionsWorkspace } from '@/features/questions/QuestionsWorkspace'
+import { PracticeRoomsPage } from '@/features/practice/PracticeRoomsPage'
+import { ExamRoomsPage } from '@/features/exams/ExamRoomsPage'
 
 // Khai báo route ở đây; mỗi trang nằm trong src/features/<module>/
 const router = createBrowserRouter([
+  { path: '/', element: <Navigate to="/workspace" replace /> },
   {
-    path: '/',
+    path: '/workspace',
     element: <App />,
     children: [
-      { index: true, element: <Navigate to="/rooms" replace /> },
-      { path: 'rooms', element: <RoomsPage /> },
+      { index: true, element: <RoomsWorkspace /> },
+      { path: 'practice', element: <PracticeRoomsPage /> },
+      { path: 'exams', element: <ExamRoomsPage /> },
+      { path: 'rooms/:id', element: <RoomDetail /> },
+      { path: 'databases', element: <DatabasesWorkspace /> },
+      { path: 'questions', element: <QuestionsWorkspace /> },
+      { path: 'student/:id', element: <StudentWorkspace /> },
     ],
   },
+  { path: '*', element: <Navigate to="/workspace" replace /> },
 ])
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <ConfigProvider locale={viVN}>
+    <ConfigProvider
+      locale={viVN}
+      theme={{
+        token: {
+          colorPrimary: '#b61024',
+          colorError: '#b61024',
+          borderRadius: 8,
+          controlHeight: 40,
+          fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+        },
+      }}
+    >
       <AntApp>
         <QueryClientProvider client={new QueryClient()}>
           <RouterProvider router={router} />

@@ -1,5 +1,9 @@
 # Ứng dụng thi lập trình SQL có tích hợp AI
 
+**Frontend QueryX:** [hướng dẫn giao diện tạo phòng, database và câu hỏi](docs/queryx-frontend.md).
+Chạy PostgreSQL chính, backend và frontend rồi mở `/workspace`; dữ liệu được lưu qua API
+vào các bảng hiện có. Không thay đổi cấu trúc SQL của nhóm.
+
 ## 1. Giới thiệu dự án
 
 Đây là hệ thống web giúp sinh viên ôn tập lý thuyết, luyện viết truy vấn SQL (PostgreSQL) và thi SQL. Bài làm được chấm tự động bằng cách so kết quả truy vấn với đáp án của giảng viên.
