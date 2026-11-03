@@ -1,6 +1,9 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { App as AntApp } from 'antd'
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
+import { Link, matchPath, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
+import { useRealtimeChannel } from '@/api/realtime'
+import { workspaceSocketPath } from '@/api/workspace-realtime'
+import type { WorkspaceEvent } from '@/api/workspace-realtime'
 import { Icon } from '@/components/queryx/Icon'
 import { RoomEditor } from '@/features/rooms/RoomEditor'
 import { apiError, blankRoom, workspaceApi } from '@/features/rooms/model'
@@ -31,37 +34,70 @@ export function QueryXLayout() {
   const location = useLocation()
   const navigate = useNavigate()
   const student = location.pathname.includes('/student/')
+  const roomMatch = matchPath('/workspace/:page/:id', location.pathname)
+  const activeRoomId =
+    roomMatch && ['rooms', 'student'].includes(roomMatch.params.page || '')
+      ? roomMatch.params.id
+      : undefined
+  const mounted = useRef(false)
+  const refreshState = useRef<{ pending: Promise<void> | null; again: boolean }>({
+    pending: null,
+    again: false,
+  })
   const notify = (text: string) => {
     void message.info(text)
   }
-  const refresh = useCallback(async () => {
-    try {
-      setRooms(await workspaceApi.rooms())
-      setError('')
-    } catch (error) {
-      setError(apiError(error))
-      throw error
-    } finally {
-      setLoading(false)
-    }
+  const refresh = useCallback((): Promise<void> => {
+    const state = refreshState.current
+    state.again = true
+    if (state.pending) return state.pending
+    // Nếu có commit mới khi GET đang chạy, đọc lại sau GET đó để tránh ghi đè dữ liệu mới.
+    state.pending = (async () => {
+      try {
+        do {
+          state.again = false
+          const data = await workspaceApi.rooms()
+          if (mounted.current) {
+            setRooms(data)
+            setError('')
+          }
+        } while (state.again && mounted.current)
+      } catch (error) {
+        if (mounted.current) setError(apiError(error))
+        throw error
+      } finally {
+        state.pending = null
+        if (mounted.current) setLoading(false)
+      }
+    })()
+    return state.pending
   }, [])
   useEffect(() => {
-    let active = true
-    workspaceApi
-      .rooms()
-      .then((data) => {
-        if (active) setRooms(data)
-      })
-      .catch((error) => {
-        if (active) setError(apiError(error))
-      })
-      .finally(() => {
-        if (active) setLoading(false)
-      })
+    mounted.current = true
+    void refresh().catch(() => {})
     return () => {
-      active = false
+      mounted.current = false
     }
-  }, [])
+  }, [refresh])
+  const connection = useRealtimeChannel<WorkspaceEvent>(
+    workspaceSocketPath(activeRoomId),
+    (event) => {
+      if (event.type === 'error') {
+        setError(event.data.message)
+        return
+      }
+      if (activeRoomId && event.roomId !== activeRoomId) return
+      if (event.type === 'room_snapshot' && !refreshState.current.pending) {
+        setRooms((previous) =>
+          previous.some((room) => room.id === event.data.id)
+            ? previous.map((room) => (room.id === event.data.id ? event.data : room))
+            : [event.data, ...previous],
+        )
+      }
+      // Sự kiện là thông báo commit; REST/snapshot luôn là nguồn trạng thái mới nhất.
+      void refresh().catch(() => {})
+    },
+  )
   async function saveRoom(room: Room, design?: RoomDesign) {
     try {
       const saved = await workspaceApi.save(room)
@@ -222,12 +258,20 @@ export function QueryXLayout() {
             </div>
           )}
           <div className="qx-connection-status">
-            <span className={`qx-dot ${loading || error ? 'amber' : 'green'}`} />
+            <span
+              className={`qx-dot ${loading || error || connection !== 'open' ? 'amber' : 'green'}`}
+            />
             {loading
               ? 'Đang tải dữ liệu…'
               : error
                 ? 'Chưa thể đồng bộ dữ liệu'
-                : 'Dữ liệu đã đồng bộ'}
+                : connection === 'open'
+                  ? 'Dữ liệu đã đồng bộ · Đang nhận cập nhật trực tiếp'
+                  : connection === 'closed'
+                    ? 'Kết nối trực tiếp đã đóng · Tải lại trang để kết nối lại'
+                    : connection === 'reconnecting'
+                      ? 'Đang kết nối lại · Dữ liệu sẽ được đồng bộ khi kết nối phục hồi'
+                      : 'Đang kết nối cập nhật trực tiếp…'}
           </div>
           {loading ? (
             <div className="qx-panel qx-empty" role="status">

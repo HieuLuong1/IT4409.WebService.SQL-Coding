@@ -17,26 +17,44 @@ from app.core.config import settings
 class RealtimeHub:
     def __init__(self) -> None:
         self._channels: dict[str, set[WebSocket]] = defaultdict(set)
+        self._send_locks: dict[WebSocket, asyncio.Lock] = {}
 
     def subscribe(self, channel: str, websocket: WebSocket) -> None:
         self._channels[channel].add(websocket)
+        self._send_locks.setdefault(websocket, asyncio.Lock())
 
     def unsubscribe(self, channel: str, websocket: WebSocket) -> None:
-        self._channels[channel].discard(websocket)
+        sockets = self._channels.get(channel)
+        if sockets is not None:
+            sockets.discard(websocket)
+            if not sockets:
+                self._channels.pop(channel, None)
+        if not any(websocket in sockets for sockets in self._channels.values()):
+            self._send_locks.pop(websocket, None)
+
+    async def send(self, websocket: WebSocket, message: dict[str, Any]) -> None:
+        """Tuần tự hóa snapshot, heartbeat và sự kiện trên cùng kết nối."""
+        lock = self._send_locks.setdefault(websocket, asyncio.Lock())
+        async with asyncio.timeout(10), lock:
+            await websocket.send_json(message)
 
     async def publish(self, channel: str, message: dict[str, Any]) -> None:
-        sockets = list(self._channels[channel])
+        sockets = list(self._channels.get(channel, ()))
         results = await asyncio.gather(
-            *(ws.send_json(message) for ws in sockets), return_exceptions=True
+            *(self.send(ws, message) for ws in sockets), return_exceptions=True
         )
         for ws, result in zip(sockets, results, strict=True):
             if isinstance(result, Exception):
                 self.unsubscribe(channel, ws)  # bỏ kết nối đã đứt
+                try:
+                    async with asyncio.timeout(2):
+                        await ws.close(code=1013)
+                except (OSError, RuntimeError, TimeoutError):
+                    pass
 
     def publish_from_thread(self, channel: str, message: dict[str, Any]) -> None:
         """Gọi từ endpoint đồng bộ (def) — FastAPI chạy chúng trong worker thread."""
-        if self._channels[channel]:
-            anyio.from_thread.run(self.publish, channel, message)
+        anyio.from_thread.run(self.publish, channel, message)
 
 
 hub = RealtimeHub()

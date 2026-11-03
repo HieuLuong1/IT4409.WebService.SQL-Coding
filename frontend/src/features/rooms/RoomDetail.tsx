@@ -7,6 +7,7 @@ import { dateLabel } from './model'
 import { RoomBadge } from './components/RoomBadge'
 import { RoomMissing } from './components/RoomMissing'
 import { SubmissionList } from './components/SubmissionList'
+import { RoomAttempts } from './components/RoomAttempts'
 export function RoomDetail() {
   const { id } = useParams()
   const { rooms, designs, editRoom, saveRoom, removeRoom } = useWorkspace()
@@ -153,6 +154,7 @@ export function RoomDetail() {
           </div>
         </section>
       </div>
+      <RoomAttempts room={room} />
       <section className="qx-panel qx-submissions">
         <div className="qx-panel-heading">
           <h2>
