@@ -2021,6 +2021,28 @@
 .qx-room-design-summary {
   margin-bottom: 22px;
 }
+.qx-room-attempts {
+  margin-bottom: 22px;
+}
+.qx-attempts-scroll {
+  overflow-x: auto;
+}
+.qx-attempts-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 12px;
+}
+.qx-attempts-table th,
+.qx-attempts-table td {
+  padding: 12px;
+  border-bottom: 1px solid #eee5df;
+  white-space: nowrap;
+}
+.qx-attempts-table th {
+  color: #79635c;
+  font-weight: 600;
+}
 .qx-design-summary {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

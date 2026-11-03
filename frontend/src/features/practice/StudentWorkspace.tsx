@@ -10,6 +10,11 @@ import { SubmissionList } from '@/features/rooms/components/SubmissionList'
 
 export function StudentWorkspace() {
   const { id } = useParams()
+  return <StudentRoomWorkspace key={id} />
+}
+
+function StudentRoomWorkspace() {
+  const { id } = useParams()
   const { rooms, designs, refresh } = useWorkspace()
   const room = rooms.find((r) => r.id === id)
   const [students, setStudents] = useState<Student[]>([])
@@ -46,7 +51,7 @@ export function StudentWorkspace() {
           code,
         ),
       )
-      await refresh()
+      await refresh().catch(() => {})
     } catch (error) {
       setError(apiError(error))
     } finally {
@@ -61,7 +66,7 @@ export function StudentWorkspace() {
     setSuccess('')
     try {
       await workspaceApi.submit(attempt, question.id, query)
-      await refresh()
+      await refresh().catch(() => {})
       setSuccess('Đã lưu bài nộp vào PostgreSQL. Chưa chấm điểm.')
     } catch (error) {
       setError(apiError(error))

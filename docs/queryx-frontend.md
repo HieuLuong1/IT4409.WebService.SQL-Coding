@@ -73,6 +73,10 @@ với lượt làm không được xóa hoặc đổi tên. Không cung cấp AP
 
 ## Những phần chưa tích hợp
 
+WebSocket đã tích hợp vào luồng workspace thật: xem [workspace-realtime.md](workspace-realtime.md)
+cho endpoint, sự kiện, reconnect và giới hạn triển khai. Trang chi tiết phòng cập nhật
+lượt làm/bài nộp trực tiếp sau khi API ghi PostgreSQL thành công.
+
 - Chưa có room_type, chủ đề, người tạo hoặc SQL khởi tạo trong database. Các trường này
   nằm ở bản thiết kế local `queryx.room-designs.v1`; luôn có nhãn chưa đồng bộ máy chủ.
   Trang /workspace/practice và /workspace/exams lọc theo bản thiết kế đó. Phòng từ database

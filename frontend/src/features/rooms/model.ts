@@ -26,6 +26,16 @@ export interface Submission {
   score: number | null
   createdAt: string
 }
+export interface RoomAttempt {
+  id: string
+  roomId: string
+  userId: string
+  studentName: string
+  databaseId: string | null
+  startedAt: string
+  submissionCount: number
+  lastSubmittedAt: string | null
+}
 export interface Room {
   id: string
   code: string
@@ -41,6 +51,7 @@ export interface Room {
   databases: PracticeDatabase[]
   questions: Question[]
   submissions: Submission[]
+  attempts?: RoomAttempt[]
 }
 export interface Student {
   id: number

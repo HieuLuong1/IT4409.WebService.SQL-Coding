@@ -24,10 +24,24 @@ def room_record(db: Session, room_id: int, *, lock=False):
     return result[0]
 
 
-def list_rooms(db: Session):
-    rooms = rows(db, "SELECT * FROM practice_rooms ORDER BY created_at DESC, room_id DESC")
-    databases = rows(db, "SELECT * FROM practice_databases ORDER BY database_id")
-    questions = rows(db, "SELECT * FROM sql_questions ORDER BY question_order, question_id")
+def list_rooms(db: Session, room_id: int | None = None):
+    # Snapshot của phòng chỉ đọc dữ liệu thuộc phòng đó.
+    params = {"room_id": room_id}
+    room_filter = " WHERE room_id=:room_id" if room_id is not None else ""
+    rooms = rows(
+        db,
+        "SELECT * FROM practice_rooms" + room_filter + " ORDER BY created_at DESC, room_id DESC",
+        **params,
+    )
+    databases = rows(
+        db, "SELECT * FROM practice_databases" + room_filter + " ORDER BY database_id", **params
+    )
+    questions = rows(
+        db,
+        "SELECT * FROM sql_questions" + room_filter + " ORDER BY question_order, question_id",
+        **params,
+    )
+    attempt_filter = " WHERE a.room_id=:room_id" if room_id is not None else ""
     submissions = rows(
         db,
         """
@@ -35,11 +49,33 @@ def list_rooms(db: Session):
         FROM submissions s JOIN practice_attempts a ON a.attempt_id=s.attempt_id
         JOIN users u ON u.user_id=a.user_id
         LEFT JOIN students st ON st.student_id=a.user_id
-        ORDER BY s.submitted_at, s.submission_id
-    """,
+    """
+        + attempt_filter
+        + " ORDER BY s.submitted_at, s.submission_id",
+        **params,
     )
     members = rows(
-        db, "SELECT room_id, count(*) AS total FROM practice_room_members GROUP BY room_id"
+        db,
+        "SELECT room_id, count(*) AS total FROM practice_room_members"
+        + room_filter
+        + " GROUP BY room_id",
+        **params,
+    )
+    attempts = rows(
+        db,
+        """
+        SELECT a.*, COALESCE(st.fullname, u.username) AS student_name,
+               count(s.submission_id) AS submission_count, max(s.submitted_at) AS last_submitted_at
+        FROM practice_attempts a JOIN users u ON u.user_id=a.user_id
+        LEFT JOIN students st ON st.student_id=a.user_id
+        LEFT JOIN submissions s ON s.attempt_id=a.attempt_id
+        """
+        + attempt_filter
+        + """
+        GROUP BY a.attempt_id, st.fullname, u.username
+        ORDER BY a.start_at DESC, a.attempt_id DESC
+        """,
+        **params,
     )
     member_counts = {m["room_id"]: m["total"] for m in members}
     return [
@@ -55,6 +91,20 @@ def list_rooms(db: Session):
             "endsAt": r["end_time"],
             "createdAt": r["created_at"],
             "memberCount": member_counts.get(r["room_id"], 0),
+            "attempts": [
+                {
+                    "id": str(a["attempt_id"]),
+                    "roomId": str(a["room_id"]),
+                    "userId": str(a["user_id"]),
+                    "studentName": a["student_name"],
+                    "databaseId": str(a["database_id"]) if a["database_id"] is not None else None,
+                    "startedAt": a["start_at"],
+                    "submissionCount": a["submission_count"],
+                    "lastSubmittedAt": a["last_submitted_at"],
+                }
+                for a in attempts
+                if a["room_id"] == r["room_id"]
+            ],
             "databases": [
                 {
                     "id": str(d["database_id"]),
@@ -98,8 +148,10 @@ def list_rooms(db: Session):
 
 
 def get_room(db, room_id):
-    room_record(db, room_id)
-    return next(r for r in list_rooms(db) if r["id"] == str(room_id))
+    rooms = list_rooms(db, room_id)
+    if not rooms:
+        raise HTTPException(404, "Không tìm thấy phòng.")
+    return rooms[0]
 
 
 def save_room(db: Session, data: RoomInput, room_id: int | None = None):
@@ -229,8 +281,9 @@ def save_room(db: Session, data: RoomInput, room_id: int | None = None):
                 unlock=:unlock WHERE question_id=:id"""),
                 values,
             )
+    room = get_room(db, room_id)
     db.commit()
-    return get_room(db, room_id)
+    return room
 
 
 def delete_room(db: Session, room_id: int):
@@ -314,4 +367,8 @@ def submit(db, attempt_id: int, data: SubmissionInput):
         },
     ).scalar_one()
     db.commit()
-    return {"id": str(submission_id), "message": "Đã lưu bài nộp. Đang chờ tích hợp chấm SQL."}
+    return {
+        "id": str(submission_id),
+        "roomId": str(room["room_id"]),
+        "message": "Đã lưu bài nộp. Đang chờ tích hợp chấm SQL.",
+    }
