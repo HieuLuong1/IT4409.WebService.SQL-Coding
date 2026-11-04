@@ -1,0 +1,189 @@
+-- ========================================================
+-- 1. HỆ THỐNG NGƯỜI DÙNG & PHÂN QUYỀN (USER & SUBTYPES)
+-- ========================================================
+
+CREATE TABLE roles (
+    role_id SERIAL PRIMARY KEY,
+    role_name VARCHAR(50) NOT NULL UNIQUE,
+    note TEXT
+);
+
+CREATE TABLE users (
+    user_id SERIAL PRIMARY KEY,
+    username VARCHAR(100) NOT NULL UNIQUE,
+    password_hash VARCHAR(255) NOT NULL,
+    role_id INT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_users_role FOREIGN KEY (role_id) REFERENCES roles (role_id) ON DELETE RESTRICT
+);
+
+-- Thực thể con: Teacher (Is a)
+CREATE TABLE teachers (
+    teacher_id INT PRIMARY KEY,
+    identity_id VARCHAR(50) UNIQUE,
+    fullname VARCHAR(150) NOT NULL,
+    gender VARCHAR(10),
+    CONSTRAINT fk_teachers_user FOREIGN KEY (teacher_id) REFERENCES users (user_id) ON DELETE CASCADE
+);
+
+-- Thực thể con: Student (Is a)
+CREATE TABLE students (
+    student_id INT PRIMARY KEY,
+    fullname VARCHAR(150) NOT NULL,
+    major VARCHAR(100),
+    CONSTRAINT fk_students_user FOREIGN KEY (student_id) REFERENCES users (user_id) ON DELETE CASCADE
+);
+
+-- ========================================================
+-- 2. HỌC LIỆU: BÀI GIẢNG, CHƯƠNG, SLIDE & CÂU HỎI LÝ THUYẾT
+-- ========================================================
+
+CREATE TABLE lectures (
+    lecturer_id SERIAL PRIMARY KEY,
+    title VARCHAR(255) NOT NULL,
+    description TEXT,
+    created_by INT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_lectures_user FOREIGN KEY (created_by) REFERENCES users (user_id) ON DELETE SET NULL
+);
+
+CREATE TABLE chapters (
+    chapter_id SERIAL PRIMARY KEY,
+    lecturer_id INT NOT NULL,
+    title VARCHAR(255) NOT NULL,
+    chapter_order INT NOT NULL,
+    CONSTRAINT fk_chapters_lecture FOREIGN KEY (lecturer_id) REFERENCES lectures (lecturer_id) ON DELETE CASCADE
+);
+
+CREATE TABLE slides (
+    slide_id SERIAL PRIMARY KEY,
+    chapter_id INT NOT NULL,
+    title VARCHAR(255) NOT NULL,
+    url TEXT NOT NULL,
+    CONSTRAINT fk_slides_chapter FOREIGN KEY (chapter_id) REFERENCES chapters (chapter_id) ON DELETE CASCADE
+);
+
+CREATE TABLE theory_questions (
+    question_id SERIAL PRIMARY KEY,
+    chapter_id INT NOT NULL,
+    content TEXT NOT NULL,
+    options JSONB NOT NULL,                 -- Lưu danh sách các đáp án A, B, C, D
+    correct_option VARCHAR(50) NOT NULL,
+    source VARCHAR(255),
+    status VARCHAR(50) DEFAULT 'active',
+    slide_checkpoint INT,                   -- Vị trí checkpoint trên slide (nếu có)
+    CONSTRAINT fk_theory_questions_chapter FOREIGN KEY (chapter_id) REFERENCES chapters (chapter_id) ON DELETE CASCADE
+);
+
+-- ========================================================
+-- 3. PHIÊN ÔN TẬP LÝ THUYẾT (SESSION REVISION)
+-- ========================================================
+
+CREATE TABLE session_revisions (
+    session_id SERIAL PRIMARY KEY,
+    user_id INT NOT NULL,
+    chapter_id INT NOT NULL,
+    start_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    end_at TIMESTAMP,
+    CONSTRAINT fk_sessions_user FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE,
+    CONSTRAINT fk_sessions_chapter FOREIGN KEY (chapter_id) REFERENCES chapters (chapter_id) ON DELETE CASCADE
+);
+
+-- Quan hệ n-n giữa SessionRevision và TheoryQuestion (Include)
+CREATE TABLE session_revision_questions (
+    session_id INT NOT NULL,
+    question_id INT NOT NULL,
+    question_order INT,
+    PRIMARY KEY (session_id, question_id),
+    CONSTRAINT fk_srq_session FOREIGN KEY (session_id) REFERENCES session_revisions (session_id) ON DELETE CASCADE,
+    CONSTRAINT fk_srq_question FOREIGN KEY (question_id) REFERENCES theory_questions (question_id) ON DELETE CASCADE
+);
+
+-- ========================================================
+-- 4. PHÒNG THỰC HÀNH & BÀI TẬP SQL (PRACTICE ROOM)
+-- ========================================================
+
+CREATE TABLE practice_rooms (
+    room_id SERIAL PRIMARY KEY,
+    room_code VARCHAR(50) NOT NULL UNIQUE,
+    title VARCHAR(255) NOT NULL,
+    description TEXT,
+    visibility VARCHAR(20) DEFAULT 'public', -- 'public', 'private'
+    status VARCHAR(50) DEFAULT 'open',
+    duration INT,                            -- Thời lượng làm bài (phút)
+    start_time TIMESTAMP,
+    end_time TIMESTAMP,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Thành viên tham gia phòng (Join: User <-> PracticeRoom)
+CREATE TABLE practice_room_members (
+    room_id INT NOT NULL,
+    user_id INT NOT NULL,
+    joined_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (room_id, user_id),
+    CONSTRAINT fk_prm_room FOREIGN KEY (room_id) REFERENCES practice_rooms (room_id) ON DELETE CASCADE,
+    CONSTRAINT fk_prm_user FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE
+);
+
+-- Database mẫu dùng cho bài thực hành SQL
+CREATE TABLE practice_databases (
+    database_id SERIAL PRIMARY KEY,
+    room_id INT NOT NULL,
+    schema_name VARCHAR(100) NOT NULL,
+    note TEXT,
+    CONSTRAINT fk_pdb_room FOREIGN KEY (room_id) REFERENCES practice_rooms (room_id) ON DELETE CASCADE
+);
+
+CREATE TABLE sql_questions (
+    question_id SERIAL PRIMARY KEY,
+    room_id INT NOT NULL,
+    content TEXT NOT NULL,
+    reference_sql TEXT,
+    expected_result JSONB,
+    points NUMERIC(5, 2) DEFAULT 0,
+    question_order INT,
+    unlock BOOLEAN DEFAULT FALSE,
+    CONSTRAINT fk_sql_questions_room FOREIGN KEY (room_id) REFERENCES practice_rooms (room_id) ON DELETE CASCADE
+);
+
+-- ========================================================
+-- 5. LƯỢT LÀM BÀI & BÀI NỘP (ATTEMPTS & SUBMISSIONS)
+-- ========================================================
+
+-- Chú ý: Quan hệ User - PracticeAttempt là 1-N (user_id nằm trong practice_attempts)
+CREATE TABLE practice_attempts (
+    attempt_id SERIAL PRIMARY KEY,
+    room_id INT NOT NULL,
+    user_id INT NOT NULL,                     -- 1 user có nhiều attempts
+    database_id INT,                          -- Gắn với database instance/schema đã khởi tạo
+    start_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    total_score NUMERIC(5, 2) DEFAULT 0,
+    violation_count INT DEFAULT 0,
+    CONSTRAINT fk_pa_room FOREIGN KEY (room_id) REFERENCES practice_rooms (room_id) ON DELETE CASCADE,
+    CONSTRAINT fk_pa_user FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE,
+    CONSTRAINT fk_pa_database FOREIGN KEY (database_id) REFERENCES practice_databases (database_id) ON DELETE SET NULL
+);
+
+CREATE TABLE submissions (
+    submission_id SERIAL PRIMARY KEY,
+    attempt_id INT NOT NULL,
+    question_id INT NOT NULL,
+    submitted_sql TEXT NOT NULL,
+    is_correct BOOLEAN DEFAULT FALSE,
+    score NUMERIC(5, 2) DEFAULT 0,
+    submitted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_submissions_attempt FOREIGN KEY (attempt_id) REFERENCES practice_attempts (attempt_id) ON DELETE CASCADE,
+    CONSTRAINT fk_submissions_question FOREIGN KEY (question_id) REFERENCES sql_questions (question_id) ON DELETE CASCADE
+);
+
+-- ========================================================
+-- 6. INDEXES HỖ TRỢ TRUY VẤN NHANH
+-- ========================================================
+CREATE INDEX idx_users_username ON users (username);
+CREATE INDEX idx_practice_attempts_user ON practice_attempts (user_id);
+CREATE INDEX idx_practice_attempts_room ON practice_attempts (room_id);
+CREATE INDEX idx_submissions_attempt ON submissions (attempt_id);
+CREATE INDEX idx_submissions_question ON submissions (question_id);
+CREATE INDEX idx_chapters_lecture ON chapters (lecturer_id);
+CREATE INDEX idx_slides_chapter ON slides (chapter_id);
