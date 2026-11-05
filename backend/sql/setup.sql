@@ -187,3 +187,73 @@ CREATE INDEX idx_submissions_attempt ON submissions (attempt_id);
 CREATE INDEX idx_submissions_question ON submissions (question_id);
 CREATE INDEX idx_chapters_lecture ON chapters (lecturer_id);
 CREATE INDEX idx_slides_chapter ON slides (chapter_id);
+
+-- ========================================================
+-- 1. THÊM DATABASE_ID VÀO PRACTICE_ROOMS
+-- ========================================================
+
+ALTER TABLE practice_rooms
+ADD COLUMN database_id INT;
+
+
+-- ========================================================
+-- 2. XÓA KHÓA NGOẠI CŨ
+-- ========================================================
+
+ALTER TABLE practice_databases
+DROP CONSTRAINT fk_pdb_room;
+
+
+-- ========================================================
+-- 3. XÓA ROOM_ID KHỎI PRACTICE_DATABASES
+-- ========================================================
+
+ALTER TABLE practice_databases
+DROP COLUMN room_id;
+
+
+-- ========================================================
+-- 4. ĐỔI TÊN SCHEMA_NAME THÀNH DATABASE_NAME
+-- ========================================================
+
+ALTER TABLE practice_databases
+RENAME COLUMN schema_name TO database_name;
+
+
+-- ========================================================
+-- 5. TẠO KHÓA NGOẠI MỚI
+-- ========================================================
+
+ALTER TABLE practice_rooms
+ADD CONSTRAINT fk_practice_rooms_database
+FOREIGN KEY (database_id)
+REFERENCES practice_databases (database_id)
+ON DELETE RESTRICT;
+
+
+-- ========================================================
+-- 6. BỔ SUNG THÔNG TIN SANDBOX CHO PRACTICE_ATTEMPTS
+-- ========================================================
+
+ALTER TABLE practice_attempts
+ADD COLUMN sandbox_db_name VARCHAR(100);
+
+ALTER TABLE practice_attempts
+ADD COLUMN end_at TIMESTAMP;
+
+ALTER TABLE practice_attempts
+ADD COLUMN status VARCHAR(30) DEFAULT 'in_progress';
+
+
+-- ========================================================
+-- 7. INDEXES
+-- ========================================================
+
+CREATE INDEX idx_practice_rooms_database
+ON practice_rooms (database_id);
+
+CREATE INDEX idx_practice_attempts_database
+ON practice_attempts (database_id);
+
+CREATE INDEX idx_practice_attempts_status
+ON practice_attempts (status);

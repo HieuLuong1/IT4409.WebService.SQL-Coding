@@ -265,3 +265,72 @@ Các chỉ mục dưới đây được tạo nhằm tăng tốc một số thao
 | `practice_databases` — `practice_attempts` | 1—N (qua FK nullable) | Một cấu hình cơ sở dữ liệu có thể được nhiều lượt làm bài tham chiếu; mỗi lượt có thể chưa được gán database. |
 | `practice_attempts` — `submissions` | 1—N | Một lượt làm bài có thể có nhiều bài nộp. |
 | `sql_questions` — `submissions` | 1—N | Một câu hỏi có thể nhận nhiều bài nộp từ các lượt làm bài khác nhau. |
+
+---
+
+## 8. Cập nhật thiết kế cơ sở dữ liệu ngày 05/11/2026
+
+Phần này ghi nhận các thay đổi trong thiết kế hệ thống phòng thực hành SQL, nhằm hỗ trợ việc sử dụng chung cơ sở dữ liệu mẫu giữa nhiều phòng và tạo môi trường thực thi SQL độc lập cho từng lượt làm bài của sinh viên.
+
+### 8.1. Điều chỉnh quan hệ giữa `practice_databases` và `practice_rooms`
+
+**Thay đổi thiết kế:**
+
+Chuyển khóa ngoại `room_id` từ bảng `practice_databases` sang bảng `practice_rooms` dưới dạng `database_id`.
+
+- Một cơ sở dữ liệu mẫu có thể được sử dụng bởi nhiều phòng thực hành.
+- Mỗi phòng thực hành sử dụng một cơ sở dữ liệu mẫu.
+- Bảng `practice_databases` không còn lưu `room_id`.
+
+**Cấu trúc cập nhật:**
+
+**`practice_databases` — Cơ sở dữ liệu mẫu**
+
+| Thuộc tính | Kiểu dữ liệu | Ý nghĩa |
+|---|---|---|
+| `database_id` | `SERIAL` | Mã định danh cơ sở dữ liệu mẫu. |
+| `database_name` | `VARCHAR(100)` | Tên cơ sở dữ liệu mẫu được quản lý trong môi trường thực hành. |
+| `note` | `TEXT` | Mô tả cấu trúc, dữ liệu mẫu hoặc hướng dẫn sử dụng. |
+
+**`practice_rooms` — Phòng thực hành**
+
+Bổ sung thuộc tính:
+
+| Thuộc tính | Kiểu dữ liệu | Ý nghĩa |
+|---|---|---|
+| `database_id` | `INT` | Cơ sở dữ liệu mẫu được sử dụng bởi phòng thực hành. |
+
+### 8.2. Bổ sung thông tin quản lý sandbox cho `practice_attempts`
+
+Mỗi khi sinh viên bắt đầu một lượt làm bài, hệ thống tạo một bản sao độc lập từ cơ sở dữ liệu mẫu. Bản sao này được sử dụng làm môi trường thực thi SQL riêng cho sinh viên trong lượt làm bài tương ứng.
+
+Bảng `practice_attempts` được bổ sung các thuộc tính:
+
+| Thuộc tính | Kiểu dữ liệu | Ý nghĩa |
+|---|---|---|
+| `sandbox_db_name` | `VARCHAR(100)` | Tên cơ sở dữ liệu sandbox riêng được tạo cho lượt làm bài trên PostgreSQL. |
+| `end_at` | `TIMESTAMP` | Thời điểm kết thúc lượt làm bài. |
+| `status` | `VARCHAR(30)` | Trạng thái lượt làm bài, mặc định là `in_progress`. Có thể sử dụng các giá trị như `in_progress`, `submitted`, `expired`. |
+
+Thuộc tính `database_id` đã có trong bảng tiếp tục được sử dụng để tham chiếu đến cơ sở dữ liệu mẫu mà lượt làm bài sử dụng. Thuộc tính này được giữ lại nhằm xác định nguồn dữ liệu ban đầu, kể cả khi cấu hình cơ sở dữ liệu của phòng thực hành thay đổi sau đó.
+
+### 8.3. Cơ chế lưu trữ cơ sở dữ liệu thực hành
+
+Hệ thống phân chia dữ liệu thành hai thành phần:
+
+- **Supabase:** Lưu dữ liệu quản lý hệ thống như tài khoản, phòng thực hành, câu hỏi, lượt làm bài và bài nộp SQL. Bảng `practice_databases` chỉ lưu thông tin định danh và mô tả cơ sở dữ liệu mẫu.
+- **PostgreSQL chạy trong Docker:** Lưu cấu trúc bảng và dữ liệu thực tế của các cơ sở dữ liệu mẫu do giảng viên tạo, cùng các bản sao sandbox dành cho sinh viên.
+
+Backend chịu trách nhiệm tạo, sao chép, kết nối và xóa các cơ sở dữ liệu sandbox.
+
+Sau khi sinh viên nộp bài hoặc hết thời gian làm bài, hệ thống lưu kết quả và lịch sử câu lệnh SQL vào Supabase. Sandbox có thể được xóa sau khi quá trình chấm bài hoàn tất và không còn cần thiết cho việc kiểm tra.
+
+### 8.4. Cập nhật các mối quan hệ chính
+
+| Quan hệ | Kiểu quan hệ | Diễn giải |
+|---|---|---|
+| `practice_databases` — `practice_rooms` | 1—N | Một cơ sở dữ liệu mẫu có thể được nhiều phòng thực hành sử dụng; mỗi phòng tham chiếu đến một cơ sở dữ liệu mẫu. |
+| `practice_databases` — `practice_attempts` | 1—N | Một cơ sở dữ liệu mẫu có thể được nhiều lượt làm bài sử dụng; mỗi lượt làm bài tham chiếu đến cơ sở dữ liệu mẫu tương ứng. |
+| `practice_attempts` — Sandbox | 1—1 | Mỗi lượt làm bài có một môi trường sandbox riêng, được xác định thông qua `sandbox_db_name`. |
+
+**Lưu ý:** Sandbox là cơ sở dữ liệu vật lý được quản lý trong PostgreSQL, không phải một bảng riêng trong Supabase. Vì vậy, hệ thống chỉ lưu tên sandbox và thông tin lượt làm bài trong `practice_attempts`, còn dữ liệu thực tế được lưu tại PostgreSQL.
