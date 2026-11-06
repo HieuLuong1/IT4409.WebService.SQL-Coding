@@ -1,17 +1,20 @@
-"""Hàm bảo mật dùng chung: hash mật khẩu (Argon2), tạo/giải mã access token (JWT),
-sinh refresh token ngẫu nhiên. Không phụ thuộc CSDL — logic phiên đăng nhập nằm ở modules/auth."""
+"""Hàm bảo mật dùng chung: hash mật khẩu, tạo/giải mã access token (JWT).
+Không phụ thuộc CSDL — logic đăng nhập nằm ở modules/auth."""
 
-import hashlib
 import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import jwt
 from pwdlib import PasswordHash
+from pwdlib.exceptions import UnknownHashError
+from pwdlib.hashers.argon2 import Argon2Hasher
+from pwdlib.hashers.bcrypt import BcryptHasher
 
 from app.core.config import settings
 
-_password_hash = PasswordHash.recommended()  # Argon2id
+# Hash mới dùng Argon2id; vẫn đọc được bcrypt ($2b$...) như dữ liệu mẫu của nhóm
+_password_hash = PasswordHash((Argon2Hasher(), BcryptHasher()))
 # Hash giả để verify khi username không tồn tại -> thời gian phản hồi như nhau
 _DUMMY_HASH = _password_hash.hash(secrets.token_urlsafe(16))
 
@@ -21,11 +24,14 @@ def hash_password(password: str) -> str:
 
 
 def verify_password(password: str, password_hash: str | None) -> tuple[bool, str | None]:
-    """Trả về (đúng/sai, hash mới nếu cần băm lại theo tham số mới)."""
+    """Trả về (đúng/sai, hash mới nếu nên băm lại bằng Argon2)."""
     if password_hash is None:
         _password_hash.verify(password, _DUMMY_HASH)
         return False, None
-    return _password_hash.verify_and_update(password, password_hash)
+    try:
+        return _password_hash.verify_and_update(password, password_hash)
+    except (UnknownHashError, ValueError):
+        return False, None  # chuỗi trong DB không phải hash hợp lệ
 
 
 def generate_password(length: int = 12) -> str:
@@ -34,13 +40,15 @@ def generate_password(length: int = 12) -> str:
     return "".join(secrets.choice(alphabet) for _ in range(length))
 
 
-def create_access_token(subject: str | int, extra_claims: dict[str, Any] | None = None) -> str:
+def create_access_token(
+    subject: str | int, expires_in: timedelta, extra_claims: dict[str, Any] | None = None
+) -> str:
     now = datetime.now(UTC)
     payload = {
         "sub": str(subject),
         "type": "access",
         "iat": now,
-        "exp": now + timedelta(minutes=settings.access_token_expire_minutes),
+        "exp": now + expires_in,
         **(extra_claims or {}),
     }
     return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
@@ -58,12 +66,3 @@ def decode_access_token(token: str) -> dict[str, Any] | None:
     except jwt.PyJWTError:
         return None
     return payload if payload.get("type") == "access" else None
-
-
-def generate_refresh_token() -> str:
-    return secrets.token_urlsafe(48)
-
-
-def hash_token(token: str) -> str:
-    """Chỉ lưu SHA-256 của refresh token trong CSDL (token đủ ngẫu nhiên nên không cần salt)."""
-    return hashlib.sha256(token.encode()).hexdigest()

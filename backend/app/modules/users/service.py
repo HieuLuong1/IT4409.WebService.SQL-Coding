@@ -4,7 +4,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.security import generate_password, hash_password
-from app.modules.users.models import Role, User
+from app.modules.users.models import Role, RoleRecord, Student, Teacher, User
 from app.modules.users.schemas import UserCreate, UserUpdate
 
 
@@ -15,60 +15,66 @@ def get_user(db: Session, user_id: int) -> User:
     return user
 
 
+def get_by_username(db: Session, username: str) -> User | None:
+    return db.scalar(select(User).where(func.lower(User.username) == username.strip().lower()))
+
+
+def get_or_create_role(db: Session, role: Role) -> RoleRecord:
+    """Tìm dòng trong bảng roles (không phân biệt hoa thường); thiếu thì tạo, ví dụ khi DB
+    mới chỉ nạp setup.sql mà chưa nạp mockdata.sql."""
+    record = db.scalar(select(RoleRecord).where(func.lower(RoleRecord.role_name) == role.value))
+    if record is None:
+        record = RoleRecord(role_name=role.db_name)
+        db.add(record)
+        db.flush()
+    return record
+
+
 def list_users(
     db: Session,
     *,
     role: Role | None = None,
-    is_active: bool | None = None,
     q: str | None = None,
     offset: int = 0,
     limit: int = 50,
 ) -> tuple[list[User], int]:
-    stmt = select(User)
+    stmt = select(User).join(User.role_record).outerjoin(User.teacher).outerjoin(User.student)
     if role is not None:
-        stmt = stmt.where(User.role == role)
-    if is_active is not None:
-        stmt = stmt.where(User.is_active == is_active)
+        stmt = stmt.where(func.lower(RoleRecord.role_name) == role.value)
     if q:
         pattern = f"%{q.strip().lower()}%"
         stmt = stmt.where(
             or_(
-                User.username.like(pattern),
-                User.email.like(pattern),
-                func.lower(User.full_name).like(pattern),
+                func.lower(User.username).like(pattern),
+                func.lower(Teacher.fullname).like(pattern),
+                func.lower(Student.fullname).like(pattern),
             )
         )
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
-    users = db.scalars(stmt.order_by(User.id).offset(offset).limit(limit))
+    users = db.scalars(stmt.order_by(User.user_id).offset(offset).limit(limit)).unique()
     return list(users), total
 
 
-def ensure_unique(
+def _ensure_unique(
     db: Session,
     *,
     username: str | None = None,
-    email: str | None = None,
-    citizen_id: str | None = None,
+    identity_id: str | None = None,
     exclude_id: int | None = None,
 ) -> None:
     """Báo lỗi 409 rõ ràng thay vì để CSDL ném IntegrityError."""
-    checks = [
-        (User.username, username, "Username đã tồn tại"),
-        (User.email, email, "Email đã được sử dụng"),
-        (User.citizen_id, citizen_id, "Số CCCD đã được sử dụng"),
-    ]
-    for column, value, message in checks:
-        if value is None:
-            continue
-        stmt = select(User.id).where(column == value)
+    if username is not None and get_by_username(db, username) is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Tên đăng nhập đã tồn tại")
+    if identity_id is not None:
+        stmt = select(Teacher.teacher_id).where(Teacher.identity_id == identity_id)
         if exclude_id is not None:
-            stmt = stmt.where(User.id != exclude_id)
+            stmt = stmt.where(Teacher.teacher_id != exclude_id)
         if db.scalar(stmt) is not None:
-            raise HTTPException(status.HTTP_409_CONFLICT, message)
+            raise HTTPException(status.HTTP_409_CONFLICT, "Mã định danh giảng viên đã tồn tại")
 
 
-def commit_or_conflict(db: Session) -> None:
-    """Commit; nếu 2 request cùng lúc vượt qua ensure_unique thì CSDL chặn -> trả 409."""
+def _commit_or_conflict(db: Session) -> None:
+    """Commit; nếu 2 request cùng lúc vượt qua _ensure_unique thì CSDL chặn -> trả 409."""
     try:
         db.commit()
     except IntegrityError:
@@ -78,50 +84,61 @@ def commit_or_conflict(db: Session) -> None:
         ) from None
 
 
-def create_user(
-    db: Session, data: UserCreate, *, must_change_password: bool = True
-) -> tuple[User, str | None]:
-    """Trả về (user, mật khẩu tạm nếu hệ thống tự sinh)."""
-    ensure_unique(db, username=data.username, email=data.email)
+def create_user(db: Session, data: UserCreate) -> tuple[User, str | None]:
+    """Ghi users + teachers/students trong cùng một transaction.
+    Trả về (user, mật khẩu tạm nếu hệ thống tự sinh)."""
+    _ensure_unique(db, username=data.username, identity_id=data.identity_id)
     generated = generate_password() if data.password is None else None
     user = User(
         username=data.username,
-        email=data.email,
-        role=data.role,
-        full_name=data.full_name,
         password_hash=hash_password(data.password or generated),
-        is_active=True,
-        must_change_password=must_change_password,
+        role_record=get_or_create_role(db, data.role),
     )
+    if data.role == Role.TEACHER:
+        user.teacher = Teacher(
+            fullname=data.full_name, identity_id=data.identity_id, gender=data.gender
+        )
+    elif data.role == Role.STUDENT:
+        user.student = Student(fullname=data.full_name, major=data.major)
     db.add(user)
-    commit_or_conflict(db)
+    _commit_or_conflict(db)
     db.refresh(user)
     return user, generated
 
 
-def update_user(db: Session, user: User, data: UserUpdate, *, actor: User) -> User:
+def update_user(db: Session, user: User, data: UserUpdate) -> User:
     changes = data.model_dump(exclude_unset=True)
-    if user.id == actor.id and (
-        changes.get("is_active") is False or ("role" in changes and changes["role"] != Role.ADMIN)
-    ):
+    profile = user.teacher or user.student
+    if profile is None:
+        if changes:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST, "Tài khoản Admin không có hồ sơ để sửa"
+            )
+        return user
+    allowed = {"full_name", "major"} if user.student else {"full_name", "identity_id", "gender"}
+    invalid = set(changes) - allowed
+    if invalid:
         raise HTTPException(
-            status.HTTP_400_BAD_REQUEST, "Không thể tự khoá hoặc tự hạ quyền tài khoản của mình"
+            status.HTTP_400_BAD_REQUEST,
+            f"Không sửa được {', '.join(sorted(invalid))} cho vai trò này",
         )
-    ensure_unique(
-        db, email=changes.get("email"), citizen_id=changes.get("citizen_id"), exclude_id=user.id
-    )
+    if changes.get("full_name") is None:
+        changes.pop("full_name", None)  # fullname NOT NULL trong DB
+    _ensure_unique(db, identity_id=changes.get("identity_id"), exclude_id=user.user_id)
     for field, value in changes.items():
-        setattr(user, field, value)
-    commit_or_conflict(db)
+        setattr(profile, "fullname" if field == "full_name" else field, value)
+    _commit_or_conflict(db)
     db.refresh(user)
     return user
 
 
-def reset_password(db: Session, user: User) -> str:
-    """Admin cấp lại mật khẩu tạm; người dùng phải đổi ở lần đăng nhập tiếp theo."""
-    new_password = generate_password()
-    user.password_hash = hash_password(new_password)
-    user.must_change_password = True
+def set_password(db: Session, user: User, password: str) -> None:
+    user.password_hash = hash_password(password)
     db.commit()
-    db.refresh(user)
+
+
+def reset_password(db: Session, user: User) -> str:
+    """Admin cấp lại mật khẩu tạm và gửi cho người dùng."""
+    new_password = generate_password()
+    set_password(db, user, new_password)
     return new_password

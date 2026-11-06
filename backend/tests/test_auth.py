@@ -1,5 +1,6 @@
 from datetime import UTC, datetime, timedelta
 
+import bcrypt
 import jwt
 import pytest
 from fastapi import Depends, FastAPI, WebSocket
@@ -9,206 +10,162 @@ from starlette.websockets import WebSocketDisconnect
 from app.core.config import settings
 from app.core.database import get_db
 from app.modules.auth.dependencies import authenticate_websocket
-from app.modules.users.models import Role
+from app.modules.users.models import Role, User
 
 API = "/api/v1"
 DEFAULT_PASSWORD = "Password@123"  # giống conftest
-PROFILE = {"full_name": "Nguyễn Văn A", "citizen_id": "001203004567", "date_of_birth": "2004-05-06"}
+LOGIN_FAILED = "Thông tin đăng nhập hoặc mật khẩu chưa chính xác"
 
 
 def bearer(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
+def post_login(client, **body):
+    return client.post(f"{API}/auth/login", json={"password": DEFAULT_PASSWORD, **body})
+
+
 # --- Đăng nhập -------------------------------------------------------------------------------
 
 
-def test_login_by_username_or_email(client, make_user):
-    make_user("20215001")
-    for login in ("20215001", "20215001@example.com", "  20215001@EXAMPLE.com "):
-        response = client.post(
-            f"{API}/auth/login", json={"login": login, "password": DEFAULT_PASSWORD}
-        )
-        assert response.status_code == 200, login
-        body = response.json()
-        assert body["token_type"] == "bearer"
-        assert body["access_token"] and body["refresh_token"]
-        assert body["user"]["username"] == "20215001"
-        assert body["user"]["last_login_at"] is not None
+def test_login_success_returns_user_profile(client, make_user):
+    make_user("20213342", full_name="Nguyễn Văn An", major="Khoa học Máy tính")
+    response = post_login(client, username="20213342", role="student")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["token_type"] == "bearer"
+    assert body["expires_in"] == settings.access_token_expire_minutes * 60
+    assert body["user"] == {
+        "id": body["user"]["id"],
+        "username": "20213342",
+        "role": "student",
+        "full_name": "Nguyễn Văn An",
+        "major": "Khoa học Máy tính",
+        "identity_id": None,
+        "gender": None,
+        "created_at": body["user"]["created_at"],
+    }
 
 
-@pytest.mark.parametrize(("login", "password"), [("20215001", "wrong-pass"), ("nobody", "x")])
-def test_login_failure_does_not_reveal_which_part_is_wrong(client, make_user, login, password):
-    make_user("20215001")
-    response = client.post(f"{API}/auth/login", json={"login": login, "password": password})
-    assert response.status_code == 401
-    assert response.json()["detail"] == "Tài khoản hoặc mật khẩu không đúng"
+def test_login_username_case_insensitive(client, make_user):
+    make_user("oanh.nguyen", Role.TEACHER, identity_id="GV2026001")
+    assert post_login(client, username="  Oanh.Nguyen ").status_code == 200
 
 
-def test_login_inactive_user(client, make_user):
-    make_user("20215001", is_active=False)
+def test_remember_me_gives_longer_token(client, make_user):
+    make_user("20213342")
+    body = post_login(client, username="20213342", remember=True).json()
+    assert body["expires_in"] == settings.remember_me_expire_days * 86400
+
+
+@pytest.mark.parametrize(
+    ("username", "password", "role"),
+    [
+        ("20213342", "sai-mat-khau", "student"),  # sai mật khẩu
+        ("khong-ton-tai", DEFAULT_PASSWORD, "student"),  # sai tài khoản
+        ("20213342", DEFAULT_PASSWORD, "teacher"),  # chọn sai tab vai trò
+        ("20213342", DEFAULT_PASSWORD, "admin"),
+    ],
+)
+def test_login_failure_same_message(client, make_user, username, password, role):
+    make_user("20213342")
     response = client.post(
-        f"{API}/auth/login", json={"login": "20215001", "password": DEFAULT_PASSWORD}
+        f"{API}/auth/login", json={"username": username, "password": password, "role": role}
     )
-    assert response.status_code == 403
+    assert response.status_code == 401
+    assert response.json()["detail"] == LOGIN_FAILED
+
+
+def test_mock_data_placeholder_hash_cannot_login(client, session_factory, make_user):
+    """mockdata.sql chứa hash bcrypt tượng trưng -> không đăng nhập được, không lỗi 500."""
+    user = make_user("admin", Role.ADMIN)
+    with session_factory() as db:
+        db.get(
+            User, user.user_id
+        ).password_hash = "$2b$12$e8Yx9XGkY7W7vKqZ7K0.DeaCfa9Lg7NkjE1rL6qHwFq8zYyVvFzSy"
+        db.commit()
+    for password in ("admin", "password123"):
+        assert post_login(client, username="admin", password=password).status_code == 401
+
+
+def test_bcrypt_hash_is_upgraded_to_argon2(client, session_factory, make_user):
+    user = make_user("20213342")
+    with session_factory() as db:
+        db.get(User, user.user_id).password_hash = bcrypt.hashpw(
+            DEFAULT_PASSWORD.encode(), bcrypt.gensalt(rounds=4)
+        ).decode()
+        db.commit()
+    assert post_login(client, username="20213342").status_code == 200
+    with session_factory() as db:
+        assert db.get(User, user.user_id).password_hash.startswith("$argon2")
+
+
+def test_unknown_role_name_in_db_is_rejected(client, session_factory, make_user):
+    user = make_user("20213342")
+    with session_factory() as db:
+        db.get(User, user.user_id).role_record.role_name = "Guest"
+        db.commit()
+    assert post_login(client, username="20213342").status_code == 401
 
 
 # --- Access token ----------------------------------------------------------------------------
 
 
 def test_me_requires_valid_token(client, make_user, login):
-    make_user("20215001")
+    make_user("20213342")
     assert client.get(f"{API}/auth/me").status_code == 401
     assert client.get(f"{API}/auth/me", headers=bearer("garbage")).status_code == 401
-
-    token = login("20215001")["access_token"]
+    token = login("20213342")["access_token"]
     response = client.get(f"{API}/auth/me", headers=bearer(token))
     assert response.status_code == 200
-    assert response.json()["role"] == "student"
+    assert response.json()["username"] == "20213342"
 
 
-def test_expired_access_token_rejected(client, make_user):
-    user = make_user("20215001")
+def test_expired_token_rejected(client, make_user):
+    user = make_user("20213342")
     expired = jwt.encode(
-        {"sub": str(user.id), "type": "access", "exp": datetime.now(UTC) - timedelta(seconds=1)},
+        {
+            "sub": str(user.user_id),
+            "type": "access",
+            "exp": datetime.now(UTC) - timedelta(seconds=1),
+        },
         settings.jwt_secret_key,
         algorithm=settings.jwt_algorithm,
     )
     assert client.get(f"{API}/auth/me", headers=bearer(expired)).status_code == 401
 
 
-def test_refresh_token_cannot_be_used_as_access_token(client, make_user, login):
-    make_user("20215001")
-    refresh_token = login("20215001")["refresh_token"]
-    assert client.get(f"{API}/auth/me", headers=bearer(refresh_token)).status_code == 401
+def test_deleted_user_token_rejected(client, session_factory, make_user, login):
+    user = make_user("20213342")
+    token = login("20213342")["access_token"]
+    with session_factory() as db:
+        db.delete(db.get(User, user.user_id))
+        db.commit()
+    assert client.get(f"{API}/auth/me", headers=bearer(token)).status_code == 401
 
 
-# --- Refresh / logout ------------------------------------------------------------------------
+# --- Đổi mật khẩu ----------------------------------------------------------------------------
 
 
-def test_refresh_rotates_token(client, make_user, login):
-    make_user("20215001")
-    old = login("20215001")["refresh_token"]
+def test_change_password(client, make_user, login):
+    make_user("20213342")
+    headers = bearer(login("20213342")["access_token"])
 
-    response = client.post(f"{API}/auth/refresh", json={"refresh_token": old})
-    assert response.status_code == 200
-    new = response.json()["refresh_token"]
-    assert new != old
+    wrong = {"current_password": "sai", "new_password": "NewPass@456"}
     assert (
-        client.get(f"{API}/auth/me", headers=bearer(response.json()["access_token"])).status_code
-        == 200
+        client.post(f"{API}/auth/change-password", headers=headers, json=wrong).status_code == 400
     )
-
-
-def test_reusing_rotated_refresh_token_revokes_all_sessions(client, make_user, login):
-    make_user("20215001")
-    old = login("20215001")["refresh_token"]
-    new = client.post(f"{API}/auth/refresh", json={"refresh_token": old}).json()["refresh_token"]
-
-    assert client.post(f"{API}/auth/refresh", json={"refresh_token": old}).status_code == 401
-    # Phát hiện dùng lại token cũ -> token mới cũng bị thu hồi
-    assert client.post(f"{API}/auth/refresh", json={"refresh_token": new}).status_code == 401
-
-
-def test_logout_revokes_refresh_token(client, make_user, login):
-    make_user("20215001")
-    refresh_token = login("20215001")["refresh_token"]
+    same = {"current_password": DEFAULT_PASSWORD, "new_password": DEFAULT_PASSWORD}
+    assert client.post(f"{API}/auth/change-password", headers=headers, json=same).status_code == 400
+    short = {"current_password": DEFAULT_PASSWORD, "new_password": "123"}
     assert (
-        client.post(f"{API}/auth/logout", json={"refresh_token": refresh_token}).status_code == 204
-    )
-    assert (
-        client.post(f"{API}/auth/refresh", json={"refresh_token": refresh_token}).status_code == 401
-    )
-    # Đăng xuất lần nữa vẫn OK
-    assert (
-        client.post(f"{API}/auth/logout", json={"refresh_token": refresh_token}).status_code == 204
+        client.post(f"{API}/auth/change-password", headers=headers, json=short).status_code == 422
     )
 
-
-# --- Lần đăng nhập đầu: đổi mật khẩu + khai báo hồ sơ ----------------------------------------
-
-
-def test_first_login_flow(client, make_user, login):
-    make_user("20215001", onboarded=False)
-    tokens = login("20215001")
-    assert tokens["user"]["onboarding_required"] is True
-    assert tokens["user"]["must_change_password"] is True
-
-    access = tokens["access_token"]
-    response = client.post(
-        f"{API}/auth/change-password",
-        headers=bearer(access),
-        json={"current_password": "wrong", "new_password": "NewPass@456"},
-    )
-    assert response.status_code == 400
-
-    response = client.post(
-        f"{API}/auth/change-password",
-        headers=bearer(access),
-        json={"current_password": DEFAULT_PASSWORD, "new_password": "NewPass@456"},
-    )
-    assert response.status_code == 200
-    access = response.json()["access_token"]
-    # Mọi phiên cũ bị đăng xuất
-    old_refresh = tokens["refresh_token"]
-    assert (
-        client.post(f"{API}/auth/refresh", json={"refresh_token": old_refresh}).status_code == 401
-    )
-
-    me = client.get(f"{API}/auth/me", headers=bearer(access)).json()
-    assert me["must_change_password"] is False
-    assert me["onboarding_required"] is True  # còn thiếu hồ sơ
-
-    response = client.post(f"{API}/auth/complete-profile", headers=bearer(access), json=PROFILE)
-    assert response.status_code == 200
-    assert response.json()["profile_completed"] is True
-    assert response.json()["onboarding_required"] is False
-
-    # Khai báo lần 2 bị chặn
-    response = client.post(f"{API}/auth/complete-profile", headers=bearer(access), json=PROFILE)
-    assert response.status_code == 409
-
-
-def test_new_password_must_differ(client, make_user, login):
-    make_user("20215001", onboarded=False)
-    access = login("20215001")["access_token"]
-    response = client.post(
-        f"{API}/auth/change-password",
-        headers=bearer(access),
-        json={"current_password": DEFAULT_PASSWORD, "new_password": DEFAULT_PASSWORD},
-    )
-    assert response.status_code == 400
-
-
-@pytest.mark.parametrize(
-    "override",
-    [{"citizen_id": "12345"}, {"citizen_id": "abcdefghijkl"}, {"phone": "123"}, {"full_name": " "}],
-)
-def test_complete_profile_validation(client, make_user, login, override):
-    make_user("20215001", must_change_password=False, onboarded=False)
-    access = login("20215001")["access_token"]
-    response = client.post(
-        f"{API}/auth/complete-profile", headers=bearer(access), json={**PROFILE, **override}
-    )
-    assert response.status_code == 422
-
-
-def test_complete_profile_duplicate_citizen_id(client, make_user, login):
-    make_user("20215000", citizen_id=PROFILE["citizen_id"])
-    make_user("20215001", onboarded=False)
-    access = login("20215001")["access_token"]
-    response = client.post(f"{API}/auth/complete-profile", headers=bearer(access), json=PROFILE)
-    assert response.status_code == 409
-
-
-def test_admin_does_not_need_profile(client, make_user, login):
-    make_user("admin", Role.ADMIN, onboarded=False, must_change_password=False)
-    tokens = login("admin")
-    assert tokens["user"]["onboarding_required"] is False
-    response = client.post(
-        f"{API}/auth/complete-profile", headers=bearer(tokens["access_token"]), json=PROFILE
-    )
-    assert response.status_code == 400
+    ok = {"current_password": DEFAULT_PASSWORD, "new_password": "NewPass@456"}
+    assert client.post(f"{API}/auth/change-password", headers=headers, json=ok).status_code == 204
+    assert post_login(client, username="20213342").status_code == 401
+    assert post_login(client, username="20213342", password="NewPass@456").status_code == 200
 
 
 # --- WebSocket -------------------------------------------------------------------------------
@@ -225,7 +182,7 @@ def ws_client(session_factory) -> TestClient:
     @ws_app.websocket("/ws")
     async def endpoint(websocket: WebSocket, db=Depends(get_db)):
         await websocket.accept()
-        user = await authenticate_websocket(websocket, db, roles=(Role.LECTURER, Role.ADMIN))
+        user = await authenticate_websocket(websocket, db, roles=(Role.TEACHER, Role.ADMIN))
         if user is None:
             return
         await websocket.send_json({"hello": user.username})
@@ -235,7 +192,7 @@ def ws_client(session_factory) -> TestClient:
 
 
 def test_websocket_auth_success(ws_client, make_user, login):
-    make_user("gv01", Role.LECTURER)
+    make_user("gv01", Role.TEACHER)
     token = login("gv01")["access_token"]
     with ws_client.websocket_connect("/ws") as ws:
         ws.send_json({"type": "auth", "token": token})
@@ -248,12 +205,12 @@ def test_websocket_auth_success(ws_client, make_user, login):
     [
         ("gv01", {"type": "ping"}, 4401),
         ("gv01", {"type": "auth", "token": "garbage"}, 4401),
-        ("20215001", None, 4403),  # sinh viên không có quyền
+        ("20213342", None, 4403),  # sinh viên không có quyền
     ],
 )
 def test_websocket_auth_rejected(ws_client, make_user, login, username, message, code):
-    make_user("gv01", Role.LECTURER)
-    make_user("20215001")
+    make_user("gv01", Role.TEACHER)
+    make_user("20213342")
     if message is None:
         message = {"type": "auth", "token": login(username)["access_token"]}
     with ws_client.websocket_connect("/ws") as ws:

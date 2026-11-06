@@ -1,0 +1,603 @@
+/* Màn hình đăng nhập QueryX — dùng chung bảng màu với layouts/queryx.css */
+.qx-login {
+  --qx-red: #b61024;
+  --qx-red-hover: #990c1d;
+  --qx-red-soft: #fdf1f3;
+  --qx-red-line: #f3c9d0;
+  --qx-ink: #28272c;
+  --qx-muted: #81787a;
+  --qx-line: #ece6e6;
+  --qx-soft: #f7f4f4;
+  --qx-green: #1f9d55;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding: 16px clamp(16px, 3vw, 40px) 24px;
+  background: #f4f2f2;
+  color: var(--qx-ink);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 14px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+.qx-login *,
+.qx-login *::before,
+.qx-login *::after {
+  box-sizing: border-box;
+}
+.qx-login :where(h1, h2, p, ul) {
+  margin: 0;
+}
+.qx-login button {
+  font: inherit;
+  cursor: pointer;
+}
+.qx-login :where(button, input, a):focus-visible {
+  outline: 2px solid #c13b4b;
+  outline-offset: 2px;
+}
+.qx-login svg {
+  flex-shrink: 0;
+}
+
+/* Thanh trên cùng */
+.qx-login-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 24px;
+  padding: 12px 20px;
+  border: 1px solid var(--qx-line);
+  border-radius: 12px;
+  background: #fff;
+  font-size: 12px;
+  color: var(--qx-muted);
+}
+.qx-login-school {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border: 1px solid var(--qx-red-line);
+  border-radius: 8px;
+  background: var(--qx-red-soft);
+  color: var(--qx-red);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.qx-login-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.qx-login-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--qx-green);
+  box-shadow: 0 0 0 3px #1f9d5520;
+}
+.qx-login-node {
+  margin-left: auto;
+}
+.qx-login-node code {
+  margin-left: 6px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--qx-soft);
+  color: var(--qx-ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+}
+.qx-login-help {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--qx-ink);
+}
+
+/* Bố cục 2 cột */
+.qx-login-main {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(360px, 1fr);
+  gap: clamp(28px, 5vw, 72px);
+  align-items: start;
+  width: 100%;
+  max-width: 1240px;
+  margin: 0 auto;
+}
+
+/* Cột trái: giới thiệu */
+.qx-login-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding-top: 8px;
+  min-width: 0;
+}
+.qx-login-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.qx-login-logo {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: var(--qx-red);
+  color: #fff;
+  box-shadow: 0 8px 18px #b6102433;
+}
+.qx-login-brand strong {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 24px;
+  line-height: 1.2;
+}
+.qx-login-version {
+  padding: 2px 7px;
+  border: 1px solid var(--qx-red-line);
+  border-radius: 6px;
+  color: var(--qx-red);
+  font-size: 10px;
+  font-weight: 700;
+}
+.qx-login-tagline {
+  display: block;
+  color: var(--qx-red);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+.qx-login-hero h1 {
+  font-size: clamp(26px, 3.2vw, 38px);
+  line-height: 1.25;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.qx-login-hero h1 em {
+  font-style: normal;
+  color: var(--qx-red);
+}
+.qx-login-wavy {
+  text-decoration: underline wavy #e2949f;
+  text-underline-offset: 6px;
+  text-decoration-thickness: 1.5px;
+}
+.qx-login-lead {
+  max-width: 560px;
+  color: var(--qx-muted);
+  font-size: 15px;
+}
+
+.qx-login-code {
+  overflow: hidden;
+  max-width: 620px;
+  border-radius: 14px;
+  background: #1d1b22;
+  color: #e9e6ee;
+  box-shadow: 0 18px 40px #1d1b2233;
+}
+.qx-login-code-head,
+.qx-login-code-foot {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  color: #a7a1ad;
+}
+.qx-login-code-head {
+  border-bottom: 1px solid #2c2932;
+}
+.qx-login-code-foot {
+  justify-content: space-between;
+  border-top: 1px solid #2c2932;
+}
+.qx-login-code-foot b {
+  color: #e9e6ee;
+  font-weight: 600;
+}
+.qx-login-traffic {
+  display: inline-flex;
+  gap: 6px;
+}
+.qx-login-traffic i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ef5b5b;
+}
+.qx-login-traffic i:nth-child(2) {
+  background: #f2b33d;
+}
+.qx-login-traffic i:nth-child(3) {
+  background: #3cc26b;
+}
+.qx-login-code-live {
+  margin-left: auto;
+  color: #57d38c;
+}
+.qx-login-code pre {
+  margin: 0;
+  padding: 16px;
+  overflow-x: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.85;
+}
+.qx-login-code pre code {
+  display: block;
+  white-space: pre;
+}
+.qx-login-code .k {
+  color: #ff7a8a;
+}
+.qx-login-code .f {
+  color: #ffd27a;
+}
+.qx-login-code .s {
+  color: #7be0a4;
+}
+.qx-login-ai {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border: 1px solid #2f6b47;
+  border-radius: 6px;
+  color: #57d38c;
+}
+
+.qx-login-roles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  max-width: 620px;
+  padding: 0;
+  list-style: none;
+}
+.qx-login-roles li {
+  padding: 14px;
+  border: 1px solid var(--qx-line);
+  border-radius: 12px;
+  background: #fff;
+}
+.qx-login-roles strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.qx-login-roles strong span {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--qx-red-soft);
+  color: var(--qx-red);
+  font-size: 10px;
+  font-weight: 800;
+}
+.qx-login-roles p {
+  margin-top: 6px;
+  color: var(--qx-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* Cột phải: thẻ đăng nhập */
+.qx-login-card {
+  padding: clamp(20px, 2.4vw, 28px);
+  border: 1px solid var(--qx-line);
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 20px 50px #28272c14;
+}
+.qx-login-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.qx-login-card h2 {
+  font-size: 20px;
+  font-weight: 700;
+}
+.qx-login-internal {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--qx-red-soft);
+  color: var(--qx-red);
+  font-size: 11px;
+  font-weight: 600;
+}
+.qx-login-sub {
+  margin: 4px 0 20px !important;
+  color: var(--qx-muted);
+  font-size: 13px;
+}
+.qx-login-label,
+.qx-login-field label {
+  font-size: 13px;
+  font-weight: 600;
+}
+.qx-login-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  margin: 8px 0 18px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--qx-soft);
+}
+.qx-login-tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--qx-muted);
+  font-size: 13px;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+.qx-login-tabs button:hover {
+  color: var(--qx-ink);
+}
+.qx-login-tabs button.active {
+  background: #fff;
+  color: var(--qx-red);
+  font-weight: 600;
+  box-shadow: 0 1px 3px #28272c1f;
+}
+.qx-login-field {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.qx-login-field small {
+  color: #a39a9c;
+  font-size: 11px;
+}
+.qx-login-field .req {
+  color: var(--qx-red);
+}
+.qx-login-input {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  margin-bottom: 16px;
+  padding: 0 12px;
+  border: 1px solid #e3dddd;
+  border-radius: 10px;
+  background: #fff;
+  color: #a39a9c;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+.qx-login-input:focus-within {
+  border-color: #ce7b86;
+  box-shadow: 0 0 0 3px #b610240f;
+}
+.qx-login-input input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--qx-ink);
+  font: inherit;
+  font-size: 15px;
+}
+.qx-login-input input::placeholder {
+  color: #b9b0b2;
+}
+.qx-login-input input:focus-visible {
+  outline: none;
+}
+.qx-login-eye {
+  display: inline-flex;
+  padding: 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #a39a9c;
+}
+.qx-login-eye:hover {
+  color: var(--qx-ink);
+}
+.qx-login-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 18px;
+  font-size: 13px;
+}
+.qx-login-remember {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.qx-login-remember input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--qx-red);
+}
+.qx-login-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--qx-red);
+  font-weight: 600;
+}
+.qx-login-link:hover {
+  text-decoration: underline;
+}
+.qx-login-submit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 50px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--qx-red);
+  color: #fff;
+  font-size: 15px !important;
+  font-weight: 700;
+  box-shadow: 0 10px 22px #b6102433;
+  transition:
+    background 0.15s,
+    transform 0.15s;
+}
+.qx-login-submit:hover:not(:disabled) {
+  background: var(--qx-red-hover);
+}
+.qx-login-submit:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.qx-login-submit:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
+.qx-login-feedback {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--qx-line);
+}
+.qx-login-error {
+  display: flex;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--qx-red-line);
+  border-radius: 10px;
+  background: var(--qx-red-soft);
+  color: var(--qx-red);
+}
+.qx-login-error strong {
+  display: block;
+  font-size: 13px;
+}
+.qx-login-error p {
+  color: #a3303f;
+  font-size: 12px;
+}
+.qx-login-policy {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--qx-line);
+  border-radius: 10px;
+  background: var(--qx-soft);
+  font-size: 12px;
+  color: var(--qx-muted);
+}
+.qx-login-policy span {
+  color: var(--qx-ink);
+  font-weight: 600;
+}
+.qx-login-policy b {
+  color: var(--qx-ink);
+}
+.qx-login-policy strong {
+  flex-shrink: 0;
+  color: var(--qx-ink);
+  text-align: right;
+}
+
+/* Chân trang */
+.qx-login-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 28px;
+  padding: 16px 20px;
+  border: 1px solid var(--qx-line);
+  border-radius: 12px;
+  background: #fff;
+  font-size: 12px;
+  color: var(--qx-muted);
+}
+.qx-login-footer p {
+  flex: 1 1 360px;
+}
+.qx-login-footer b {
+  color: var(--qx-ink);
+}
+
+@media (max-width: 960px) {
+  .qx-login-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* Điện thoại / máy tính bảng: form đăng nhập lên trước */
+  .qx-login-card {
+    order: -1;
+  }
+  .qx-login-code,
+  .qx-login-roles,
+  .qx-login-lead {
+    max-width: none;
+  }
+}
+@media (max-width: 640px) {
+  .qx-login {
+    gap: 18px;
+    padding: 12px 16px 20px;
+  }
+  .qx-login-node,
+  .qx-login-help,
+  .qx-login-topbar > .qx-login-status {
+    display: none;
+  }
+  .qx-login-code {
+    display: none;
+  }
+  .qx-login-roles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .qx-login-tabs button {
+    flex-direction: column;
+    gap: 2px;
+    font-size: 12px;
+  }
+  .qx-login-policy {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .qx-login-policy strong {
+    text-align: left;
+  }
+}

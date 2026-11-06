@@ -1,9 +1,10 @@
 """Lệnh quản trị chạy từ terminal (trong thư mục backend/).
 
-    uv run python -m app.cli create-admin                      # hỏi từng thông tin
-    uv run python -m app.cli create-admin --username admin --email admin@hust.edu.vn
+    uv run python -m app.cli create-admin --username admin   # tạo tài khoản Admin mới
+    uv run python -m app.cli set-password oanh.nguyen        # đặt mật khẩu cho tài khoản có sẵn
 
-Mật khẩu luôn được nhập ẩn (không truyền qua tham số để không lưu trong lịch sử shell).
+Mật khẩu trong backend/sql/mockdata.sql chỉ là chuỗi tượng trưng, nên muốn đăng nhập bằng tài
+khoản mẫu thì dùng set-password. Mật khẩu luôn được nhập ẩn (không truyền qua tham số).
 """
 
 import argparse
@@ -20,30 +21,49 @@ from app.modules.users.models import Role
 from app.modules.users.schemas import UserCreate
 
 
-def create_admin(args: argparse.Namespace) -> int:
-    username = args.username or input("Username: ")
-    email = args.email or input("Email: ")
-    full_name = args.full_name or input("Họ tên (có thể bỏ trống): ") or None
+def _ask_password() -> str | None:
     password = getpass.getpass("Mật khẩu (≥ 8 ký tự): ")
     if password != getpass.getpass("Nhập lại mật khẩu: "):
         print("Mật khẩu nhập lại không khớp.", file=sys.stderr)
-        return 1
+        return None
+    if len(password) < 8:
+        print("Mật khẩu phải có ít nhất 8 ký tự.", file=sys.stderr)
+        return None
+    return password
 
+
+def create_admin(args: argparse.Namespace) -> int:
+    username = args.username or input("Tên đăng nhập: ")
+    password = _ask_password()
+    if password is None:
+        return 1
     try:
-        data = UserCreate(
-            username=username, email=email, role=Role.ADMIN, password=password, full_name=full_name
-        )
+        data = UserCreate(username=username, role=Role.ADMIN, password=password)
     except ValidationError as exc:
         print(f"Dữ liệu không hợp lệ:\n{exc}", file=sys.stderr)
         return 1
 
     with SessionLocal() as db:
         try:
-            user, _ = service.create_user(db, data, must_change_password=False)
+            user, _ = service.create_user(db, data)
         except HTTPException as exc:
             print(f"Không tạo được tài khoản: {exc.detail}", file=sys.stderr)
             return 1
-    print(f"Đã tạo admin '{user.username}' (id={user.id}).")
+    print(f"Đã tạo admin '{user.username}' (user_id={user.user_id}).")
+    return 0
+
+
+def set_password(args: argparse.Namespace) -> int:
+    with SessionLocal() as db:
+        user = service.get_by_username(db, args.username)
+        if user is None:
+            print(f"Không có tài khoản '{args.username}'.", file=sys.stderr)
+            return 1
+        password = _ask_password()
+        if password is None:
+            return 1
+        service.set_password(db, user, password)
+        print(f"Đã đặt mật khẩu cho '{user.username}' ({user.role_record.role_name}).")
     return 0
 
 
@@ -53,9 +73,11 @@ def main(argv: list[str] | None = None) -> int:
 
     admin = commands.add_parser("create-admin", help="Tạo tài khoản Admin")
     admin.add_argument("--username")
-    admin.add_argument("--email")
-    admin.add_argument("--full-name")
     admin.set_defaults(handler=create_admin)
+
+    reset = commands.add_parser("set-password", help="Đặt mật khẩu cho tài khoản có sẵn")
+    reset.add_argument("username")
+    reset.set_defaults(handler=set_password)
 
     args = parser.parse_args(argv)
     return args.handler(args)

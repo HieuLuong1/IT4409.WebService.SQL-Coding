@@ -10,6 +10,7 @@ import { apiError, blankRoom, workspaceApi } from '@/features/rooms/model'
 import type { Room } from '@/features/rooms/model'
 import type { Workspace } from '@/hooks/useWorkspace'
 import { blankDesign, DESIGN_KEY, readDesigns } from '@/features/rooms/design'
+import { clearSession, initials, ROLE_LABELS, useSession } from '@/features/auth/session'
 import type { RoomDesign, RoomMode } from '@/features/rooms/design'
 import './queryx.css'
 
@@ -31,6 +32,7 @@ export function QueryXLayout() {
   const [mobileMenu, setMobileMenu] = useState(false)
   const [search, setSearch] = useState('')
   const { message, modal } = AntApp.useApp()
+  const session = useSession()
   const location = useLocation()
   const navigate = useNavigate()
   const student = location.pathname.includes('/student/')
@@ -236,10 +238,27 @@ export function QueryXLayout() {
           <span className="qx-separator" />
           <div className="qx-profile">
             <div>
-              <strong>QueryX Workspace</strong>
-              <small>Môi trường phát triển</small>
+              <strong>
+                {session?.user.full_name ?? session?.user.username ?? 'QueryX Workspace'}
+              </strong>
+              <small>
+                {session?.user.role ? ROLE_LABELS[session.user.role] : 'Môi trường phát triển'}
+              </small>
             </div>
-            <span className="qx-avatar">QX</span>
+            <span className="qx-avatar">{session ? initials(session.user) : 'QX'}</span>
+            {session && (
+              <button
+                className="qx-icon-btn"
+                aria-label="Đăng xuất"
+                title="Đăng xuất"
+                onClick={() => {
+                  clearSession()
+                  navigate('/login', { replace: true })
+                }}
+              >
+                <Icon name="logout" size={17} />
+              </button>
+            )}
           </div>
         </header>
         <main className="qx-content">

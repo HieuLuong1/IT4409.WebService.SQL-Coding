@@ -13,13 +13,20 @@ import { StudentWorkspace } from '@/features/practice/StudentWorkspace'
 import { QuestionsWorkspace } from '@/features/questions/QuestionsWorkspace'
 import { PracticeRoomsPage } from '@/features/practice/PracticeRoomsPage'
 import { ExamRoomsPage } from '@/features/exams/ExamRoomsPage'
+import { LoginPage } from '@/features/auth/LoginPage'
+import { RequireAuth } from '@/features/auth/RequireAuth'
 
 // Khai báo route ở đây; mỗi trang nằm trong src/features/<module>/
 const router = createBrowserRouter([
   { path: '/', element: <Navigate to="/workspace" replace /> },
+  { path: '/login', element: <LoginPage /> },
   {
     path: '/workspace',
-    element: <App />,
+    element: (
+      <RequireAuth>
+        <App />
+      </RequireAuth>
+    ),
     children: [
       { index: true, element: <RoomsWorkspace /> },
       { path: 'practice', element: <PracticeRoomsPage /> },

@@ -1,1 +1,1 @@
-"""Tài khoản người dùng và vai trò (admin / lecturer / student). Admin tạo tài khoản."""
+"""Tài khoản người dùng: bảng roles / users / teachers / students của nhóm. Admin tạo tài khoản."""

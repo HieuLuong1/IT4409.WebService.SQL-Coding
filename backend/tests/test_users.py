@@ -1,6 +1,6 @@
 import pytest
 
-from app.modules.users.models import Role
+from app.modules.users.models import Role, User
 
 API = "/api/v1"
 
@@ -12,97 +12,108 @@ def bearer(token: str) -> dict[str, str]:
 @pytest.fixture
 def admin_headers(make_user, login) -> dict[str, str]:
     make_user("admin", Role.ADMIN)
-    return bearer(login("admin")["access_token"])
+    return bearer(login("admin", role="admin")["access_token"])
 
 
 # --- Phân quyền ------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("role", [Role.STUDENT, Role.LECTURER])
+@pytest.mark.parametrize("role", [Role.STUDENT, Role.TEACHER])
 def test_non_admin_forbidden(client, make_user, login, role):
     make_user("someone", role)
     headers = bearer(login("someone")["access_token"])
     assert client.get(f"{API}/users", headers=headers).status_code == 403
-    assert (
-        client.post(
-            f"{API}/users",
-            headers=headers,
-            json={"username": "x01", "email": "x@a.vn", "role": "student"},
-        ).status_code
-        == 403
-    )
+    body = {"username": "x01", "role": "student", "full_name": "Sinh Viên X"}
+    assert client.post(f"{API}/users", headers=headers, json=body).status_code == 403
 
 
 def test_anonymous_unauthorized(client):
     assert client.get(f"{API}/users").status_code == 401
 
 
-def test_admin_blocked_until_temporary_password_changed(client, make_user, login):
-    make_user("admin2", Role.ADMIN, onboarded=False)
-    tokens = login("admin2")
-    assert client.get(f"{API}/users", headers=bearer(tokens["access_token"])).status_code == 403
-
-    response = client.post(
-        f"{API}/auth/change-password",
-        headers=bearer(tokens["access_token"]),
-        json={"current_password": "Password@123", "new_password": "NewPass@456"},
-    )
-    access = response.json()["access_token"]
-    assert client.get(f"{API}/users", headers=bearer(access)).status_code == 200
-
-
 # --- "Đăng ký": Admin tạo tài khoản ----------------------------------------------------------
 
 
-def test_create_user_with_generated_password(client, admin_headers):
-    response = client.post(
-        f"{API}/users",
-        headers=admin_headers,
-        json={"username": "SV20215001", "email": "An.NV@SIS.hust.edu.vn", "role": "student"},
-    )
-    assert response.status_code == 201, response.text
-    body = response.json()
-    assert body["username"] == "sv20215001"
-    assert body["email"] == "an.nv@sis.hust.edu.vn"
-    assert body["must_change_password"] is True
-    assert body["onboarding_required"] is True
-    temp_password = body["initial_password"]
-    assert temp_password
-
-    response = client.post(
-        f"{API}/auth/login", json={"login": "an.nv@sis.hust.edu.vn", "password": temp_password}
-    )
-    assert response.status_code == 200
-
-
-def test_create_user_with_given_password(client, admin_headers):
+def test_create_student_writes_users_and_students(client, admin_headers, session_factory):
     response = client.post(
         f"{API}/users",
         headers=admin_headers,
         json={
-            "username": "gv01",
-            "email": "gv01@hust.edu.vn",
-            "role": "lecturer",
-            "password": "Lecturer@1",
+            "username": "20213342",
+            "role": "student",
+            "full_name": "Nguyễn Văn An",
+            "major": "Kỹ thuật Phần mềm",
         },
     )
-    assert response.status_code == 201
-    assert response.json()["initial_password"] is None
-    login = client.post(f"{API}/auth/login", json={"login": "gv01", "password": "Lecturer@1"})
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["role"] == "student"
+    assert body["major"] == "Kỹ thuật Phần mềm"
+    temp_password = body["initial_password"]
+    assert temp_password
+
+    with session_factory() as db:
+        user = db.get(User, body["id"])
+        assert user.role_record.role_name == "Student"
+        assert user.student.fullname == "Nguyễn Văn An"
+        assert user.teacher is None
+
+    login = client.post(
+        f"{API}/auth/login",
+        json={"username": "20213342", "password": temp_password, "role": "student"},
+    )
     assert login.status_code == 200
+
+
+def test_create_teacher_with_given_password(client, admin_headers, session_factory):
+    response = client.post(
+        f"{API}/users",
+        headers=admin_headers,
+        json={
+            "username": "Dung.Do",
+            "role": "teacher",
+            "password": "Teacher@123",
+            "full_name": "Đỗ Tiến Dũng",
+            "identity_id": "GV2026002",
+            "gender": "Male",
+        },
+    )
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["username"] == "dung.do"
+    assert body["initial_password"] is None
+    assert (body["identity_id"], body["gender"]) == ("GV2026002", "Male")
+    with session_factory() as db:
+        assert db.get(User, body["id"]).teacher.fullname == "Đỗ Tiến Dũng"
+
+
+def test_create_role_missing_in_roles_table(client, admin_headers, session_factory):
+    """DB mới chỉ nạp setup.sql (bảng roles trống) -> tự tạo dòng vai trò."""
+    from app.modules.users.models import RoleRecord
+
+    with session_factory() as db:
+        db.delete(db.query(RoleRecord).filter_by(role_name="Teacher").one())
+        db.commit()
+    body = {"username": "gv02", "role": "teacher", "full_name": "Giảng Viên Hai"}
+    assert client.post(f"{API}/users", headers=admin_headers, json=body).status_code == 201
 
 
 @pytest.mark.parametrize(
     ("payload", "detail"),
     [
-        ({"username": "ADMIN", "email": "new@a.vn"}, "Username đã tồn tại"),
-        ({"username": "new01", "email": "admin@example.com"}, "Email đã được sử dụng"),
+        (
+            {"username": "ADMIN", "role": "student", "full_name": "Trùng Tên"},
+            "Tên đăng nhập đã tồn tại",
+        ),
+        (
+            {"username": "gv99", "role": "teacher", "full_name": "GV", "identity_id": "GV001"},
+            "Mã định danh giảng viên đã tồn tại",
+        ),
     ],
 )
-def test_create_user_duplicate(client, admin_headers, payload, detail):
-    response = client.post(
-        f"{API}/users", headers=admin_headers, json={**payload, "role": "student"}
-    )
+def test_create_user_duplicate(client, admin_headers, make_user, payload, detail):
+    make_user("gv01", Role.TEACHER, identity_id="GV001")
+    response = client.post(f"{API}/users", headers=admin_headers, json=payload)
     assert response.status_code == 409
     assert response.json()["detail"] == detail
 
@@ -110,31 +121,33 @@ def test_create_user_duplicate(client, admin_headers, payload, detail):
 @pytest.mark.parametrize(
     "payload",
     [
-        {"username": "ab", "email": "a@a.vn", "role": "student"},  # quá ngắn
-        {"username": "có dấu", "email": "a@a.vn", "role": "student"},
-        {"username": "abc", "email": "not-an-email", "role": "student"},
-        {"username": "abc", "email": "a@a.vn", "role": "superuser"},
-        {"username": "abc", "email": "a@a.vn", "role": "student", "password": "short"},
+        {"username": "ab", "role": "student", "full_name": "Quá Ngắn"},
+        {"username": "có dấu", "role": "student", "full_name": "Sai Định Dạng"},
+        {"username": "abc", "role": "superuser", "full_name": "Sai Vai Trò"},
+        {"username": "abc", "role": "student"},  # thiếu họ tên
+        {"username": "abc", "role": "student", "full_name": "SV", "identity_id": "X"},
+        {"username": "abc", "role": "teacher", "full_name": "GV", "major": "CNTT"},
+        {"username": "abc", "role": "student", "full_name": "SV A", "password": "short"},
     ],
 )
 def test_create_user_validation(client, admin_headers, payload):
     assert client.post(f"{API}/users", headers=admin_headers, json=payload).status_code == 422
 
 
-# --- Danh sách / sửa / khoá / cấp lại mật khẩu -----------------------------------------------
+# --- Danh sách / sửa / cấp lại mật khẩu ------------------------------------------------------
 
 
 def test_list_users_filter_and_paginate(client, admin_headers, make_user):
     make_user("20215001", full_name="Nguyễn Văn An")
     make_user("20215002", full_name="Trần Thị Bình")
-    make_user("gv01", Role.LECTURER)
+    make_user("gv01", Role.TEACHER, full_name="Nguyễn Thị Oanh")
 
     body = client.get(f"{API}/users", headers=admin_headers, params={"role": "student"}).json()
     assert body["total"] == 2
     assert [u["username"] for u in body["items"]] == ["20215001", "20215002"]
 
-    body = client.get(f"{API}/users", headers=admin_headers, params={"q": "2021500"}).json()
-    assert body["total"] == 2
+    body = client.get(f"{API}/users", headers=admin_headers, params={"q": "nguyễn"}).json()
+    assert {u["username"] for u in body["items"]} == {"20215001", "gv01"}
 
     body = client.get(
         f"{API}/users", headers=admin_headers, params={"limit": 1, "offset": 1}
@@ -147,68 +160,38 @@ def test_get_user_not_found(client, admin_headers):
     assert client.get(f"{API}/users/999", headers=admin_headers).status_code == 404
 
 
-def test_deactivate_user_logs_them_out(client, admin_headers, make_user, login):
-    user = make_user("20215001")
-    tokens = login("20215001")
+def test_update_profile(client, admin_headers, make_user):
+    student = make_user("20215001")
+    teacher = make_user("gv01", Role.TEACHER, identity_id="GV001")
+    make_user("gv02", Role.TEACHER, identity_id="GV002")
 
     response = client.patch(
-        f"{API}/users/{user.id}", headers=admin_headers, json={"is_active": False}
-    )
-    assert response.status_code == 200
-    assert response.json()["is_active"] is False
-
-    # Access token còn hạn cũng bị chặn ngay, refresh token bị thu hồi
-    assert client.get(f"{API}/auth/me", headers=bearer(tokens["access_token"])).status_code == 401
-    refresh = client.post(f"{API}/auth/refresh", json={"refresh_token": tokens["refresh_token"]})
-    assert refresh.status_code == 401
-
-
-def test_admin_cannot_lock_or_demote_self(client, admin_headers):
-    me = client.get(f"{API}/auth/me", headers=admin_headers).json()
-    for payload in ({"is_active": False}, {"role": "lecturer"}):
-        response = client.patch(f"{API}/users/{me['id']}", headers=admin_headers, json=payload)
-        assert response.status_code == 400
-
-
-def test_update_user_profile_fields(client, admin_headers, make_user):
-    user = make_user("20215001")
-    make_user("20215002", citizen_id="001203004567")
-
-    response = client.patch(
-        f"{API}/users/{user.id}",
+        f"{API}/users/{student.user_id}",
         headers=admin_headers,
-        json={"full_name": "Lê Văn C", "role": "lecturer"},
+        json={"full_name": "Lê Văn C", "major": "CNTT"},
     )
     assert response.status_code == 200
-    assert response.json()["full_name"] == "Lê Văn C"
-    assert response.json()["role"] == "lecturer"
+    assert (response.json()["full_name"], response.json()["major"]) == ("Lê Văn C", "CNTT")
 
-    response = client.patch(
-        f"{API}/users/{user.id}", headers=admin_headers, json={"citizen_id": "001203004567"}
+    # Trường không thuộc vai trò / trùng mã định danh
+    bad = client.patch(
+        f"{API}/users/{student.user_id}", headers=admin_headers, json={"gender": "Male"}
     )
-    assert response.status_code == 409
+    assert bad.status_code == 400
+    dup = client.patch(
+        f"{API}/users/{teacher.user_id}", headers=admin_headers, json={"identity_id": "GV002"}
+    )
+    assert dup.status_code == 409
 
 
 def test_reset_password(client, admin_headers, make_user, login):
     user = make_user("20215001")
-    old_tokens = login("20215001")
-
-    response = client.post(f"{API}/users/{user.id}/reset-password", headers=admin_headers)
+    response = client.post(f"{API}/users/{user.user_id}/reset-password", headers=admin_headers)
     assert response.status_code == 200
-    body = response.json()
-    assert body["must_change_password"] is True
-    new_password = body["initial_password"]
+    new_password = response.json()["initial_password"]
 
-    assert (
-        client.post(
-            f"{API}/auth/login", json={"login": "20215001", "password": "Password@123"}
-        ).status_code
-        == 401
+    old = client.post(
+        f"{API}/auth/login", json={"username": "20215001", "password": "Password@123"}
     )
-    assert (
-        client.post(
-            f"{API}/auth/refresh", json={"refresh_token": old_tokens["refresh_token"]}
-        ).status_code
-        == 401
-    )
-    assert login("20215001", new_password)["user"]["onboarding_required"] is True
+    assert old.status_code == 401
+    assert login("20215001", new_password)["user"]["username"] == "20215001"

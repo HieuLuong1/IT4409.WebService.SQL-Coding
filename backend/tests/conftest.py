@@ -5,7 +5,6 @@ os.environ.setdefault("DATABASE_URL", "postgresql+psycopg://test:test@localhost:
 os.environ.setdefault("ENVIRONMENT", "test")
 
 from collections.abc import Callable, Generator  # noqa: E402
-from datetime import UTC, datetime  # noqa: E402
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
@@ -15,21 +14,26 @@ from sqlalchemy.pool import StaticPool  # noqa: E402
 
 import app.models  # noqa: E402, F401
 from app.core.database import Base, get_db  # noqa: E402
-from app.core.security import hash_password  # noqa: E402
 from app.main import app  # noqa: E402
-from app.modules.users.models import Role, User  # noqa: E402
+from app.modules.users import service as users_service  # noqa: E402
+from app.modules.users.models import Role, RoleRecord, User  # noqa: E402
+from app.modules.users.schemas import UserCreate  # noqa: E402
 
 DEFAULT_PASSWORD = "Password@123"
 
 
 @pytest.fixture
 def session_factory() -> Generator[sessionmaker[Session]]:
-    """CSDL SQLite trong bộ nhớ, tạo mới cho mỗi test và thay cho get_db của app."""
+    """SQLite trong bộ nhớ, dựng các bảng người dùng giống backend/sql/setup.sql cho mỗi test."""
     engine = create_engine(
         "sqlite+pysqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
     )
     Base.metadata.create_all(engine)
     factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    with factory() as db:
+        # Viết hoa chữ đầu giống mockdata.sql
+        db.add_all([RoleRecord(role_name=name) for name in ("Admin", "Teacher", "Student")])
+        db.commit()
 
     def override_get_db() -> Generator[Session]:
         with factory() as db:
@@ -48,30 +52,23 @@ def client(session_factory) -> TestClient:
 
 @pytest.fixture
 def make_user(session_factory) -> Callable[..., User]:
-    """Tạo user trực tiếp trong CSDL. onboarded=True: đã đổi mật khẩu & khai báo hồ sơ."""
-
     def _make(
         username: str,
         role: Role = Role.STUDENT,
         *,
         password: str = DEFAULT_PASSWORD,
-        onboarded: bool = True,
-        **fields,
+        full_name: str | None = "Người Dùng Test",
+        **profile,
     ) -> User:
         with session_factory() as db:
-            values = {
-                "email": f"{username}@example.com",
-                "is_active": True,
-                "must_change_password": not onboarded,
-                "profile_completed_at": datetime.now(UTC) if onboarded else None,
-                **fields,
-            }
-            user = User(
-                username=username, password_hash=hash_password(password), role=role, **values
+            data = UserCreate(
+                username=username,
+                role=role,
+                password=password,
+                full_name=None if role == Role.ADMIN else full_name,
+                **profile,
             )
-            db.add(user)
-            db.commit()
-            db.refresh(user)
+            user, _ = users_service.create_user(db, data)
             return user
 
     return _make
@@ -79,8 +76,10 @@ def make_user(session_factory) -> Callable[..., User]:
 
 @pytest.fixture
 def login(client) -> Callable[..., dict]:
-    def _login(username: str, password: str = DEFAULT_PASSWORD) -> dict:
-        response = client.post("/api/v1/auth/login", json={"login": username, "password": password})
+    def _login(username: str, password: str = DEFAULT_PASSWORD, **extra) -> dict:
+        response = client.post(
+            "/api/v1/auth/login", json={"username": username, "password": password, **extra}
+        )
         assert response.status_code == 200, response.text
         return response.json()
 

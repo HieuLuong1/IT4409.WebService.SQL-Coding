@@ -1,1 +1,1 @@
-"""Đăng nhập, phiên làm việc (access + refresh token) và dependency phân quyền."""
+"""Đăng nhập (JWT) và dependency phân quyền: CurrentUser, require_roles, xác thực WebSocket."""

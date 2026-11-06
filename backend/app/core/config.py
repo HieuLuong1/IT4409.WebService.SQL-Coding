@@ -20,8 +20,8 @@ class Settings(BaseSettings):
     # Xác thực (module auth)
     jwt_secret_key: str = ""
     jwt_algorithm: str = "HS256"
-    access_token_expire_minutes: int = 15
-    refresh_token_expire_days: int = 7
+    access_token_expire_minutes: int = 480  # 8 giờ; không lưu phiên trong DB
+    remember_me_expire_days: int = 7  # khi tick "Ghi nhớ đăng nhập"
 
     @property
     def cors_origin_list(self) -> list[str]:

@@ -63,11 +63,11 @@ sql-arena/
 │   │   ├── sandbox/          # chạy và chấm SQL của sinh viên
 │   │   └── modules/          # mỗi thư mục = một mảng nghiệp vụ
 │   │       ├── rooms/        # ★ MODULE MẪU: models.py, schemas.py, service.py, router.py
-│   │       ├── auth/         # đăng nhập, refresh/logout, đổi mật khẩu, khai báo hồ sơ lần đầu;
+│   │       ├── auth/         # đăng nhập (JWT), đổi mật khẩu;
 │   │       │                 #   dependencies.py: CurrentUser, require_roles, xác thực WebSocket
-│   │       ├── users/        # tài khoản + vai trò; Admin tạo/sửa/khoá tài khoản ("đăng ký")
+│   │       ├── users/        # bảng roles/users/teachers/students; Admin tạo tài khoản ("đăng ký")
 │   │       ├── lectures/  ai/  practice/  exams/
-│   │   └── cli.py            # lệnh quản trị: tạo admin đầu tiên
+│   │   └── cli.py            # lệnh quản trị: create-admin, set-password
 │   ├── storage/              # file upload khi chạy local (không commit)
 │   └── tests/
 └── frontend/
@@ -88,14 +88,14 @@ sql-arena/
 **Phân quyền:** endpoint nghiệp vụ khai báo quyền bằng dependency trong `app/modules/auth/dependencies.py`:
 
 ```python
-from app.modules.auth.dependencies import CurrentUser, LecturerUser, require_roles
+from app.modules.auth.dependencies import CurrentUser, TeacherUser, require_roles
 
 def list_rooms(db: DbSession, user: CurrentUser): ...           # mọi người đã đăng nhập
-def create_room(data: RoomCreate, db: DbSession, user: LecturerUser): ...  # giảng viên + admin
+def create_room(data: RoomCreate, db: DbSession, user: TeacherUser): ...  # giảng viên + admin
 @router.delete("/{id}", dependencies=[Depends(require_roles(Role.ADMIN))])  # chỉ admin
 ```
 
-Không có đăng ký công khai: Admin tạo tài khoản qua `POST /api/v1/users`. Lần đầu đăng nhập, người dùng phải đổi mật khẩu tạm (`/auth/change-password`), riêng giảng viên và sinh viên còn phải khai báo hồ sơ (`/auth/complete-profile`). Khi chưa xong hai bước này, mọi API nghiệp vụ trả về 403 (`user.onboarding_required = true`). Access token sống 15 phút. Refresh token sống 7 ngày và **đổi mới mỗi lần dùng**: frontend phải gọi `/auth/refresh` tuần tự, không gửi song song, nếu không sẽ bị coi là dùng lại token và mọi phiên đăng nhập bị đăng xuất.
+Không có đăng ký công khai: Admin tạo tài khoản qua `POST /api/v1/users`, hệ thống ghi đồng thời vào `users` và `teachers`/`students` (bảng của `backend/sql/setup.sql`, không dùng Alembic). Đăng nhập (`POST /api/v1/auth/login`) bằng tên đăng nhập, mật khẩu và vai trò (tab trên màn hình `/login`); chọn sai vai trò cũng báo "Thông tin đăng nhập hoặc mật khẩu chưa chính xác". Token tự chứa, không lưu trong CSDL: sống 8 giờ, hoặc 7 ngày khi tick "Ghi nhớ đăng nhập"; đăng xuất là frontend xoá token. Frontend tự gắn token vào mọi request (`src/api/client.ts`), các route `/workspace` bọc trong `RequireAuth`. Mật khẩu trong `mockdata.sql` chỉ là chuỗi tượng trưng: muốn đăng nhập bằng tài khoản mẫu thì chạy `uv run python -m app.cli set-password <username>`.
 
 Module mẫu `rooms` minh hoạ đủ cả REST lẫn WebSocket: tạo phòng qua `POST /api/v1/rooms`, mọi trình duyệt đang kết nối `/api/v1/rooms/ws` nhận sự kiện `room_created` và tự cập nhật.
 
@@ -106,8 +106,11 @@ git clone <repo> && cd sql-arena
 cp .env.example .env && cp backend/.env.example backend/.env && cp frontend/.env.example frontend/.env
 docker compose up -d
 # Terminal 1 (từ thư mục gốc)
-cd backend && uv sync && uv run alembic upgrade head
-uv run python -m app.cli create-admin   # chỉ lần đầu: tạo tài khoản Admin
+# Chỉ lần đầu: nạp schema + dữ liệu mẫu của nhóm, rồi đặt mật khẩu thật cho tài khoản mẫu
+docker compose exec -T db psql -U sqlarena -d sqlarena < backend/sql/setup.sql
+docker compose exec -T db psql -U sqlarena -d sqlarena < backend/sql/mockdata.sql
+cd backend && uv sync
+uv run python -m app.cli set-password admin   # hoặc: uv run python -m app.cli create-admin
 uv run fastapi dev app/main.py
 # Terminal 2 (từ thư mục gốc)
 cd frontend && npm install && npm run dev

@@ -1,52 +1,79 @@
-from datetime import date, datetime
+"""Ánh xạ ORM tới các bảng người dùng có sẵn trong backend/sql/setup.sql.
+Bảng do script SQL của nhóm tạo — KHÔNG tạo/sửa bảng qua Alembic."""
+
+from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import Boolean, Date, DateTime, Enum, String, func
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import DateTime, ForeignKey, String, Text, func
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
 
 
 class Role(StrEnum):
+    """Vai trò trong code. Bảng roles lưu 'Admin' / 'Teacher' / 'Student' (so sánh không phân
+    biệt hoa thường)."""
+
     ADMIN = "admin"
-    LECTURER = "lecturer"
+    TEACHER = "teacher"
     STUDENT = "student"
+
+    @property
+    def db_name(self) -> str:
+        return self.value.capitalize()
+
+
+class RoleRecord(Base):
+    __tablename__ = "roles"
+
+    role_id: Mapped[int] = mapped_column(primary_key=True)
+    role_name: Mapped[str] = mapped_column(String(50), unique=True)
+    note: Mapped[str | None] = mapped_column(Text)
+
+
+class Teacher(Base):
+    __tablename__ = "teachers"
+
+    teacher_id: Mapped[int] = mapped_column(
+        ForeignKey("users.user_id", ondelete="CASCADE"), primary_key=True
+    )
+    identity_id: Mapped[str | None] = mapped_column(String(50), unique=True)
+    fullname: Mapped[str] = mapped_column(String(150))
+    gender: Mapped[str | None] = mapped_column(String(10))
+
+
+class Student(Base):
+    __tablename__ = "students"
+
+    student_id: Mapped[int] = mapped_column(
+        ForeignKey("users.user_id", ondelete="CASCADE"), primary_key=True
+    )
+    fullname: Mapped[str] = mapped_column(String(150))
+    major: Mapped[str | None] = mapped_column(String(100))
 
 
 class User(Base):
     __tablename__ = "users"
 
-    id: Mapped[int] = mapped_column(primary_key=True)
-    username: Mapped[str] = mapped_column(String(32), unique=True, index=True)  # MSSV / mã cán bộ
-    email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
+    user_id: Mapped[int] = mapped_column(primary_key=True)
+    username: Mapped[str] = mapped_column(String(100), unique=True)
     password_hash: Mapped[str] = mapped_column(String(255))
-    role: Mapped[Role] = mapped_column(
-        Enum(Role, native_enum=False, length=16, values_callable=lambda e: [m.value for m in e])
-    )
-    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    # Tài khoản do Admin cấp mật khẩu tạm -> phải đổi ở lần đăng nhập đầu
-    must_change_password: Mapped[bool] = mapped_column(Boolean, default=True)
+    role_id: Mapped[int] = mapped_column(ForeignKey("roles.role_id", ondelete="RESTRICT"))
+    created_at: Mapped[datetime | None] = mapped_column(DateTime, server_default=func.now())
 
-    # Hồ sơ — giảng viên/sinh viên khai báo ở lần đăng nhập đầu
-    full_name: Mapped[str | None] = mapped_column(String(255))
-    citizen_id: Mapped[str | None] = mapped_column(String(12), unique=True)  # CCCD
-    date_of_birth: Mapped[date | None] = mapped_column(Date)
-    phone: Mapped[str | None] = mapped_column(String(15))
-    profile_completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-
-    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
-    )
+    role_record: Mapped[RoleRecord] = relationship(lazy="joined")
+    teacher: Mapped[Teacher | None] = relationship(lazy="joined", cascade="all, delete-orphan")
+    student: Mapped[Student | None] = relationship(lazy="joined", cascade="all, delete-orphan")
 
     @property
-    def profile_completed(self) -> bool:
-        return self.profile_completed_at is not None
+    def role(self) -> Role | None:
+        """None nếu role_name trong DB không thuộc 3 vai trò đã biết -> bị từ chối mọi quyền."""
+        try:
+            return Role(self.role_record.role_name.strip().lower())
+        except ValueError:
+            return None
 
     @property
-    def onboarding_required(self) -> bool:
-        """Chưa đổi mật khẩu tạm, hoặc (GV/SV) chưa khai báo hồ sơ -> chỉ được gọi API của auth."""
-        if self.must_change_password:
-            return True
-        return self.role != Role.ADMIN and not self.profile_completed
+    def full_name(self) -> str | None:
+        profile = self.teacher or self.student
+        return profile.fullname if profile else None
