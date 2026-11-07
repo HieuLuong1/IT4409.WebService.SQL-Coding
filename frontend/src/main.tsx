@@ -13,6 +13,11 @@ import { StudentWorkspace } from '@/features/practice/StudentWorkspace'
 import { QuestionsWorkspace } from '@/features/questions/QuestionsWorkspace'
 import { PracticeRoomsPage } from '@/features/practice/PracticeRoomsPage'
 import { ExamRoomsPage } from '@/features/exams/ExamRoomsPage'
+import { CourseRoadmapPage } from '@/features/review/CourseRoadmapPage'
+import { ChapterLessonsPage } from '@/features/review/ChapterLessonsPage'
+import { SlideViewerPage } from '@/features/review/SlideViewerPage'
+import { QuizChaptersPage } from '@/features/review/QuizChaptersPage'
+import { ChapterQuizPage } from '@/features/review/ChapterQuizPage'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { RequireAuth } from '@/features/auth/RequireAuth'
 
@@ -35,6 +40,11 @@ const router = createBrowserRouter([
       { path: 'databases', element: <DatabasesWorkspace /> },
       { path: 'questions', element: <QuestionsWorkspace /> },
       { path: 'student/:id', element: <StudentWorkspace /> },
+      { path: 'lectures', element: <CourseRoadmapPage /> },
+      { path: 'lectures/chapters/:chapterId', element: <ChapterLessonsPage /> },
+      { path: 'lectures/slides/:slideId', element: <SlideViewerPage /> },
+      { path: 'quiz', element: <QuizChaptersPage /> },
+      { path: 'quiz/:chapterId', element: <ChapterQuizPage /> },
     ],
   },
   { path: '*', element: <Navigate to="/workspace" replace /> },

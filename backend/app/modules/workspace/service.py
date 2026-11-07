@@ -33,8 +33,12 @@ def list_rooms(db: Session, room_id: int | None = None):
         "SELECT * FROM practice_rooms" + room_filter + " ORDER BY created_at DESC, room_id DESC",
         **params,
     )
+    # practice_databases không còn room_id: phòng trỏ tới database qua practice_rooms.database_id.
     databases = rows(
-        db, "SELECT * FROM practice_databases" + room_filter + " ORDER BY database_id", **params
+        db,
+        "SELECT * FROM practice_databases WHERE database_id IN "
+        "(SELECT database_id FROM practice_rooms" + room_filter + ") ORDER BY database_id",
+        **params,
     )
     questions = rows(
         db,
@@ -108,11 +112,11 @@ def list_rooms(db: Session, room_id: int | None = None):
             "databases": [
                 {
                     "id": str(d["database_id"]),
-                    "schemaName": d["schema_name"],
+                    "schemaName": d["database_name"],
                     "note": d["note"] or "",
                 }
                 for d in databases
-                if d["room_id"] == r["room_id"]
+                if d["database_id"] == r["database_id"]
             ],
             "questions": [
                 {
@@ -185,10 +189,13 @@ def save_room(db: Session, data: RoomInput, room_id: int | None = None):
         """),
             {**params, "id": room_id},
         )
+    current_database_id = room_record(db, room_id)["database_id"]
     existing_databases = {
         d["database_id"]: d
         for d in rows(
-            db, "SELECT * FROM practice_databases WHERE room_id=:id FOR UPDATE", id=room_id
+            db,
+            "SELECT * FROM practice_databases WHERE database_id=:id FOR UPDATE",
+            id=current_database_id,
         )
     }
     existing_questions = {
@@ -196,25 +203,22 @@ def save_room(db: Session, data: RoomInput, room_id: int | None = None):
         for q in rows(db, "SELECT * FROM sql_questions WHERE room_id=:id FOR UPDATE", id=room_id)
     }
     for record in data.databases:
-        if record.id is not None and record.id not in existing_databases:
-            raise HTTPException(400, "Database không thuộc phòng này.")
+        if record.id is not None and not rows(
+            db, "SELECT 1 FROM practice_databases WHERE database_id=:id", id=record.id
+        ):
+            raise HTTPException(400, "Database không tồn tại.")
     for record in data.questions:
         if record.id is not None and record.id not in existing_questions:
             raise HTTPException(400, "Câu hỏi không thuộc phòng này.")
-    keep_databases = {d.id for d in data.databases if d.id is not None}
     keep_questions = {q.id for q in data.questions if q.id is not None}
     for database_id, old in existing_databases.items():
         new = next((d for d in data.databases if d.id == database_id), None)
-        if new is None or new.schemaName != old["schema_name"]:
+        if new is None or new.schemaName != old["database_name"]:
             used = rows(
                 db, "SELECT 1 FROM practice_attempts WHERE database_id=:id LIMIT 1", id=database_id
             )
             if used:
                 raise HTTPException(409, "Không xóa/đổi schema đã gắn với lượt làm bài.")
-        if database_id not in keep_databases:
-            db.execute(
-                text("DELETE FROM practice_databases WHERE database_id=:id"), {"id": database_id}
-            )
     for question_id, old in existing_questions.items():
         new = next((q for q in data.questions if q.id == question_id), None)
         changed = new is None or any(
@@ -310,12 +314,7 @@ def join_room(db, room_id: int, data: JoinInput):
         raise HTTPException(403, "Mã phòng không đúng.")
     if not rows(db, "SELECT 1 FROM students WHERE student_id=:id", id=data.userId):
         raise HTTPException(400, "Hãy chọn tài khoản sinh viên có trong database.")
-    if data.databaseId is not None and not rows(
-        db,
-        "SELECT 1 FROM practice_databases WHERE database_id=:id AND room_id=:room",
-        id=data.databaseId,
-        room=room_id,
-    ):
+    if data.databaseId is not None and data.databaseId != room["database_id"]:
         raise HTTPException(400, "Database không thuộc phòng này.")
     db.execute(
         text(

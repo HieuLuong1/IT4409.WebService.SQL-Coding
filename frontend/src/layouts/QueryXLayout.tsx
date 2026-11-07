@@ -21,6 +21,8 @@ const navigation = [
   { to: '/workspace/exams', label: 'Phòng thi', icon: 'exam' },
   { to: '/workspace/databases', label: 'CSDL & Dữ liệu mẫu', icon: 'database' },
   { to: '/workspace/questions', label: 'Ngân hàng câu hỏi', icon: 'book' },
+  { to: '/workspace/lectures', label: 'Bài giảng', icon: 'play' },
+  { to: '/workspace/quiz', label: 'Ôn tập trắc nghiệm', icon: 'check' },
 ]
 
 export function QueryXLayout() {
@@ -76,7 +78,7 @@ export function QueryXLayout() {
   }, [])
   useEffect(() => {
     mounted.current = true
-    void refresh().catch(() => {})
+    void refresh().catch(() => { })
     return () => {
       mounted.current = false
     }
@@ -97,7 +99,7 @@ export function QueryXLayout() {
         )
       }
       // Sự kiện là thông báo commit; REST/snapshot luôn là nguồn trạng thái mới nhất.
-      void refresh().catch(() => {})
+      void refresh().catch(() => { })
     },
   )
   async function saveRoom(room: Room, design?: RoomDesign) {
@@ -269,7 +271,7 @@ export function QueryXLayout() {
                 className="qx-btn"
                 onClick={() => {
                   setLoading(true)
-                  void refresh().catch(() => {})
+                  void refresh().catch(() => { })
                 }}
               >
                 Thử lại
