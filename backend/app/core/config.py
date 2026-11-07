@@ -1,7 +1,9 @@
 """Cấu hình đọc từ biến môi trường / backend/.env (tên biến = tên field viết hoa)."""
 
+import secrets
 from typing import Literal
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -14,11 +16,26 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173"  # nhiều origin: phân tách bằng dấu phẩy
     database_url: str
     sandbox_database_url: str = ""
+
+    # Xác thực (module auth)
     jwt_secret_key: str = ""
+    jwt_algorithm: str = "HS256"
+    access_token_expire_minutes: int = 480  # 8 giờ; không lưu phiên trong DB
+    remember_me_expire_days: int = 7  # khi tick "Ghi nhớ đăng nhập"
 
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    @model_validator(mode="after")
+    def _check_jwt_secret(self) -> "Settings":
+        if len(self.jwt_secret_key) >= 32:
+            return self
+        if self.environment == "production":
+            raise ValueError("JWT_SECRET_KEY phải dài ít nhất 32 ký tự khi chạy production")
+        # Dev/test: tự sinh khoá tạm — token cũ mất hiệu lực mỗi lần khởi động lại
+        self.jwt_secret_key = secrets.token_urlsafe(32)
+        return self
 
 
 settings = Settings()  # type: ignore[call-arg]

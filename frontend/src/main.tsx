@@ -18,13 +18,20 @@ import { ChapterLessonsPage } from '@/features/review/ChapterLessonsPage'
 import { SlideViewerPage } from '@/features/review/SlideViewerPage'
 import { QuizChaptersPage } from '@/features/review/QuizChaptersPage'
 import { ChapterQuizPage } from '@/features/review/ChapterQuizPage'
+import { LoginPage } from '@/features/auth/LoginPage'
+import { RequireAuth } from '@/features/auth/RequireAuth'
 
 // Khai báo route ở đây; mỗi trang nằm trong src/features/<module>/
 const router = createBrowserRouter([
   { path: '/', element: <Navigate to="/workspace" replace /> },
+  { path: '/login', element: <LoginPage /> },
   {
     path: '/workspace',
-    element: <App />,
+    element: (
+      <RequireAuth>
+        <App />
+      </RequireAuth>
+    ),
     children: [
       { index: true, element: <RoomsWorkspace /> },
       { path: 'practice', element: <PracticeRoomsPage /> },

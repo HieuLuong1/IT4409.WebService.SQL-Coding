@@ -58,12 +58,16 @@ sql-arena/
 │   ├── alembic/versions/     # migration CSDL
 │   ├── app/
 │   │   ├── api/              # gom router các module dưới /api/v1
-│   │   ├── core/             # cấu hình, kết nối CSDL
+│   │   ├── core/             # cấu hình, kết nối CSDL, security.py (hash mật khẩu, JWT)
 │   │   ├── realtime/         # WebSocket hub (phát sự kiện theo kênh)
 │   │   ├── sandbox/          # chạy và chấm SQL của sinh viên
 │   │   └── modules/          # mỗi thư mục = một mảng nghiệp vụ
 │   │       ├── rooms/        # ★ MODULE MẪU: models.py, schemas.py, service.py, router.py
-│   │       ├── auth/  users/  lectures/  ai/  practice/  exams/
+│   │       ├── auth/         # đăng nhập (JWT), đổi mật khẩu;
+│   │       │                 #   dependencies.py: CurrentUser, require_roles, xác thực WebSocket
+│   │       ├── users/        # bảng roles/users/teachers/students; Admin tạo tài khoản ("đăng ký")
+│   │       ├── lectures/  ai/  practice/  exams/
+│   │   └── cli.py            # lệnh quản trị: create-admin, set-password
 │   ├── storage/              # file upload khi chạy local (không commit)
 │   └── tests/
 └── frontend/
@@ -81,6 +85,18 @@ sql-arena/
 
 **Quy ước:** mỗi module backend làm theo mẫu `rooms`, theo luồng `models → schemas → service → router`. Sau đó thêm một dòng `include_router` vào `app/api/router.py` và import model vào `app/models.py`. Mỗi trang frontend nằm trong `features/<module>/` và được khai báo route trong `src/main.tsx`.
 
+**Phân quyền:** endpoint nghiệp vụ khai báo quyền bằng dependency trong `app/modules/auth/dependencies.py`:
+
+```python
+from app.modules.auth.dependencies import CurrentUser, TeacherUser, require_roles
+
+def list_rooms(db: DbSession, user: CurrentUser): ...           # mọi người đã đăng nhập
+def create_room(data: RoomCreate, db: DbSession, user: TeacherUser): ...  # giảng viên + admin
+@router.delete("/{id}", dependencies=[Depends(require_roles(Role.ADMIN))])  # chỉ admin
+```
+
+Không có đăng ký công khai: Admin tạo tài khoản qua `POST /api/v1/users`, hệ thống ghi đồng thời vào `users` và `teachers`/`students` (bảng của `backend/sql/setup.sql`, không dùng Alembic). Đăng nhập (`POST /api/v1/auth/login`) bằng tên đăng nhập, mật khẩu và vai trò (tab trên màn hình `/login`); chọn sai vai trò cũng báo "Thông tin đăng nhập hoặc mật khẩu chưa chính xác". Token tự chứa, không lưu trong CSDL: sống 8 giờ, hoặc 7 ngày khi tick "Ghi nhớ đăng nhập"; đăng xuất là frontend xoá token. Frontend tự gắn token vào mọi request (`src/api/client.ts`), các route `/workspace` bọc trong `RequireAuth`. Mật khẩu trong `mockdata.sql` chỉ là chuỗi tượng trưng: muốn đăng nhập bằng tài khoản mẫu thì chạy `uv run python -m app.cli set-password <username>`.
+
 Module mẫu `rooms` minh hoạ đủ cả REST lẫn WebSocket: tạo phòng qua `POST /api/v1/rooms`, mọi trình duyệt đang kết nối `/api/v1/rooms/ws` nhận sự kiện `room_created` và tự cập nhật.
 
 ## 5. Khởi tạo dự án
@@ -90,7 +106,12 @@ git clone <repo> && cd sql-arena
 cp .env.example .env && cp backend/.env.example backend/.env && cp frontend/.env.example frontend/.env
 docker compose up -d
 # Terminal 1 (từ thư mục gốc)
-cd backend && uv sync && uv run alembic upgrade head && uv run fastapi dev app/main.py
+# Chỉ lần đầu: nạp schema + dữ liệu mẫu của nhóm, rồi đặt mật khẩu thật cho tài khoản mẫu
+docker compose exec -T db psql -U sqlarena -d sqlarena < backend/sql/setup.sql
+docker compose exec -T db psql -U sqlarena -d sqlarena < backend/sql/mockdata.sql
+cd backend && uv sync
+uv run python -m app.cli set-password admin   # hoặc: uv run python -m app.cli create-admin
+uv run fastapi dev app/main.py
 # Terminal 2 (từ thư mục gốc)
 cd frontend && npm install && npm run dev
 ```
