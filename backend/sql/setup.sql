@@ -257,3 +257,20 @@ ON practice_attempts (database_id);
 
 CREATE INDEX idx_practice_attempts_status
 ON practice_attempts (status);
+
+
+-- Cập nhật ngày 9/11
+ALTER TABLE sql_questions
+DROP CONSTRAINT IF EXISTS fk_sql_questions_room;
+
+ALTER TABLE sql_questions
+DROP COLUMN IF EXISTS room_id;
+
+ALTER TABLE sql_questions
+ADD COLUMN database_id INT;
+
+ALTER TABLE sql_questions
+ADD CONSTRAINT fk_sql_questions_database
+FOREIGN KEY (database_id)
+REFERENCES practice_databases(database_id)
+ON DELETE CASCADE;
