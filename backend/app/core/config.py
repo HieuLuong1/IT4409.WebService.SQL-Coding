@@ -3,7 +3,7 @@
 import secrets
 from typing import Literal
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -16,6 +16,9 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173"  # nhiều origin: phân tách bằng dấu phẩy
     database_url: str
     sandbox_database_url: str = ""
+    sandbox_admin_database_url: str = ""
+    sandbox_admin_password: str = ""
+    sandbox_max_concurrent_operations: int = Field(default=2, ge=1, le=32)
 
     # Xác thực (module auth)
     jwt_secret_key: str = ""

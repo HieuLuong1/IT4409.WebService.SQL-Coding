@@ -100,11 +100,13 @@ INSERT INTO practice_room_members (room_id, user_id, joined_at) VALUES
 (1, 6, '2026-03-05 08:02:00'),
 (2, 4, '2026-03-06 14:00:00');
 
-INSERT INTO practice_databases (database_id, room_id, schema_name, note) VALUES
-(1, 1, 'ecommerce_exam', 'Schema chứa các bảng customers, orders, order_items, products'),
-(2, 2, 'hr_management', 'Schema quản lý nhân sự: employees, departments, salaries');
+INSERT INTO practice_databases (database_id, database_name, note) VALUES
+(1, 'ecommerce_exam', 'Schema chứa các bảng customers, orders, order_items, products'),
+(2, 'hr_management', 'Schema quản lý nhân sự: employees, departments, salaries');
 
 SELECT setval('practice_databases_database_id_seq', (SELECT MAX(database_id) FROM practice_databases));
+
+UPDATE practice_rooms SET database_id=room_id WHERE room_id IN (1,2);
 
 INSERT INTO sql_questions (question_id, room_id, content, reference_sql, expected_result, points, question_order, unlock) VALUES
 (1, 1, 'Lấy danh sách tất cả khách hàng (customer_id, fullname, email) có địa chỉ tại "Hà Nội". Sắp xếp theo customer_id tăng dần.', 

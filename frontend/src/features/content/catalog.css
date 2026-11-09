@@ -1,0 +1,284 @@
+.catalog-page {
+  --catalog-red: #991b1b;
+}
+.catalog-header .qc-title {
+  flex-basis: 280px;
+}
+.catalog-header .qc-head-top {
+  align-items: center;
+}
+.catalog-counts,
+.catalog-tabs,
+.catalog-card header,
+.catalog-card footer,
+.catalog-question footer,
+.catalog-usage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.catalog-counts {
+  gap: 20px;
+  color: #57534e;
+  font-size: 12px;
+}
+.catalog-counts > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.catalog-tabs .qz-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 16px;
+  border-radius: 8px;
+  min-height: 38px;
+}
+.catalog-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
+  gap: 20px;
+  align-items: stretch;
+}
+.catalog-card {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 24px;
+  min-width: 0;
+}
+.catalog-card header {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+.catalog-resource-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: #fef2f2;
+  color: #991b1b;
+}
+.catalog-card header > div {
+  min-width: 0;
+}
+.catalog-card h2 {
+  margin: 6px 0 0;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.catalog-description {
+  margin: 0;
+  color: #57534e;
+  font-size: 13px;
+  line-height: 1.8;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.catalog-usage {
+  gap: 6px;
+}
+.catalog-usage .qz-pill {
+  white-space: normal;
+  line-height: 1.7;
+}
+.catalog-card footer {
+  margin-top: auto;
+  padding-top: 18px;
+  border-top: 1px solid #f1f0ee;
+}
+.catalog-question-list {
+  display: grid;
+  gap: 16px;
+}
+.catalog-question {
+  padding: 24px;
+  min-width: 0;
+}
+.catalog-question h2 {
+  margin: 16px 0 22px;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.9;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.catalog-question footer {
+  gap: 8px;
+}
+.catalog-danger {
+  color: #991b1b !important;
+}
+.catalog-empty {
+  grid-column: 1/-1;
+  padding: 48px 20px;
+  text-align: center;
+  color: #78716c;
+}
+.catalog-empty h2 {
+  margin: 12px 0 0;
+  font-size: 15px;
+  font-weight: 500;
+}
+.catalog-page .rm-btn,
+.catalog-page .qz-tag {
+  white-space: normal;
+  text-align: center;
+}
+.resource-modal {
+  font-family:
+    'Be Vietnam Pro',
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
+}
+.resource-modal .qx-modal-title h2 {
+  font-size: 20px;
+}
+.resource-modal .qx-modal-footer {
+  justify-content: flex-end;
+}
+.resource-modal .qx-modal-footer > div {
+  order: 0;
+}
+.resource-modal .qx-modal-body > label {
+  margin-top: 16px;
+}
+.resource-modal .qx-modal-body .qx-btn {
+  margin-block: 6px;
+}
+@media (max-width: 640px) {
+  .catalog-card,
+  .catalog-question {
+    padding: 20px;
+  }
+  .catalog-header .qc-head-actions {
+    width: 100%;
+  }
+  .catalog-header .qc-head-actions .rm-btn {
+    flex: 1;
+  }
+  .catalog-tabs {
+    gap: 8px;
+  }
+  .catalog-tabs .qz-chip {
+    flex: 1;
+    padding-inline: 10px;
+  }
+  .catalog-question footer > .rm-btn {
+    flex: 1 1 145px;
+  }
+}
+
+.rooms-page > .qc-head {
+  flex-direction: row;
+  align-items: center;
+}
+.rooms-page .qx-section-heading {
+  margin-top: 0;
+}
+.rooms-page .qx-stat {
+  box-shadow: 0 1px 2px rgb(0 0 0 / 5%);
+  border: 0;
+  border-radius: 12px;
+}
+.rooms-page .qx-stat strong {
+  font-size: 28px;
+}
+.rooms-page .qx-room-card {
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 5%);
+}
+.rooms-page .qx-room-types button.active {
+  background: #991b1b;
+  color: white;
+}
+.rooms-page .qx-room-types button.active span {
+  color: inherit;
+}
+@media (max-width: 640px) {
+  .rooms-page > .qc-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .rooms-page .qc-title {
+    flex-basis: auto;
+  }
+}
+
+/* Room filters use a horizontal layout; quiz filters intentionally stack rows. */
+.rooms-page .qx-stats {
+  margin-bottom: 0;
+}
+.rooms-page .rooms-filter {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) minmax(170px, 220px) minmax(155px, 200px);
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 5%);
+  margin-bottom: 20px;
+}
+.rooms-page .rooms-filter > select {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  min-height: 42px;
+}
+.rooms-page .rooms-filter .qx-search-field {
+  width: 100%;
+  min-height: 42px;
+  box-sizing: border-box;
+}
+@media (max-width: 900px) {
+  .rooms-page .rooms-filter {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .rooms-page .rooms-filter .qx-search-field {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 540px) {
+  .rooms-page .rooms-filter {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.catalog-database-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.catalog-database-filter > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.catalog-database-filter > select {
+  flex: 0 1 340px;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+}
+@media (max-width: 540px) {
+  .catalog-database-filter {
+    align-items: stretch;
+    gap: 8px;
+  }
+  .catalog-database-filter > span,
+  .catalog-database-filter > select {
+    flex-basis: 100%;
+    width: 100%;
+  }
+}

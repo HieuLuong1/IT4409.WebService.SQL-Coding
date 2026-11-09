@@ -1,0 +1,300 @@
+"""PostgreSQL Docker templates and per-attempt database clones.
+
+Only identifiers/status are stored by the application. Table data and structure stay here.
+"""
+
+import hashlib
+import hmac
+import json
+from contextlib import contextmanager
+from pathlib import Path
+from threading import BoundedSemaphore, Timer
+from uuid import uuid4
+
+import psycopg
+from dotenv import dotenv_values
+from fastapi import HTTPException
+from psycopg import sql
+from sqlalchemy.engine import make_url
+
+from app.core.config import settings
+
+MAX_ROWS = 500
+SLOTS = BoundedSemaphore(settings.sandbox_max_concurrent_operations)
+
+
+def admin_options():
+    explicit = settings.sandbox_admin_database_url
+    connection_url = explicit or settings.sandbox_database_url
+    if not connection_url:
+        raise HTTPException(503, "Chưa cấu hình PostgreSQL thực hành.")
+    u = make_url(connection_url)
+    if not explicit and u.host not in ("localhost", "127.0.0.1"):
+        raise HTTPException(503, "Cần SANDBOX_ADMIN_DATABASE_URL cho server PostgreSQL dùng chung.")
+    user = u.username if explicit else "sandbox_admin"
+    password = (u.password if explicit else None) or settings.sandbox_admin_password
+    # Existing local Compose keeps its secret in the repository-root .env.
+    # Remote deployments must supply the secret through backend settings.
+    if not password and u.host in ("localhost", "127.0.0.1"):
+        password = dotenv_values(Path(__file__).resolve().parents[3] / ".env").get(
+            "SANDBOX_ADMIN_PASSWORD"
+        )
+    if not password or not user or not u.database:
+        raise HTTPException(503, "Thiếu tài khoản quản trị PostgreSQL thực hành.")
+    options = dict(
+        host=u.host,
+        port=u.port or 5432,
+        dbname=u.database,
+        user=user,
+        password=password,
+        connect_timeout=5,
+    )
+    # Preserve transport security for a PostgreSQL server outside the Compose network.
+    for key in ("sslmode", "sslrootcert", "sslcert", "sslkey"):
+        if key in u.query:
+            options[key] = u.query[key]
+    return options
+
+
+def credentials(name):
+    # Reproducible after backend restart; secrets never enter Supabase or response bodies.
+    role = "qx_" + hashlib.sha256(name.encode()).hexdigest()[:40]
+    password = hmac.new(
+        str(admin_options()["password"]).encode(), name.encode(), hashlib.sha256
+    ).hexdigest()
+    return role, password
+
+
+@contextmanager
+def operation(name):
+    if not SLOTS.acquire(blocking=False):
+        raise HTTPException(429, "Docker đang bận. Hãy thử lại sau.")
+    try:
+        with psycopg.connect(**admin_options(), autocommit=True) as admin:
+            key = int.from_bytes(hashlib.sha256(name.encode()).digest()[:8], "big", signed=True)
+            if not admin.execute("SELECT pg_try_advisory_lock(%s)", (key,)).fetchone()[0]:
+                raise HTTPException(409, "Database đang được dùng. Hãy thử lại sau.")
+            try:
+                yield admin
+            finally:
+                admin.execute("SELECT pg_advisory_unlock(%s)", (key,))
+    except psycopg.OperationalError as exc:
+        if exc.sqlstate and not exc.sqlstate.startswith("08"):
+            raise HTTPException(
+                400, "PostgreSQL: " + (exc.diag.message_primary or "Quá thời gian thực thi.")
+            ) from exc
+        raise HTTPException(
+            503, "Không kết nối được PostgreSQL Docker hoặc DB chưa được tạo."
+        ) from exc
+    except psycopg.Error as exc:
+        raise HTTPException(
+            400, "PostgreSQL: " + (exc.diag.message_primary or "Không thực thi được SQL.")
+        ) from exc
+    finally:
+        SLOTS.release()
+
+
+def exists(admin, name):
+    return bool(admin.execute("SELECT 1 FROM pg_database WHERE datname=%s", (name,)).fetchone())
+
+
+def create_role(admin, name):
+    role, password = credentials(name)
+    admin.execute(
+        sql.SQL(
+            "CREATE ROLE {} LOGIN PASSWORD {} NOSUPERUSER NOCREATEDB "
+            "NOCREATEROLE NOINHERIT CONNECTION LIMIT 1"
+        ).format(sql.Identifier(role), sql.Literal(password))
+    )
+    admin.execute(sql.SQL("ALTER ROLE {} SET statement_timeout='3s'").format(sql.Identifier(role)))
+    return role
+
+
+def drop(admin, name):
+    admin.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name)))
+    role, _ = credentials(name)
+    admin.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(sql.Identifier(role)))
+
+
+def query_database(name, query, setup=""):
+    role, password = credentials(name)
+    with psycopg.connect(
+        **{**admin_options(), "dbname": name, "user": role, "password": password}
+    ) as conn:
+        timer = Timer(8, conn.cancel_safe)
+        timer.start()
+        try:
+            with conn.cursor() as cur:
+                if setup.strip():
+                    cur.execute(setup, prepare=False)
+                cur.execute(query, prepare=False)
+                while cur.nextset():
+                    pass
+                columns = [d.name for d in cur.description] if cur.description else []
+                result = cur.fetchmany(MAX_ROWS + 1) if columns else []
+                return {
+                    "columns": columns,
+                    "rows": json.loads(json.dumps(result[:MAX_ROWS], default=str)),
+                    "truncated": len(result) > MAX_ROWS,
+                    "message": "Truy vấn thành công."
+                    if columns
+                    else "Lệnh đã thực thi thành công.",
+                }
+        finally:
+            timer.cancel()
+
+
+def create_template(name, ddl="", seed=""):
+    if name in ("postgres", "template0", "template1", admin_options()["dbname"]) or name.startswith(
+        ("pg_", "db_attempt_", "qx_")
+    ):
+        raise HTTPException(400, "Tên database dành riêng cho hệ thống.")
+    with operation(name) as admin:
+        if exists(admin, name):
+            raise HTTPException(
+                409, "DB mẫu đã tồn tại trên Docker. Hãy chọn DB có sẵn hoặc tên khác."
+            )
+        role = create_role(admin, name)
+        try:
+            admin.execute(
+                sql.SQL("CREATE DATABASE {} OWNER {} TEMPLATE template0").format(
+                    sql.Identifier(name), sql.Identifier(role)
+                )
+            )
+            admin.execute(
+                sql.SQL("REVOKE CONNECT ON DATABASE {} FROM PUBLIC").format(sql.Identifier(name))
+            )
+            query_database(name, "SELECT 1", "\n;\n".join([ddl, seed]))
+        except BaseException:
+            drop(admin, name)
+            raise
+
+
+def transfer_objects(name, role):
+    """Only alter objects inside the clone; REASSIGN OWNED would also touch shared DB ownership."""
+    with psycopg.connect(**{**admin_options(), "dbname": name}) as conn:
+        with conn.cursor() as cur:
+            schemas = cur.execute(
+                "SELECT nspname FROM pg_namespace WHERE nspname NOT LIKE 'pg_%' "
+                "AND nspname <> 'information_schema'"
+            ).fetchall()
+            for (schema,) in schemas:
+                cur.execute(
+                    sql.SQL("ALTER SCHEMA {} OWNER TO {}").format(
+                        sql.Identifier(schema), sql.Identifier(role)
+                    )
+                )
+            objects = cur.execute("""SELECT n.nspname,c.relname,c.relkind FROM pg_class c
+                JOIN pg_namespace n ON n.oid=c.relnamespace
+                WHERE n.nspname NOT LIKE 'pg_%' AND n.nspname <> 'information_schema'
+                AND c.relkind IN ('r','p','v','m','S','f') ORDER BY c.relkind='S'""").fetchall()
+            kinds = {
+                "r": "TABLE",
+                "p": "TABLE",
+                "v": "VIEW",
+                "m": "MATERIALIZED VIEW",
+                "S": "SEQUENCE",
+                "f": "FOREIGN TABLE",
+            }
+            for schema, obj, kind in objects:
+                cur.execute(
+                    sql.SQL("ALTER {} {}.{} OWNER TO {}").format(
+                        sql.SQL(kinds[kind]),
+                        sql.Identifier(schema),
+                        sql.Identifier(obj),
+                        sql.Identifier(role),
+                    )
+                )
+            routines = cur.execute("""SELECT n.nspname,p.proname,
+                pg_get_function_identity_arguments(p.oid)
+                FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+                WHERE n.nspname NOT LIKE 'pg_%' AND n.nspname <> 'information_schema'""").fetchall()
+            for schema, obj, args in routines:
+                cur.execute(
+                    sql.SQL("ALTER ROUTINE {}.{}({}) OWNER TO {}").format(
+                        sql.Identifier(schema),
+                        sql.Identifier(obj),
+                        sql.SQL(args),
+                        sql.Identifier(role),
+                    )
+                )
+            types = cur.execute("""SELECT n.nspname,t.typname,t.typtype FROM pg_type t
+                JOIN pg_namespace n ON n.oid=t.typnamespace
+                WHERE n.nspname NOT LIKE 'pg_%' AND n.nspname <> 'information_schema'
+                AND t.typtype IN ('e','d')""").fetchall()
+            for schema, obj, kind in types:
+                cur.execute(
+                    sql.SQL("ALTER {} {}.{} OWNER TO {}").format(
+                        sql.SQL("DOMAIN" if kind == "d" else "TYPE"),
+                        sql.Identifier(schema),
+                        sql.Identifier(obj),
+                        sql.Identifier(role),
+                    )
+                )
+
+
+def clone_template(template, target):
+    with operation(template) as admin:
+        if not exists(admin, template):
+            raise HTTPException(
+                409, "DB mẫu chưa có trên Docker này. Giảng viên cần chuẩn bị DB trước."
+            )
+        if exists(admin, target):
+            raise HTTPException(409, "Database của lượt làm đã tồn tại.")
+        role = create_role(admin, target)
+        try:
+            admin.execute(
+                sql.SQL("CREATE DATABASE {} TEMPLATE {} OWNER {}").format(
+                    sql.Identifier(target), sql.Identifier(template), sql.Identifier(role)
+                )
+            )
+            admin.execute(
+                sql.SQL("REVOKE CONNECT ON DATABASE {} FROM PUBLIC").format(sql.Identifier(target))
+            )
+            transfer_objects(target, role)
+        except BaseException:
+            drop(admin, target)
+            raise
+
+
+def run_template(name, query):
+    with operation(name) as admin:
+        if not exists(admin, name):
+            raise HTTPException(409, "DB mẫu chưa có trên Docker. Hãy chuẩn bị database trước.")
+        return query_database(name, query)
+
+
+def run_attempt(name, query):
+    with operation(name) as admin:
+        if not exists(admin, name):
+            raise HTTPException(
+                409, "Sandbox không còn trên Docker. Không tự khởi tạo lại để tránh mất tiến độ."
+            )
+        return query_database(name, query)
+
+
+def drop_attempt(name):
+    if not name.startswith(("db_attempt_", "qx_preview_")):
+        raise HTTPException(409, "Tên sandbox không hợp lệ; không xóa database mẫu.")
+    with operation(name) as admin:
+        drop(admin, name)
+
+
+def preview(template, query):
+    name = "qx_preview_" + uuid4().hex
+    clone_template(template, name)
+    try:
+        return run_attempt(name, query)
+    finally:
+        drop_attempt(name)
+
+
+def run(schema, ddl, seed, query):
+    # Unsaved teacher input: temporary database only, never a Supabase payload of SQL source.
+    name = "preview_" + uuid4().hex
+    create_template(name, ddl, seed)
+    try:
+        return run_template(name, query)
+    finally:
+        with operation(name) as admin:
+            drop(admin, name)

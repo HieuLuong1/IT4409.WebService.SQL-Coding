@@ -19,8 +19,7 @@ export function SqlSourceEditor({
     if (!file) return
     setError('')
     if (!file.name.toLowerCase().endsWith('.sql')) return setError('Vui lòng chọn tệp .sql.')
-    if (file.size > 500 * 1024)
-      return setError('Mỗi tệp SQL tối đa 500 KB. Hãy rút gọn dữ liệu mẫu.')
+    if (file.size > 100000) return setError('Mỗi tệp SQL tối đa 100 KB. Hãy rút gọn dữ liệu mẫu.')
     setReading(true)
     try {
       const content = await file.text()
@@ -40,7 +39,8 @@ export function SqlSourceEditor({
       <div className="qx-draft-notice">
         <Icon name="edit" size={15} />
         <span>
-          <strong>Bản thiết kế trên máy này</strong> · Chưa tải lên máy chủ, chưa thực thi SQL.
+          <strong>Cấu hình DB đầu vào</strong> · Được thực thi trên PostgreSQL Docker khi lưu phòng;
+          Supabase chỉ lưu tên DB mẫu.
         </span>
       </div>
       {error && (

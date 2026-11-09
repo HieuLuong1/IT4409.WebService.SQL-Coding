@@ -1,0 +1,60 @@
+# Server chung: chỉ backend truy cập PostgreSQL, trình duyệt không kết nối DB trực tiếp.
+name: sql-arena-server
+services:
+  sandbox-db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sandbox_admin
+      POSTGRES_PASSWORD: ${SANDBOX_ADMIN_PASSWORD:?Cần SANDBOX_ADMIN_PASSWORD}
+      POSTGRES_DB: sqlarena_sandbox
+    volumes:
+      - sandbox_server_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sandbox_admin -d sqlarena_sandbox"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    stop_grace_period: 60s
+    shm_size: 256mb
+    mem_limit: ${SANDBOX_MEMORY_LIMIT:-4g}
+    cpus: ${SANDBOX_CPU_LIMIT:-4}
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+  backend:
+    image: ${BACKEND_IMAGE:-sql-arena-backend:server}
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      ENVIRONMENT: production
+      DATABASE_URL: ${DATABASE_URL:?Dùng URL Supabase hiện có}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Cần JWT_SECRET_KEY ít nhất 32 ký tự}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      SANDBOX_ADMIN_DATABASE_URL: postgresql://sandbox_admin@sandbox-db:5432/sqlarena_sandbox
+      SANDBOX_ADMIN_PASSWORD: ${SANDBOX_ADMIN_PASSWORD:?Cần SANDBOX_ADMIN_PASSWORD}
+      SANDBOX_MAX_CONCURRENT_OPERATIONS: ${SANDBOX_MAX_CONCURRENT_OPERATIONS:-2}
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
+    ports:
+      - "${API_BIND_ADDRESS:-127.0.0.1}:${API_PORT:-8000}:8000"
+    volumes:
+      - lecture_uploads:/app/storage
+    depends_on:
+      sandbox-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+volumes:
+  sandbox_server_data:
+  lecture_uploads:

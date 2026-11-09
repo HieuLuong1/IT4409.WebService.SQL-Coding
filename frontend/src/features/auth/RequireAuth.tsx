@@ -9,3 +9,11 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   if (!session) return <Navigate to="/login" replace state={{ from: location }} />
   return children
 }
+
+/** Workspace management belongs to teachers/admins; students keep their room workflow. */
+export function RequireTeacher({ children }: { children: ReactNode }) {
+  const session = useSession()
+  if (!session) return <Navigate to="/login" replace />
+  if (session.user.role === 'student') return <Navigate to="/workspace" replace />
+  return children
+}

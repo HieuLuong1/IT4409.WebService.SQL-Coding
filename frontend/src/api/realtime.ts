@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { API_BASE_URL } from './client'
+import { getSession } from '@/features/auth/session'
 
 export type ConnectionStatus = 'connecting' | 'open' | 'reconnecting' | 'closed'
 
@@ -59,6 +60,8 @@ export function useRealtimeChannel<T>(path: string, onMessage: (message: T) => v
       socket = current
       current.onopen = () => {
         if (stopped || socket !== current) return
+        const token = getSession()?.token
+        if (token) current.send(JSON.stringify({ type: 'auth', token }))
         setStatus('open')
         heartbeat = window.setInterval(() => {
           send(current, 'ping')
@@ -75,6 +78,7 @@ export function useRealtimeChannel<T>(path: string, onMessage: (message: T) => v
           current.close(4002, 'Invalid JSON')
           return
         }
+        if (message.type === 'auth_ok') return
         if (message.type === 'pong') {
           window.clearTimeout(pongTimer)
           pongTimer = undefined

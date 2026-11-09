@@ -11,6 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from starlette.concurrency import run_in_threadpool
 
 from app.core.database import SessionLocal
+from app.modules.auth.dependencies import authenticate_websocket
 from app.modules.workspace import service
 from app.realtime.hub import hub, origin_allowed
 
@@ -47,17 +48,17 @@ def publish_change(event_type: ChangeType, room_id: int, data=None) -> None:
             logger.exception("Không phát được %s tới %s sau commit", event_type, channel)
 
 
-def load_room(room_id: int):
+def load_room(room_id: int, user):
     # Không giữ session/connection DB suốt vòng đời WebSocket.
     with SessionLocal() as db:
-        return jsonable_encoder(service.get_room(db, room_id))
+        return jsonable_encoder(service.get_room(db, room_id, user))
 
 
-async def send_snapshot(websocket: WebSocket, room_id: int | None):
+async def send_snapshot(websocket: WebSocket, room_id: int | None, user):
     if room_id is None:
         await hub.send(websocket, event("workspace_ready"))
     else:
-        room = await run_in_threadpool(load_room, room_id)
+        room = await run_in_threadpool(load_room, room_id, user)
         await hub.send(websocket, event("room_snapshot", room_id, room))
 
 
@@ -77,11 +78,15 @@ async def serve(websocket: WebSocket, room_id: int | None = None):
         await websocket.close(code=4404)
         return
     await websocket.accept()
+    with SessionLocal() as auth_db:
+        user = await authenticate_websocket(websocket, auth_db)
+    if user is None:
+        return
     channel = room_channel(room_id) if room_id is not None else WORKSPACE_CHANNEL
     # Đăng ký trước khi đọc snapshot để không bỏ lỡ commit diễn ra trong lúc đọc DB.
     hub.subscribe(channel, websocket)
     try:
-        await send_snapshot(websocket, room_id)
+        await send_snapshot(websocket, room_id, user)
         while True:
             try:
                 raw = await websocket.receive_text()
@@ -104,7 +109,7 @@ async def serve(websocket: WebSocket, room_id: int | None = None):
             elif message.get("type") == "ping":
                 await hub.send(websocket, event("pong", room_id))
             elif message.get("type") == "sync":
-                await send_snapshot(websocket, room_id)
+                await send_snapshot(websocket, room_id, user)
             else:
                 await hub.send(
                     websocket,

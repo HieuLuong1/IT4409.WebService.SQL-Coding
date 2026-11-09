@@ -24,3 +24,6 @@ backend/storage/*
 .idea/
 .vscode/
 .DS_Store
+
+# Local exports of physical practice databases
+deploy/backups/

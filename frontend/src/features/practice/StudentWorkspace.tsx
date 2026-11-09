@@ -1,25 +1,49 @@
+import { useSession } from '@/features/auth/session'
+import { App as AntApp } from 'antd'
+import { SqlResult } from '@/features/databases/SqlResult'
+import type { SqlResultData } from '@/features/rooms/model'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { Icon } from '@/components/queryx/Icon'
 import { useWorkspace } from '@/hooks/useWorkspace'
-import { apiError, questionTitle, statusLabels, workspaceApi } from '@/features/rooms/model'
-import type { Attempt, Student } from '@/features/rooms/model'
+import {
+  apiError,
+  questionTitle,
+  statusLabels,
+  workspaceApi,
+  roomMode,
+} from '@/features/rooms/model'
+import type { Attempt, Student, PracticeDatabase } from '@/features/rooms/model'
 import { modeLabels } from '@/features/rooms/design'
 import { RoomMissing } from '@/features/rooms/components/RoomMissing'
 import { SubmissionList } from '@/features/rooms/components/SubmissionList'
 
 export function StudentWorkspace() {
   const { id } = useParams()
-  return <StudentRoomWorkspace key={id} />
+  return <StudentSession key={id} />
 }
 
-function StudentRoomWorkspace() {
+function StudentSession() {
   const { id } = useParams()
+  const { modal } = AntApp.useApp()
+  const session = useSession()
+  const ownAccount = session?.user.role === 'student'
+  const [restoring, setRestoring] = useState(true)
   const { rooms, designs, refresh } = useWorkspace()
   const room = rooms.find((r) => r.id === id)
+  const [result, setResult] = useState<SqlResultData | null>(null)
   const [students, setStudents] = useState<Student[]>([])
-  const [user, setUser] = useState('')
+  const [selectedUser, setUser] = useState('')
+  const user = ownAccount ? String(session.user.id) : selectedUser
   const [database, setDatabase] = useState('')
+  const [templates, setTemplates] = useState<PracticeDatabase[]>([])
+  useEffect(() => {
+    void workspaceApi
+      .databases()
+      .then(setTemplates)
+      .catch(() => {})
+  }, [])
+  const availableDatabases = room?.databases.length ? room.databases : templates
   const [code, setCode] = useState('')
   const [attempt, setAttempt] = useState<Attempt | null>(null)
   const [selected, setSelected] = useState('')
@@ -28,11 +52,37 @@ function StudentRoomWorkspace() {
   const [success, setSuccess] = useState('')
   const [busy, setBusy] = useState(false)
   useEffect(() => {
+    if (ownAccount) return
     workspaceApi
       .students()
       .then(setStudents)
       .catch((error) => setError(apiError(error)))
-  }, [])
+  }, [ownAccount])
+  useEffect(() => {
+    let active = true
+    async function restore() {
+      try {
+        const cached = sessionStorage.getItem(`queryx.attempt.${session?.user.id || 'demo'}.${id}`)
+        if (!cached) return
+        const previous = JSON.parse(cached) as Attempt
+        const current = await workspaceApi.attempt(previous)
+        if (!active) return
+        if (current.roomId === id && current.status !== 'finished') {
+          setAttempt(current)
+          setUser(current.userId)
+          setDatabase(current.databaseId || '')
+        } else sessionStorage.removeItem(`queryx.attempt.${session?.user.id || 'demo'}.${id}`)
+      } catch (error) {
+        if (active) setError(apiError(error))
+      } finally {
+        if (active) setRestoring(false)
+      }
+    }
+    void restore()
+    return () => {
+      active = false
+    }
+  }, [id, session?.user.id])
   if (!room) return <RoomMissing />
   const design = designs[room.id]
   const question = room.questions.find((q) => q.id === selected) || room.questions[0]
@@ -43,15 +93,71 @@ function StudentRoomWorkspace() {
     setBusy(true)
     setError('')
     try {
-      setAttempt(
-        await workspaceApi.join(
-          room.id,
-          Number(user),
-          database || room.databases[0]?.id || '',
-          code,
-        ),
+      const joined = await workspaceApi.join(
+        room.id,
+        Number(user),
+        database || room.databases[0]?.id || '',
+        code,
       )
-      await refresh().catch(() => {})
+      setAttempt(joined)
+      try {
+        sessionStorage.setItem(
+          `queryx.attempt.${session?.user.id || 'demo'}.${id}`,
+          JSON.stringify(joined),
+        )
+      } catch {
+        /* Sandbox persists even when browser storage is unavailable. */
+      }
+      setResult(null)
+      setSuccess('Đã tạo lượt làm với database riêng. Dữ liệu được giữ giữa các câu hỏi.')
+      await refresh()
+    } catch (error) {
+      setError(apiError(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+  function finish() {
+    if (!attempt) return
+    modal.confirm({
+      centered: true,
+      className: 'qx-confirm-modal',
+      width: 440,
+      title: 'Nộp toàn bộ & kết thúc?',
+      content:
+        'Database thực hành của lượt này sẽ được dọn. Bài đã nộp vẫn được giữ trong lịch sử.',
+      okText: 'Nộp toàn bộ',
+      cancelText: 'Tiếp tục làm',
+      onOk: async () => {
+        setBusy(true)
+        setError('')
+        try {
+          await workspaceApi.finish(attempt)
+          try {
+            sessionStorage.removeItem(`queryx.attempt.${session?.user.id || 'demo'}.${id}`)
+          } catch {
+            /* optional cache */
+          }
+          setAttempt(null)
+          setResult(null)
+          setDrafts({})
+          setSuccess('Đã nộp toàn bộ và dọn database. Bài nộp vẫn được giữ.')
+        } catch (error) {
+          setError(apiError(error))
+          throw error
+        } finally {
+          setBusy(false)
+        }
+      },
+    })
+  }
+  async function runQuery() {
+    if (!attempt || !question || !query.trim()) return
+    setBusy(true)
+    setError('')
+    setResult(null)
+    try {
+      setResult(await workspaceApi.run(attempt, question.id, query))
     } catch (error) {
       setError(apiError(error))
     } finally {
@@ -104,13 +210,13 @@ function StudentRoomWorkspace() {
           </strong>
         </div>
       </div>
-      {design && design.mode !== 'unclassified' && (
+      {
         <div className="qx-draft-notice">
-          <Icon name={design.mode === 'exam' ? 'exam' : 'room'} size={18} />
+          <Icon name={roomMode(room) === 'exam' ? 'exam' : 'room'} size={18} />
           <div>
-            <strong>{modeLabels[design.mode]} · Bản thiết kế trên máy này</strong>
-            {design.topic && <p>Chủ đề: {design.topic}</p>}
-            {design.mode === 'exam' ? (
+            <strong>{modeLabels[roomMode(room)]}</strong>
+            {design?.topic && <p>Chủ đề: {design.topic}</p>}
+            {roomMode(room) === 'exam' ? (
               <p>
                 Thời lượng cấu hình: {room.duration ?? 'chưa đặt'} phút. Giao diện này chưa có bộ
                 đếm giờ, tự nộp hoặc đếm vi phạm trên server.
@@ -123,23 +229,27 @@ function StudentRoomWorkspace() {
             )}
           </div>
         </div>
-      )}
+      }
       <section className="qx-panel" style={{ marginBottom: 20 }}>
         <h2>Thử luồng sinh viên</h2>
         <p className="qx-muted">
-          Chọn tài khoản có sẵn để thử API. Đây không phải đăng nhập; hệ thống chưa tích hợp xác
-          thực.
+          {ownAccount
+            ? 'Bạn đang làm bài bằng tài khoản đã đăng nhập.'
+            : 'Giảng viên có thể chọn sinh viên để kiểm tra luồng bài làm.'}
         </p>
         <div className="qx-form-grid">
           <label className="qx-field-label">
             Sinh viên
             <select
               aria-label="Sinh viên"
-              disabled={!!attempt || busy}
+              disabled={ownAccount || !!attempt || busy || restoring}
               value={user}
               onChange={(e) => setUser(e.target.value)}
             >
               <option value="">Chọn sinh viên</option>
+              {ownAccount && (
+                <option value={user}>{session.user.full_name || session.user.username}</option>
+              )}
               {students.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name} ({s.username})
@@ -151,14 +261,14 @@ function StudentRoomWorkspace() {
             Database của lượt làm
             <select
               aria-label="Database của lượt làm"
-              disabled={!!attempt || busy}
+              disabled={!!attempt || busy || restoring}
               value={database || room.databases[0]?.id || ''}
               onChange={(e) => setDatabase(e.target.value)}
             >
-              {!room.databases.length && <option value="">Chưa có database</option>}
-              {room.databases.map((d) => (
+              <option value="">Chọn database</option>
+              {availableDatabases.map((d) => (
                 <option key={d.id} value={d.id}>
-                  {d.schemaName}
+                  {d.databaseName}
                 </option>
               ))}
             </select>
@@ -168,7 +278,7 @@ function StudentRoomWorkspace() {
           <label className="qx-field-label">
             Mã vào phòng
             <input
-              disabled={!!attempt || busy}
+              disabled={ownAccount || !!attempt || busy || restoring}
               value={code}
               onChange={(e) => setCode(e.target.value)}
             />
@@ -177,15 +287,29 @@ function StudentRoomWorkspace() {
         <div style={{ marginTop: 14 }}>
           {attempt ? (
             <span className="qx-status open">
-              Lượt làm #{attempt.id} · Đã ghi nhận tham gia phòng
+              Lượt làm #{attempt.id} · Database riêng được giữ trong lượt làm
             </span>
           ) : (
             <button
               className="qx-btn primary"
-              disabled={busy || room.status !== 'open' || !user}
+              disabled={busy || restoring || room.status !== 'open' || !user}
               onClick={() => void join()}
             >
-              {busy ? 'Đang mở lượt…' : 'Bắt đầu lượt làm bài'}
+              {restoring
+                ? 'Đang kiểm tra lượt cũ…'
+                : busy
+                  ? 'Đang mở lượt…'
+                  : 'Bắt đầu lượt làm bài'}
+            </button>
+          )}
+          {attempt && (
+            <button
+              className="qx-btn danger"
+              disabled={busy}
+              onClick={finish}
+              style={{ marginLeft: 12 }}
+            >
+              Nộp toàn bộ & kết thúc
             </button>
           )}
         </div>
@@ -218,6 +342,7 @@ function StudentRoomWorkspace() {
                   aria-label="Chọn câu hỏi"
                   value={question.id}
                   onChange={(e) => {
+                    setResult(null)
                     setSelected(e.target.value)
                     setError('')
                     setSuccess('')
@@ -239,11 +364,14 @@ function StudentRoomWorkspace() {
               <h3>Schema đã khai báo</h3>
               {room.databases.map((d) => (
                 <div key={d.id}>
-                  <code>{d.schemaName}</code>
+                  <code>{d.databaseName}</code>
                   <p className="qx-muted">{d.note}</p>
                 </div>
               ))}
-              <p className="qx-muted">Chưa có API xem dữ liệu bảng thực hành.</p>
+              <p className="qx-muted">
+                Dùng SELECT để xem dữ liệu mẫu. Bảng và dữ liệu thay đổi được giữ trong cùng lượt
+                làm.
+              </p>
             </section>
           </aside>
           <div>
@@ -268,13 +396,14 @@ function StudentRoomWorkspace() {
                   disabled={!attempt || !question.unlock || busy || room.status !== 'open'}
                   value={query}
                   onChange={(e) => {
+                    setResult(null)
                     setDrafts({ ...drafts, [question.id]: e.target.value })
                     setSuccess('')
                   }}
                 />
               </div>
               <div className="qx-student-editor-footer">
-                <span>SQL được lưu khi nộp bài; chưa thực thi</span>
+                <span>Thực thi trên database riêng của lượt làm; thay đổi được giữ lại</span>
                 <span>{attempt ? `Lượt #${attempt.id}` : 'Hãy bắt đầu lượt làm bài'}</span>
               </div>
             </section>
@@ -287,8 +416,14 @@ function StudentRoomWorkspace() {
                 Xóa bài nháp
               </button>
               <div>
-                <button className="qx-btn" disabled title="Chưa tích hợp dịch vụ thực thi SQL">
-                  Chạy thử (chưa tích hợp)
+                <button
+                  className="qx-btn"
+                  disabled={
+                    !attempt || !question.unlock || busy || !query.trim() || room.status !== 'open'
+                  }
+                  onClick={() => void runQuery()}
+                >
+                  Chạy thử SQL
                 </button>
                 <button
                   className="qx-btn primary"
@@ -299,6 +434,7 @@ function StudentRoomWorkspace() {
                 </button>
               </div>
             </div>
+            <SqlResult result={result} />
             <div className="qx-alert info">
               Bài nộp mới được lưu ở trạng thái chưa chấm. Không so chuỗi SQL, không giả lập điểm
               hoặc kết quả truy vấn.

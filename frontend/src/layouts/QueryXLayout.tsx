@@ -6,28 +6,25 @@ import { workspaceSocketPath } from '@/api/workspace-realtime'
 import type { WorkspaceEvent } from '@/api/workspace-realtime'
 import { Icon } from '@/components/queryx/Icon'
 import { RoomEditor } from '@/features/rooms/RoomEditor'
-import { apiError, blankRoom, workspaceApi } from '@/features/rooms/model'
+import { apiError, blankRoom, workspaceApi, roomMode } from '@/features/rooms/model'
 import type { Room } from '@/features/rooms/model'
 import type { Workspace } from '@/hooks/useWorkspace'
-import { blankDesign, DESIGN_KEY, readDesigns } from '@/features/rooms/design'
+import { blankDesign } from '@/features/rooms/design'
 import { clearSession, initials, ROLE_LABELS, useSession } from '@/features/auth/session'
 import type { RoomDesign, RoomMode } from '@/features/rooms/design'
 import './queryx.css'
 
 type EditorState = { room: Room; step: number; mode?: RoomMode } | null
 const navigation = [
-  { to: '/workspace', label: 'Tất cả phòng', icon: 'grid', end: true },
-  { to: '/workspace/practice', label: 'Phòng luyện tập', icon: 'room' },
-  { to: '/workspace/exams', label: 'Phòng thi', icon: 'exam' },
-  { to: '/workspace/databases', label: 'CSDL & Dữ liệu mẫu', icon: 'database' },
-  { to: '/workspace/questions', label: 'Ngân hàng câu hỏi', icon: 'book' },
+  { to: '/workspace', label: 'Phòng học', icon: 'grid', end: true },
+  { to: '/workspace/resources', label: 'DB & Câu hỏi', icon: 'database' },
   { to: '/workspace/lectures', label: 'Bài giảng', icon: 'play' },
   { to: '/workspace/quiz', label: 'Ôn tập trắc nghiệm', icon: 'check' },
 ]
 
 export function QueryXLayout() {
   const [rooms, setRooms] = useState<Room[]>([])
-  const [designs, setDesigns] = useState(readDesigns)
+  const [designs, setDesigns] = useState<Record<string, RoomDesign>>({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [editor, setEditor] = useState<EditorState>(null)
@@ -37,6 +34,12 @@ export function QueryXLayout() {
   const session = useSession()
   const location = useLocation()
   const navigate = useNavigate()
+  const canManage = session?.user.role !== 'student'
+  const standalone = location.pathname === '/workspace/resources'
+  const pageSearch =
+    standalone ||
+    location.pathname.startsWith('/workspace/quiz') ||
+    location.pathname.startsWith('/workspace/lectures')
   const student = location.pathname.includes('/student/')
   const roomMatch = matchPath('/workspace/:page/:id', location.pathname)
   const activeRoomId =
@@ -63,6 +66,9 @@ export function QueryXLayout() {
           const data = await workspaceApi.rooms()
           if (mounted.current) {
             setRooms(data)
+            setDesigns(
+              Object.fromEntries(data.map((r) => [r.id, r.design || blankDesign(roomMode(r))])),
+            )
             setError('')
           }
         } while (state.again && mounted.current)
@@ -78,7 +84,7 @@ export function QueryXLayout() {
   }, [])
   useEffect(() => {
     mounted.current = true
-    void refresh().catch(() => { })
+    void refresh().catch(() => {})
     return () => {
       mounted.current = false
     }
@@ -99,28 +105,18 @@ export function QueryXLayout() {
         )
       }
       // Sự kiện là thông báo commit; REST/snapshot luôn là nguồn trạng thái mới nhất.
-      void refresh().catch(() => { })
+      void refresh().catch(() => {})
     },
   )
   async function saveRoom(room: Room, design?: RoomDesign) {
     try {
-      const saved = await workspaceApi.save(room)
+      const saved = await workspaceApi.save(room, design)
       setRooms((previous) =>
         previous.some((r) => r.id === saved.id)
           ? previous.map((r) => (r.id === saved.id ? saved : r))
           : [saved, ...previous],
       )
-      if (design) {
-        const next = { ...designs, [saved.id]: design }
-        setDesigns(next)
-        try {
-          localStorage.setItem(DESIGN_KEY, JSON.stringify(next))
-        } catch {
-          void message.warning(
-            'Phòng đã lưu vào PostgreSQL, nhưng bản thiết kế chỉ giữ được trong phiên này. Hãy xuất bản thiết kế để tránh mất khi tải lại.',
-          )
-        }
-      }
+      if (saved.design) setDesigns((previous) => ({ ...previous, [saved.id]: saved.design! }))
       setError('')
       return true
     } catch (error) {
@@ -133,6 +129,7 @@ export function QueryXLayout() {
     modal.confirm({
       centered: true,
       className: 'qx-confirm-modal',
+      width: 440,
       title: 'Xóa phòng này?',
       content:
         'Xóa phòng khỏi PostgreSQL. Phòng đã có lượt làm bài sẽ được giữ lại; hãy đóng phòng thay vì xóa.',
@@ -146,11 +143,6 @@ export function QueryXLayout() {
           const next = { ...designs }
           delete next[id]
           setDesigns(next)
-          try {
-            localStorage.setItem(DESIGN_KEY, JSON.stringify(next))
-          } catch {
-            /* stale metadata cannot restore a deleted room */
-          }
           void message.success('Đã xóa phòng.')
         } catch (error) {
           void message.error(apiError(error))
@@ -177,20 +169,29 @@ export function QueryXLayout() {
         </div>
         <div className="qx-nav-label">KHÔNG GIAN GIẢNG DẠY</div>
         <nav>
-          {navigation.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              onClick={() => {
-                setMobileMenu(false)
-                setSearch('')
-              }}
-            >
-              <Icon name={item.icon} />
-              {item.label}
-            </NavLink>
-          ))}
+          {navigation
+            .filter((item) => canManage || item.to !== '/workspace/resources')
+            .map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.end}
+                className={({ isActive }) =>
+                  isActive ||
+                  (item.to === '/workspace' &&
+                    /^\/workspace\/(rooms|student)\//.test(location.pathname))
+                    ? 'active'
+                    : undefined
+                }
+                onClick={() => {
+                  setMobileMenu(false)
+                  setSearch('')
+                }}
+              >
+                <Icon name={item.icon} />
+                {item.label}
+              </NavLink>
+            ))}
         </nav>
         <div className="qx-sidebar-bottom">
           <span className={`qx-dot ${error ? 'amber' : 'green'}`} />
@@ -215,27 +216,38 @@ export function QueryXLayout() {
           >
             ☰
           </button>
-          <div className="qx-top-search">
-            <Icon name="search" size={17} />
-            <input
-              aria-label="Tìm kiếm phòng"
-              placeholder="Tìm kiếm tên phòng hoặc mã phòng…"
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value)
-                if (location.pathname !== '/workspace') navigate('/workspace')
-              }}
-            />
-            {search && (
-              <button
-                className="qx-icon-btn"
-                aria-label="Xóa tìm kiếm"
-                onClick={() => setSearch('')}
-              >
-                <Icon name="close" size={14} />
-              </button>
-            )}
-          </div>
+          {!pageSearch && (
+            <div className="qx-top-search">
+              <Icon name="search" size={17} />
+              <input
+                aria-label={
+                  location.pathname === '/workspace/resources'
+                    ? 'Tìm kiếm phòng và câu hỏi'
+                    : 'Tìm kiếm phòng'
+                }
+                placeholder={
+                  location.pathname === '/workspace/resources'
+                    ? 'Tìm phòng hoặc nội dung câu hỏi…'
+                    : 'Tìm kiếm tên phòng hoặc mã phòng…'
+                }
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value)
+                  if (!['/workspace', '/workspace/resources'].includes(location.pathname))
+                    navigate('/workspace')
+                }}
+              />
+              {search && (
+                <button
+                  className="qx-icon-btn"
+                  aria-label="Xóa tìm kiếm"
+                  onClick={() => setSearch('')}
+                >
+                  <Icon name="close" size={14} />
+                </button>
+              )}
+            </div>
+          )}
           <span className="qx-school">⌂ ĐHBK Hà Nội · SoICT</span>
           <span className="qx-separator" />
           <div className="qx-profile">
@@ -264,37 +276,39 @@ export function QueryXLayout() {
           </div>
         </header>
         <main className="qx-content">
-          {error && (
+          {error && !standalone && (
             <div className="qx-alert error" role="alert">
               {error}
               <button
                 className="qx-btn"
                 onClick={() => {
                   setLoading(true)
-                  void refresh().catch(() => { })
+                  void refresh().catch(() => {})
                 }}
               >
                 Thử lại
               </button>
             </div>
           )}
-          <div className="qx-connection-status">
-            <span
-              className={`qx-dot ${loading || error || connection !== 'open' ? 'amber' : 'green'}`}
-            />
-            {loading
-              ? 'Đang tải dữ liệu…'
-              : error
-                ? 'Chưa thể đồng bộ dữ liệu'
-                : connection === 'open'
-                  ? 'Dữ liệu đã đồng bộ · Đang nhận cập nhật trực tiếp'
-                  : connection === 'closed'
-                    ? 'Kết nối trực tiếp đã đóng · Tải lại trang để kết nối lại'
-                    : connection === 'reconnecting'
-                      ? 'Đang kết nối lại · Dữ liệu sẽ được đồng bộ khi kết nối phục hồi'
-                      : 'Đang kết nối cập nhật trực tiếp…'}
-          </div>
-          {loading ? (
+          {!pageSearch && (error || connection === 'reconnecting') && (
+            <div className="qx-connection-status">
+              <span
+                className={`qx-dot ${loading || error || connection !== 'open' ? 'amber' : 'green'}`}
+              />
+              {loading
+                ? 'Đang tải dữ liệu…'
+                : error
+                  ? 'Chưa thể đồng bộ dữ liệu'
+                  : connection === 'open'
+                    ? 'Dữ liệu đã đồng bộ · Đang nhận cập nhật trực tiếp'
+                    : connection === 'closed'
+                      ? 'Kết nối trực tiếp đã đóng · Tải lại trang để kết nối lại'
+                      : connection === 'reconnecting'
+                        ? 'Đang kết nối lại · Dữ liệu sẽ được đồng bộ khi kết nối phục hồi'
+                        : 'Đang kết nối cập nhật trực tiếp…'}
+            </div>
+          )}
+          {loading && !standalone ? (
             <div className="qx-panel qx-empty" role="status">
               Đang tải dữ liệu PostgreSQL…
             </div>
@@ -307,7 +321,7 @@ export function QueryXLayout() {
                   saveRoom,
                   removeRoom,
                   editRoom: (room = blankRoom(), step = 0, mode?: RoomMode) =>
-                    setEditor({ room, step, mode }),
+                    canManage && setEditor({ room, step, mode }),
                   notify,
                   refresh,
                   loading,
@@ -329,18 +343,18 @@ export function QueryXLayout() {
         <RoomEditor
           initial={editor.room}
           initialStep={editor.step}
-          initialDesign={
-            designs[editor.room.id] ||
-            blankDesign(
-              editor.mode || (editor.room.id.startsWith('new-') ? 'practice' : 'unclassified'),
-            )
-          }
+          initialDesign={{
+            ...(designs[editor.room.id] || blankDesign()),
+            mode: editor.room.id.startsWith('new-')
+              ? editor.mode || 'practice'
+              : roomMode(editor.room),
+          }}
           onClose={() => setEditor(null)}
           onSave={async (room, design) => {
             const success = await saveRoom(room, design)
             if (success)
               void message.success(
-                'Đã lưu dữ liệu phòng vào PostgreSQL; bản thiết kế bổ sung lưu trên máy này.',
+                'Đã lưu phòng và câu hỏi; DB mẫu được lưu trên PostgreSQL Docker.',
               )
             return success
           }}

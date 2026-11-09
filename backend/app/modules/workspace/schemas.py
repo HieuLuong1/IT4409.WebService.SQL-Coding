@@ -11,7 +11,7 @@ class Payload(BaseModel):
 
 class DatabaseInput(Payload):
     id: int | None = None
-    schemaName: str = Field(min_length=1, max_length=100, pattern=r"^[a-z_][a-z0-9_]*$")
+    databaseName: str = Field(min_length=1, max_length=63, pattern=r"^[a-z_][a-z0-9_]*$")
     note: str = Field(default="", max_length=5000)
 
 
@@ -25,7 +25,35 @@ class QuestionInput(Payload):
     unlock: bool = False
 
 
+class BankQuestionCreate(QuestionInput):
+    databaseId: int = Field(gt=0)
+
+
+class SqlSource(Payload):
+    ddl: str = Field(default="", max_length=100000)
+    seed: str = Field(default="", max_length=100000)
+    ddlFile: str | None = None
+    seedFile: str | None = None
+
+
+class RoomDesign(Payload):
+    mode: Literal["practice", "exam", "unclassified"] = "unclassified"
+    topic: str = Field(default="", max_length=2000)
+    creatorName: str = Field(default="", max_length=255)
+    questionCount: int | None = Field(default=None, ge=0, le=200)
+    databaseSql: dict[str, SqlSource] = Field(default_factory=dict, max_length=20)
+
+
+class PreviewInput(Payload):
+    databaseId: int | None = None
+    databaseName: str = "preview"
+    ddl: str = Field(default="", max_length=100000)
+    seed: str = Field(default="", max_length=100000)
+    query: str = Field(min_length=1, max_length=20000)
+
+
 class RoomInput(Payload):
+    design: RoomDesign | None = None
     code: str = Field(min_length=1, max_length=50)
     name: str = Field(min_length=1, max_length=255)
     description: str = Field(default="", max_length=10000)
@@ -34,7 +62,7 @@ class RoomInput(Payload):
     duration: int | None = Field(default=None, ge=1, le=10080)
     startsAt: datetime | None = None
     endsAt: datetime | None = None
-    databases: list[DatabaseInput] = Field(default_factory=list, max_length=20)
+    databases: list[DatabaseInput] = Field(default_factory=list, max_length=1)
     questions: list[QuestionInput] = Field(default_factory=list, max_length=200)
 
     @model_validator(mode="after")
@@ -47,7 +75,7 @@ class RoomInput(Payload):
             ids = [record.id for record in records if record.id is not None]
             if len(ids) != len(set(ids)):
                 raise ValueError("ID bị trùng trong dữ liệu gửi lên.")
-        names = [db.schemaName for db in self.databases]
+        names = [db.databaseName for db in self.databases]
         orders = [q.order for q in self.questions]
         if len(names) != len(set(names)) or len(orders) != len(set(orders)):
             raise ValueError("Tên schema hoặc thứ tự câu hỏi bị trùng.")
@@ -55,12 +83,25 @@ class RoomInput(Payload):
 
 
 class JoinInput(Payload):
-    userId: int
+    userId: int | None = None
     databaseId: int | None = None
     code: str = ""
 
 
 class SubmissionInput(Payload):
-    userId: int
+    userId: int | None = None
     questionId: int
     query: str = Field(min_length=1, max_length=20000)
+
+
+class DatabaseQuery(Payload):
+    query: str = Field(min_length=1, max_length=100000)
+
+
+class DatabaseCreate(DatabaseInput):
+    ddl: str = Field(default="", max_length=100000)
+    seed: str = Field(default="", max_length=100000)
+
+
+class UseQuestionInput(Payload):
+    roomId: int = Field(gt=0)

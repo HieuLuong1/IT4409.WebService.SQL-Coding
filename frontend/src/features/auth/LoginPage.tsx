@@ -123,6 +123,9 @@ export function LoginPage() {
 
   function showForgotHelp() {
     modal.info({
+      centered: true,
+      className: 'qx-confirm-modal',
+      width: 440,
       title: 'Quên thông tin truy cập?',
       content:
         'Tài khoản QueryX do Quản trị viên cấp, hệ thống không có chức năng tự đăng ký hay tự lấy lại mật khẩu. Vui lòng liên hệ Quản trị viên hoặc IT Helpdesk để được cấp lại mật khẩu tạm.',
