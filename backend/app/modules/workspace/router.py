@@ -6,9 +6,23 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.modules.auth.dependencies import CurrentUser, TeacherUser
+from app.modules.users.models import Role
 from app.modules.workspace import service
 from app.modules.workspace.realtime import publish_change
-from app.modules.workspace.schemas import JoinInput, RoomInput, SubmissionInput
+from app.modules.workspace.schemas import (
+    BankQuestionCreate,
+    DatabaseCreate,
+    DatabaseInput,
+    DatabaseQuery,
+    JoinInput,
+    PreviewInput,
+    QuestionInput,
+    RoomInput,
+    SubmissionInput,
+    UseQuestionInput,
+)
+from app.sandbox import runner
 
 router = APIRouter()
 Db = Annotated[Session, Depends(get_db)]
@@ -25,66 +39,180 @@ def execute(db: Session, action: Callable):
         raise HTTPException(409, "Mã phòng bị trùng hoặc dữ liệu tham chiếu không hợp lệ.") from exc
     except SQLAlchemyError as exc:
         db.rollback()
-        raise HTTPException(
-            503, "Không truy cập được database. Kiểm tra PostgreSQL và .env."
-        ) from exc
+        raise HTTPException(503, "Không truy cập được database quản lý.") from exc
+
+
+def effective_user(user, requested):
+    if user.role == Role.STUDENT:
+        if requested is not None and requested != user.user_id:
+            raise HTTPException(403, "Không được sử dụng lượt làm của sinh viên khác.")
+        return user.user_id
+    if requested is None:
+        raise HTTPException(400, "Hãy chọn sinh viên để thử luồng.")
+    return requested
 
 
 @router.get("/rooms")
-def list_rooms(db: Db):
-    return execute(db, lambda: service.list_rooms(db))
+def list_rooms(db: Db, user: CurrentUser):
+    return execute(db, lambda: service.list_rooms(db, user=user))
 
 
 @router.get("/rooms/{room_id}")
-def get_room(room_id: int, db: Db):
-    return execute(db, lambda: service.get_room(db, room_id))
+def get_room(room_id: int, db: Db, user: CurrentUser):
+    return execute(db, lambda: service.get_room(db, room_id, user))
 
 
 @router.post("/rooms", status_code=201)
-def create_room(data: RoomInput, db: Db, background_tasks: BackgroundTasks):
+def create_room(data: RoomInput, db: Db, user: TeacherUser, background_tasks: BackgroundTasks):
     room = execute(db, lambda: service.save_room(db, data))
     background_tasks.add_task(publish_change, "room_created", int(room["id"]))
     return room
 
 
 @router.put("/rooms/{room_id}")
-def update_room(room_id: int, data: RoomInput, db: Db, background_tasks: BackgroundTasks):
+def update_room(
+    room_id: int, data: RoomInput, db: Db, user: TeacherUser, background_tasks: BackgroundTasks
+):
     room = execute(db, lambda: service.save_room(db, data, room_id))
     background_tasks.add_task(publish_change, "room_updated", room_id)
     return room
 
 
 @router.delete("/rooms/{room_id}")
-def delete_room(room_id: int, db: Db, background_tasks: BackgroundTasks):
+def delete_room(room_id: int, db: Db, user: TeacherUser, background_tasks: BackgroundTasks):
     execute(db, lambda: service.delete_room(db, room_id))
     background_tasks.add_task(publish_change, "room_deleted", room_id)
     return {"message": "Đã xóa phòng."}
 
 
 @router.get("/students")
-def students(db: Db):
+def students(db: Db, user: TeacherUser):
     return execute(db, lambda: service.students(db))
 
 
+@router.get("/databases")
+def databases(db: Db, user: CurrentUser):
+    return execute(db, lambda: service.databases(db))
+
+
+@router.post("/databases/{database_id}/run")
+def run_database(database_id: int, data: DatabaseQuery, db: Db, user: TeacherUser):
+    return execute(db, lambda: service.run_database(db, database_id, data.query))
+
+
+@router.post("/databases/{database_id}/initialize")
+def initialize(database_id: int, data: DatabaseQuery, db: Db, user: TeacherUser):
+    template = execute(db, lambda: service.database_record(db, database_id))
+    runner.create_template(template["database_name"], data.query)
+    return {"message": "Đã chuẩn bị DB mẫu trên Docker."}
+
+
 @router.post("/rooms/{room_id}/attempts", status_code=201)
-def join(room_id: int, data: JoinInput, db: Db, background_tasks: BackgroundTasks):
+def join(
+    room_id: int, data: JoinInput, db: Db, user: CurrentUser, background_tasks: BackgroundTasks
+):
+    data = data.model_copy(update={"userId": effective_user(user, data.userId)})
     attempt = execute(db, lambda: service.join_room(db, room_id, data))
     background_tasks.add_task(publish_change, "attempt_started", room_id, attempt)
     return attempt
 
 
 @router.post("/attempts/{attempt_id}/submissions", status_code=201)
-def submit(attempt_id: int, data: SubmissionInput, db: Db, background_tasks: BackgroundTasks):
-    submission = execute(db, lambda: service.submit(db, attempt_id, data))
+def submit(
+    attempt_id: int,
+    data: SubmissionInput,
+    db: Db,
+    user: CurrentUser,
+    background_tasks: BackgroundTasks,
+):
+    data = data.model_copy(update={"userId": effective_user(user, data.userId)})
+    result = execute(db, lambda: service.submit(db, attempt_id, data))
     background_tasks.add_task(
-        publish_change,
-        "submission_created",
-        int(submission["roomId"]),
-        {
-            "submissionId": submission["id"],
-            "attemptId": str(attempt_id),
-            "questionId": str(data.questionId),
-            "userId": str(data.userId),
-        },
+        publish_change, "submission_created", int(result["roomId"]), {"submissionId": result["id"]}
     )
-    return submission
+    return result
+
+
+@router.post("/sandbox/preview")
+def preview(data: PreviewInput, db: Db, user: TeacherUser):
+    return execute(db, lambda: service.preview(db, data))
+
+
+@router.post("/attempts/{attempt_id}/run")
+def run_attempt(attempt_id: int, data: SubmissionInput, db: Db, user: CurrentUser):
+    data = data.model_copy(update={"userId": effective_user(user, data.userId)})
+    return execute(db, lambda: service.run_attempt(db, attempt_id, data))
+
+
+@router.get("/attempts/{attempt_id}")
+def get_attempt(attempt_id: int, db: Db, user: CurrentUser, user_id: int | None = None):
+    return execute(db, lambda: service.get_attempt(db, attempt_id, effective_user(user, user_id)))
+
+
+@router.post("/attempts/{attempt_id}/finish")
+def finish(
+    attempt_id: int, data: JoinInput, db: Db, user: CurrentUser, background_tasks: BackgroundTasks
+):
+    result = execute(
+        db, lambda: service.finish_attempt(db, attempt_id, effective_user(user, data.userId))
+    )
+    background_tasks.add_task(publish_change, "attempt_started", int(result["roomId"]), result)
+    return result
+
+
+@router.post("/databases", status_code=201)
+def create_database(data: DatabaseCreate, db: Db, user: TeacherUser):
+    return execute(db, lambda: service.create_database(db, data))
+
+
+@router.get("/questions")
+def bank_questions(db: Db, user: TeacherUser):
+    return execute(db, lambda: service.bank_questions(db))
+
+
+@router.post("/questions", status_code=201)
+def create_question(data: BankQuestionCreate, db: Db, user: TeacherUser):
+    return execute(db, lambda: service.save_bank_question(db, data))
+
+
+@router.put("/questions/{question_id}")
+def update_question(
+    question_id: int,
+    data: QuestionInput,
+    db: Db,
+    user: TeacherUser,
+    background_tasks: BackgroundTasks,
+):
+    result = execute(db, lambda: service.save_bank_question(db, data, question_id))
+    if result["roomId"]:
+        background_tasks.add_task(publish_change, "room_updated", int(result["roomId"]))
+    return result
+
+
+@router.delete("/questions/{question_id}")
+def delete_question(question_id: int, db: Db, user: TeacherUser):
+    execute(db, lambda: service.delete_bank_question(db, question_id))
+    return {"message": "Đã xóa câu hỏi."}
+
+
+@router.put("/databases/{database_id}")
+def update_database(database_id: int, data: DatabaseInput, db: Db, user: TeacherUser):
+    return execute(db, lambda: service.update_database(db, database_id, data))
+
+
+@router.post("/questions/{question_id}/use")
+def use_question(
+    question_id: int,
+    data: UseQuestionInput,
+    db: Db,
+    user: TeacherUser,
+    background_tasks: BackgroundTasks,
+):
+    result = execute(db, lambda: service.copy_question(db, question_id, data.roomId))
+    background_tasks.add_task(publish_change, "room_updated", data.roomId)
+    return result
+
+
+@router.post("/questions/{question_id}/preview")
+def preview_question(question_id: int, data: DatabaseQuery, db: Db, user: TeacherUser):
+    return execute(db, lambda: service.preview_question(db, question_id, data.query))

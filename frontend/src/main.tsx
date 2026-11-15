@@ -6,20 +6,17 @@ import { App as AntApp, ConfigProvider } from 'antd'
 import viVN from 'antd/locale/vi_VN'
 import { createBrowserRouter, Navigate, RouterProvider } from 'react-router'
 import { App } from '@/App'
-import { DatabasesWorkspace } from '@/features/databases/DatabasesWorkspace'
+import { RoomContentWorkspace } from '@/features/content/RoomContentWorkspace'
 import { RoomDetail } from '@/features/rooms/RoomDetail'
 import { RoomsWorkspace } from '@/features/rooms/RoomsWorkspace'
 import { StudentWorkspace } from '@/features/practice/StudentWorkspace'
-import { QuestionsWorkspace } from '@/features/questions/QuestionsWorkspace'
-import { PracticeRoomsPage } from '@/features/practice/PracticeRoomsPage'
-import { ExamRoomsPage } from '@/features/exams/ExamRoomsPage'
 import { CourseRoadmapPage } from '@/features/review/CourseRoadmapPage'
 import { ChapterLessonsPage } from '@/features/review/ChapterLessonsPage'
 import { SlideViewerPage } from '@/features/review/SlideViewerPage'
 import { QuizChaptersPage } from '@/features/review/QuizChaptersPage'
 import { ChapterQuizPage } from '@/features/review/ChapterQuizPage'
 import { LoginPage } from '@/features/auth/LoginPage'
-import { RequireAuth } from '@/features/auth/RequireAuth'
+import { RequireAuth, RequireTeacher } from '@/features/auth/RequireAuth'
 
 // Khai báo route ở đây; mỗi trang nằm trong src/features/<module>/
 const router = createBrowserRouter([
@@ -34,11 +31,19 @@ const router = createBrowserRouter([
     ),
     children: [
       { index: true, element: <RoomsWorkspace /> },
-      { path: 'practice', element: <PracticeRoomsPage /> },
-      { path: 'exams', element: <ExamRoomsPage /> },
+      { path: 'practice', element: <Navigate to="/workspace?type=practice" replace /> },
+      { path: 'exams', element: <Navigate to="/workspace?type=exam" replace /> },
       { path: 'rooms/:id', element: <RoomDetail /> },
-      { path: 'databases', element: <DatabasesWorkspace /> },
-      { path: 'questions', element: <QuestionsWorkspace /> },
+      {
+        path: 'resources',
+        element: (
+          <RequireTeacher>
+            <RoomContentWorkspace />
+          </RequireTeacher>
+        ),
+      },
+      { path: 'databases', element: <Navigate to="/workspace/resources" replace /> },
+      { path: 'questions', element: <Navigate to="/workspace/resources?view=questions" replace /> },
       { path: 'student/:id', element: <StudentWorkspace /> },
       { path: 'lectures', element: <CourseRoadmapPage /> },
       { path: 'lectures/chapters/:chapterId', element: <ChapterLessonsPage /> },

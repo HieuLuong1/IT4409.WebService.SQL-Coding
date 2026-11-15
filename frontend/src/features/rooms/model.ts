@@ -1,12 +1,16 @@
+import type { RoomDesign } from './design'
 import axios from 'axios'
 import { apiClient } from '@/api/client'
 
 export interface PracticeDatabase {
   id: string
-  schemaName: string
+  databaseName: string
   note: string
+  usedBy?: { id: string; name: string }[]
 }
 export interface Question {
+  databaseId?: string | null
+  databaseName?: string | null
   id: string
   content: string
   referenceSql: string
@@ -14,6 +18,10 @@ export interface Question {
   points: number
   order: number
   unlock: boolean
+}
+export interface BankQuestion extends Question {
+  roomId: string | null
+  roomName: string | null
 }
 export interface Submission {
   id: string
@@ -35,8 +43,17 @@ export interface RoomAttempt {
   startedAt: string
   submissionCount: number
   lastSubmittedAt: string | null
+  status?: string
+  endedAt?: string | null
+}
+export interface SqlResultData {
+  columns: string[]
+  rows: unknown[][]
+  truncated: boolean
+  message: string
 }
 export interface Room {
+  design?: RoomDesign | null
   id: string
   code: string
   name: string
@@ -59,6 +76,8 @@ export interface Student {
   username: string
 }
 export interface Attempt {
+  status?: 'active' | 'finished'
+  databaseId?: string
   id: string
   userId: string
   roomId: string
@@ -118,7 +137,7 @@ export function roomPayload(room: Room) {
     startsAt: room.startsAt || null,
     endsAt: room.endsAt || null,
     databases: room.databases.map((d) => ({
-      schemaName: d.schemaName,
+      databaseName: d.databaseName,
       note: d.note,
       id: d.id.startsWith('new-') ? null : Number(d.id),
     })),
@@ -134,11 +153,93 @@ export function roomPayload(room: Room) {
   }
 }
 export const workspaceApi = {
+  createDatabase: async (data: { databaseName: string; note: string; ddl: string; seed: string }) =>
+    (await apiClient.post<PracticeDatabase>('/workspace/databases', data)).data,
+  updateDatabase: async (database: PracticeDatabase) =>
+    (
+      await apiClient.put<PracticeDatabase>(`/workspace/databases/${database.id}`, {
+        databaseName: database.databaseName,
+        note: database.note,
+      })
+    ).data,
+  questions: async () => (await apiClient.get<BankQuestion[]>('/workspace/questions')).data,
+  saveQuestion: async (question: Question) => {
+    const { id } = question
+    const data = {
+      content: question.content,
+      referenceSql: question.referenceSql,
+      expectedResult: question.expectedResult,
+      points: question.points,
+      order: question.order,
+      unlock: question.unlock,
+    }
+    return id.startsWith('new-')
+      ? (await apiClient.post<BankQuestion>('/workspace/questions', data)).data
+      : (await apiClient.put<BankQuestion>(`/workspace/questions/${id}`, data)).data
+  },
+  questionPreview: async (id: string, query: string) =>
+    (await apiClient.post<SqlResultData>(`/workspace/questions/${id}/preview`, { query })).data,
+  copyQuestion: async (id: string, roomId: string) =>
+    (await apiClient.post(`/workspace/questions/${id}/use`, { roomId: Number(roomId) })).data,
+  deleteQuestion: async (id: string) => {
+    await apiClient.delete(`/workspace/questions/${id}`)
+  },
+  databases: async () => (await apiClient.get<PracticeDatabase[]>('/workspace/databases')).data,
+  databaseRun: async (id: string, query: string) =>
+    (await apiClient.post<SqlResultData>(`/workspace/databases/${id}/run`, { query })).data,
+  databaseInitialize: async (id: string, query: string) =>
+    (await apiClient.post(`/workspace/databases/${id}/initialize`, { query })).data,
+  attempt: async (attempt: Attempt) =>
+    (
+      await apiClient.get<Attempt>(`/workspace/attempts/${attempt.id}`, {
+        params: { user_id: Number(attempt.userId) },
+      })
+    ).data,
+  finish: async (attempt: Attempt) =>
+    (
+      await apiClient.post<Attempt>(`/workspace/attempts/${attempt.id}/finish`, {
+        userId: Number(attempt.userId),
+      })
+    ).data,
+  preview: async (
+    databaseName: string,
+    ddl: string,
+    seed: string,
+    query: string,
+    databaseId?: string,
+  ) =>
+    (
+      await apiClient.post<SqlResultData>('/workspace/sandbox/preview', {
+        databaseName,
+        databaseId: databaseId ? Number(databaseId) : undefined,
+        ddl,
+        seed,
+        query,
+      })
+    ).data,
+  run: async (attempt: Attempt, questionId: string, query: string) =>
+    (
+      await apiClient.post<SqlResultData>(`/workspace/attempts/${attempt.id}/run`, {
+        userId: Number(attempt.userId),
+        questionId: Number(questionId),
+        query,
+      })
+    ).data,
   rooms: async () => (await apiClient.get<Room[]>('/workspace/rooms')).data,
-  save: async (room: Room) =>
+  save: async (room: Room, design?: RoomDesign) =>
     room.id.startsWith('new-')
-      ? (await apiClient.post<Room>('/workspace/rooms', roomPayload(room))).data
-      : (await apiClient.put<Room>(`/workspace/rooms/${room.id}`, roomPayload(room))).data,
+      ? (
+          await apiClient.post<Room>('/workspace/rooms', {
+            ...roomPayload(room),
+            ...(design ? { design } : {}),
+          })
+        ).data
+      : (
+          await apiClient.put<Room>(`/workspace/rooms/${room.id}`, {
+            ...roomPayload(room),
+            ...(design ? { design } : {}),
+          })
+        ).data,
   remove: async (id: string) => {
     await apiClient.delete(`/workspace/rooms/${id}`)
   },
@@ -168,3 +269,7 @@ export function apiError(error: unknown): string {
     return detail.map((item) => String(item.msg ?? 'Dữ liệu không hợp lệ')).join('; ')
   return 'Không kết nối được backend. Hãy bật FastAPI tại cổng 8000.'
 }
+
+/** Team convention: a positive duration identifies an exam; no duration is practice. */
+export const roomMode = (room: Pick<Room, 'duration'>): 'practice' | 'exam' =>
+  room.duration != null && room.duration > 0 ? 'exam' : 'practice'

@@ -1,8 +1,8 @@
 # Ứng dụng thi lập trình SQL có tích hợp AI
 
 **Frontend QueryX:** [hướng dẫn giao diện tạo phòng, database và câu hỏi](docs/queryx-frontend.md).
-Chạy PostgreSQL chính, backend và frontend rồi mở `/workspace`; dữ liệu được lưu qua API
-vào các bảng hiện có. Không thay đổi cấu trúc SQL của nhóm.
+Dùng Supabase quản lý chung, PostgreSQL Docker để chạy SQL, backend và frontend; mở `/workspace`.
+Dữ liệu quản lý được lưu qua API vào các bảng hiện có. Không thay đổi cấu trúc SQL của nhóm.
 
 ## 1. Giới thiệu dự án
 
@@ -16,7 +16,7 @@ vào các bảng hiện có. Không thay đổi cấu trúc SQL của nhóm.
 
 Các yêu cầu kỹ thuật chính:
 
-- **Chấm SQL an toàn:** câu lệnh của sinh viên chạy trên một CSDL **sandbox riêng**, mỗi lần chạy nằm trong một transaction rồi ROLLBACK.
+- **Chấm SQL an toàn:** câu lệnh của sinh viên chạy trên CSDL **sandbox riêng theo lượt làm**. Lần chạy thành công được commit để câu sau dùng tiếp; lỗi SQL rollback lần chạy đó. Kết thúc lượt thử sẽ dọn database.
 - **Phòng thi:** thời gian thi và số lần vi phạm (đủ 3 lần thì tự kết thúc bài) do server quản lý. Bài đã nộp không ai được sửa.
 - **Thời gian thực:** giảng viên theo dõi trạng thái thí sinh qua **WebSocket**, gồm chưa vào, đang làm, bị đánh dấu và đã nộp.
 
@@ -103,74 +103,40 @@ Module mẫu `rooms` minh hoạ đủ cả REST lẫn WebSocket: tạo phòng qu
 
 ```bash
 git clone <repo> && cd sql-arena
-cp .env.example .env && cp backend/.env.example backend/.env && cp frontend/.env.example frontend/.env
-docker compose up -d
+# Dùng các file .env đã được nhóm cấp; không chép đè cấu hình đang dùng.
+docker compose up -d sandbox-db
 # Terminal 1 (từ thư mục gốc)
-# Chỉ lần đầu: nạp schema + dữ liệu mẫu của nhóm, rồi đặt mật khẩu thật cho tài khoản mẫu
-docker compose exec -T db psql -U sqlarena -d sqlarena < backend/sql/setup.sql
-docker compose exec -T db psql -U sqlarena -d sqlarena < backend/sql/mockdata.sql
+# Dùng tài khoản được Admin cấp trong Supabase; không nạp lại setup.sql/mockdata.sql.
 cd backend && uv sync
-uv run python -m app.cli set-password admin   # hoặc: uv run python -m app.cli create-admin
+uv run python -m app.sandbox.manage seed-samples
 uv run fastapi dev app/main.py
 # Terminal 2 (từ thư mục gốc)
 cd frontend && npm install && npm run dev
 ```
 
+Các DB thực hành có sẵn trong code: [hướng dẫn dữ liệu mẫu local](backend/sql/samples/README.md). Lệnh `seed-samples` chỉ tạo DB Docker chưa có, không ghi Supabase.
+
+Database chính dùng Supabase theo `backend/.env`; không chạy migration lên database chung. Flow demo phần phòng/DB/câu hỏi: [docs/demo-hung.md](docs/demo-hung.md).
+
 Mở http://localhost:5173 để xem web và http://localhost:8000/api/docs để xem tài liệu API. Kiểm tra code bằng `uv run ruff check . && uv run pytest` (backend) và `npm run lint && npm test` (frontend).
 
 
-## 6. Deployment
-
-### 6.1. Kiến trúc đề xuất
+## 6. Deployment: Supabase + PostgreSQL Docker server chung
 
 ```text
-Trình duyệt ──HTTPS──► Vercel (frontend tĩnh)
-     └──HTTPS + WSS──► Render (backend FastAPI, Docker) ──► Neon: CSDL chính
-                                                         └─► Neon: CSDL sandbox (project riêng)
+Trình duyệt → Frontend → Backend FastAPI
+                           ├─ Supabase: quản lý, câu hỏi, lượt và bài nộp
+                           └─ PostgreSQL Docker: DB mẫu và sandbox riêng từng lượt
 ```
 
-| Thành phần | Nền tảng | Ghi chú |
-|---|---|---|
-| Frontend | **Vercel** (đã có `frontend/vercel.json`) | Chỉ là file tĩnh. `VITE_API_BASE_URL` được nhúng **lúc build** |
-| Backend | **Render** Web Service, runtime Docker (`backend/Dockerfile`) | Hỗ trợ WebSocket. Gói miễn phí tự ngủ sau 15 phút không có request HTTP **hoặc tin nhắn WebSocket**, đánh thức mất khoảng 1 phút. Gói Starter (~7 USD/tháng) không ngủ, nên dùng gói này trong buổi thi |
-| CSDL | **Neon** | Gói Free: 1 GB/project, tự tạm dừng sau 5 phút rảnh. CSDL chính và sandbox nên là hai project riêng. Không dùng Postgres miễn phí của Render vì bị xoá sau 30 ngày |
+Cấu hình triển khai: `docker-compose.server.yml`. PostgreSQL có named volume bền vững và không mở cổng ra Internet. Backend dùng nguyên schema Supabase hiện có, **không chạy migration khi khởi động**. Một backend phục vụ toàn bộ trình duyệt; sinh viên không cài Docker. Giữ một instance backend vì realtime hiện lưu trong bộ nhớ.
 
-Phương án thay thế: dùng **một VPS** hoặc máy chủ của trường chạy Docker Compose kèm Caddy (tự cấp HTTPS). Cách này rẻ và luôn bật, nhưng nhóm phải tự lo vận hành.
+Hướng dẫn chạy, kết nối từ máy khác, backup và khôi phục: [docs/postgresql-server.md](docs/postgresql-server.md).
 
-### 6.2. Lưu ý riêng cho WebSocket
+```bash
+cp deploy/.env.example deploy/.env
+# Điền thông tin theo tài liệu trước khi chạy; không thay backend/.env.
+docker compose --env-file deploy/.env -f docker-compose.server.yml up -d --build
+```
 
-- **Trình duyệt kết nối thẳng tới backend:** frontend tự đổi `https://` thành `wss://` dựa trên `VITE_API_BASE_URL`. Khi chạy local, Vite proxy chuyển cả WebSocket (`ws: true`) sang backend.
-- **Không đặt backend WebSocket trên Vercel lúc này:** Vercel Functions mới hỗ trợ WebSocket ở mức *public beta* (6/2026) và hướng tới Node.js. Backend Python nên đặt ở Render.
-- **CORS không áp dụng cho WebSocket:** backend tự kiểm tra header `Origin` theo `CORS_ORIGINS`.
-- **Chỉ chạy được một instance:** `RealtimeHub` lưu kết nối trong bộ nhớ. Muốn chạy nhiều instance, cần chuyển việc phát sự kiện sang Redis pub/sub hoặc PostgreSQL LISTEN/NOTIFY.
-- **Xác thực:** khi có module auth, client gửi token trong **tin nhắn đầu tiên** sau khi kết nối, không đặt trên URL để tránh lộ token trong log.
-- **Mất kết nối:** frontend tự kết nối lại (chờ 1s, 2s, 4s… tối đa 15s). Server cần gửi lại toàn bộ trạng thái (snapshot) khi client kết nối lại.
-
-### 6.3. Các bước triển khai
-
-1. **Neon:** tạo 2 project. Trong project sandbox, tạo role `sandbox_runner` với quyền hạn chế (giống `docker/sandbox-db/init/`). Lấy connection string, có `?sslmode=require`.
-2. **Render:** New Web Service, chọn *Root Directory* `backend`, *Runtime* Docker, *Health Check Path* `/api/health`. Khai báo các biến môi trường:
-
-   | Biến | Giá trị |
-   |---|---|
-   | `ENVIRONMENT` | `production` |
-   | `DATABASE_URL` | `postgresql+psycopg://...neon.../neondb?sslmode=require` |
-   | `SANDBOX_DATABASE_URL` | `postgresql://sandbox_runner:...@.../neondb?sslmode=require` |
-   | `CORS_ORIGINS` | `https://<du-an>.vercel.app` |
-   | `JWT_SECRET_KEY` | chuỗi ngẫu nhiên mới, ≥ 32 ký tự |
-
-   Container tự chạy `alembic upgrade head` khi khởi động, phù hợp khi chỉ có một instance.
-3. **Vercel:** chọn *Root Directory* `frontend`, đặt `VITE_API_BASE_URL=https://<service>.onrender.com`. Mỗi lần đổi biến này phải build lại.
-4. **Domain riêng (tuỳ chọn):** thêm bản ghi CNAME theo hướng dẫn của từng nền tảng; HTTPS và WSS được cấp tự động. Nhớ thêm domain mới vào `CORS_ORIGINS`.
-5. **Kiểm tra sau deploy:**
-   - `curl https://<backend>/api/health` trả về `{"status":"ok"}`.
-   - Mở 2 tab trang **Phòng**, tạo phòng ở tab 1 thì tab 2 phải tự hiện ra (WebSocket qua `wss://`).
-   - Xem log trên dashboard Render.
-   - Đặt một dịch vụ uptime monitor gọi `/api/health`.
-
-### 6.4. Những điểm còn phải chuẩn bị
-
-- **Secrets:** chỉ khai báo trên dashboard của từng nền tảng, không commit `.env`. Biến `VITE_*` là công khai.
-- **File bài giảng:** ổ đĩa của Render không bền vững, cần object storage (S3/R2) trước khi bật chức năng upload.
-- **Chi phí:** demo có thể 0 đồng. Buổi thi thật cần tối thiểu gói backend không ngủ, cộng phí gọi LLM cho phần AI.
-- **Trạng thái hiện tại:** CI, `Dockerfile` và cấu hình deploy mới là cấu hình mẫu, chưa chạy trên nền tảng thật.
+Frontend có thể deploy riêng bằng `frontend/vercel.json`. Khi build, đặt `VITE_API_BASE_URL` là địa chỉ backend mà trình duyệt truy cập được; production dùng HTTPS/WSS. `CORS_ORIGINS` trên backend phải chứa đúng origin frontend. Không đưa tài khoản PostgreSQL hoặc URL Supabase quản trị vào biến `VITE_*`.

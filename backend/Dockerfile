@@ -10,8 +10,9 @@ COPY . .
 RUN uv sync --locked --no-dev
 ENV PATH="/app/.venv/bin:$PATH"
 
-RUN useradd --create-home --uid 10001 appuser
+RUN useradd --create-home --uid 10001 appuser \
+    && mkdir -p /app/storage && chown -R appuser:appuser /app/storage
 USER appuser
 EXPOSE 8000
-# Chạy migration rồi khởi động API; nền tảng deploy truyền cổng qua biến PORT
-CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips='*'"]
+# Dùng schema Supabase hiện có; không tự chạy migration khi khởi động.
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips=${FORWARDED_ALLOW_IPS:-127.0.0.1}"]

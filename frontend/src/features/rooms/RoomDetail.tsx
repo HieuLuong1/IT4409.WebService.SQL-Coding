@@ -1,21 +1,23 @@
 import { Link, useParams } from 'react-router'
 import { Icon } from '@/components/queryx/Icon'
 import { useWorkspace } from '@/hooks/useWorkspace'
-import { DatabaseDesignPreview } from '@/features/databases/DatabaseDesignPreview'
+import { ExpectedResult } from '@/features/databases/ExpectedResult'
+import { useSession } from '@/features/auth/session'
 import { downloadDesign, modeLabels } from './design'
-import { dateLabel } from './model'
+import { dateLabel, roomMode } from './model'
 import { RoomBadge } from './components/RoomBadge'
 import { RoomMissing } from './components/RoomMissing'
 import { SubmissionList } from './components/SubmissionList'
 import { RoomAttempts } from './components/RoomAttempts'
 export function RoomDetail() {
   const { id } = useParams()
+  const canManage = useSession()?.user.role !== 'student'
   const { rooms, designs, editRoom, saveRoom, removeRoom } = useWorkspace()
   const room = rooms.find((r) => r.id === id)
   if (!room) return <RoomMissing />
   const design = designs[room.id]
   return (
-    <>
+    <div className="qx-room-detail-page">
       <Link className="qx-back" to="/workspace">
         <Icon name="back" size={15} />
         Danh sách phòng
@@ -30,10 +32,12 @@ export function RoomDetail() {
           <h1>{room.name}</h1>
           <p>{room.description || 'Chưa có mô tả.'}</p>
         </div>
-        <button className="qx-btn" onClick={() => editRoom(room)}>
-          <Icon name="edit" size={16} />
-          Chỉnh sửa phòng
-        </button>
+        {canManage && (
+          <button className="qx-btn" onClick={() => editRoom(room)}>
+            <Icon name="edit" size={16} />
+            Chỉnh sửa phòng
+          </button>
+        )}
       </div>
       <section className="qx-panel qx-room-design-summary">
         <div className="qx-panel-heading">
@@ -48,40 +52,36 @@ export function RoomDetail() {
         <dl className="qx-design-summary">
           <div>
             <dt>Loại phòng</dt>
-            <dd>{modeLabels[design?.mode || 'unclassified']}</dd>
+            <dd>{modeLabels[roomMode(room)]}</dd>
           </div>
           <div>
             <dt>Chủ đề</dt>
             <dd>{design?.topic || 'Chưa khai báo'}</dd>
           </div>
           <div>
-            <dt>Người tạo (khai báo)</dt>
-            <dd>{design?.creatorName || 'Chưa khai báo'}</dd>
-          </div>
-          <div>
             <dt>Thời gian tạo trên máy chủ</dt>
             <dd>{dateLabel(room.createdAt)}</dd>
           </div>
         </dl>
-        <p className="qx-muted">
-          Loại phòng, chủ đề, người tạo và SQL khởi tạo là bản thiết kế trên máy này, chưa lưu vào
-          database chung.
-        </p>
       </section>
       <div className="qx-detail-toolbar">
         <RoomBadge room={room} />
         <span>
           <Icon name="clock" size={15} />
-          {room.duration ? `${room.duration} phút` : 'Chưa đặt thời lượng'}
+          {room.duration ? `${room.duration} phút` : 'Luyện tập không giới hạn thời lượng'}
         </span>
-        <button
-          className="qx-btn"
-          onClick={() =>
-            void saveRoom({ ...room, status: room.status === 'open' ? 'paused' : 'open' })
-          }
-        >
-          {room.status === 'open' ? 'Tạm dừng phòng' : 'Mở phòng'}
-        </button>
+        {canManage && (
+          <>
+            <button
+              className="qx-btn"
+              onClick={() =>
+                void saveRoom({ ...room, status: room.status === 'open' ? 'paused' : 'open' })
+              }
+            >
+              {room.status === 'open' ? 'Tạm dừng phòng' : 'Mở phòng'}
+            </button>
+          </>
+        )}
         <Link className="qx-btn primary" to={`/workspace/student/${room.id}`}>
           <Icon name="play" size={15} />
           Thử nộp bài
@@ -97,25 +97,33 @@ export function RoomDetail() {
           <div className="qx-section-line">
             <h2>
               <Icon name="database" />
-              Database của phòng
+              Database đang sử dụng
             </h2>
-            <button className="qx-btn" onClick={() => editRoom(room, 1)}>
-              Chỉnh sửa
-            </button>
+            {canManage && (
+              <button className="qx-btn" onClick={() => editRoom(room, 1)}>
+                Chỉnh sửa
+              </button>
+            )}
           </div>
           {room.databases.map((d) => (
             <div key={d.id}>
-              <div className="qx-database-name">{d.schemaName}</div>
+              <div className="qx-database-name">{d.databaseName}</div>
               <p className="qx-muted" style={{ whiteSpace: 'pre-wrap' }}>
                 {d.note || 'Chưa có ghi chú.'}
               </p>
-              <DatabaseDesignPreview source={design?.databaseSql[d.schemaName]} />
+              {canManage && (
+                <Link className="qx-link" to={'/workspace/resources'}>
+                  Quản lý DB & câu hỏi →
+                </Link>
+              )}
             </div>
           ))}
-          {!room.databases.length && <div className="qx-empty compact">Chưa khai báo schema.</div>}
+          {!room.databases.length && (
+            <div className="qx-empty compact">Chưa ghi nhận database sử dụng.</div>
+          )}
           <div className="qx-alert info">
-            Đây là thông tin schema đã lưu. Bảng dữ liệu thực hành cần được người phụ trách chuẩn bị
-            riêng trong sandbox.
+            SQL đầu vào được nạp vào database Docker riêng khi bắt đầu lượt làm. Thay đổi được giữ
+            giữa các câu hỏi trong cùng lượt.
           </div>
         </section>
         <section className="qx-panel">
@@ -124,9 +132,11 @@ export function RoomDetail() {
               <Icon name="book" />
               Câu hỏi <small>{room.questions.length}</small>
             </h2>
-            <button className="qx-btn primary" onClick={() => editRoom(room, 2)}>
-              Quản lý câu hỏi
-            </button>
+            {canManage && (
+              <button className="qx-btn primary" onClick={() => editRoom(room, 2)}>
+                Quản lý câu hỏi
+              </button>
+            )}
           </div>
           <div className="qx-detail-questions">
             {room.questions.map((q) => (
@@ -138,17 +148,15 @@ export function RoomDetail() {
                   </span>
                 </div>
                 <p>{q.content}</p>
-                <details>
-                  <summary>Đáp án và kết quả mong đợi</summary>
-                  <pre className="qx-sql-block dark">
-                    {q.referenceSql || '-- Chưa có SQL đáp án'}
-                  </pre>
-                  <pre className="qx-sql-block">
-                    {q.expectedResult === null
-                      ? 'Chưa có kết quả mong đợi'
-                      : JSON.stringify(q.expectedResult, null, 2)}
-                  </pre>
-                </details>
+                {canManage && (
+                  <details>
+                    <summary>Đáp án và kết quả mong đợi</summary>
+                    <pre className="qx-sql-block dark">
+                      {q.referenceSql || '-- Chưa có SQL đáp án'}
+                    </pre>
+                    <ExpectedResult value={q.expectedResult} />
+                  </details>
+                )}
               </div>
             ))}
           </div>
@@ -167,11 +175,13 @@ export function RoomDetail() {
       </section>
       <div className="qx-room-management">
         <span>Phòng đã có lượt làm bài cần được đóng để giữ lại lịch sử.</span>
-        <button className="qx-btn danger" onClick={() => removeRoom(room.id)}>
-          <Icon name="trash" size={15} />
-          Xóa phòng
-        </button>
+        {canManage && (
+          <button className="qx-btn danger" onClick={() => removeRoom(room.id)}>
+            <Icon name="trash" size={15} />
+            Xóa phòng
+          </button>
+        )}
       </div>
-    </>
+    </div>
   )
 }

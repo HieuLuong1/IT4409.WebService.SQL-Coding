@@ -1,17 +1,25 @@
+import '@/features/review/review.css'
+import '@/features/content/catalog.css'
+import { useSession } from '@/features/auth/session'
 import { useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { Icon } from '@/components/queryx/Icon'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { modeLabels } from './design'
-import { dateLabel } from './model'
+import { dateLabel, roomMode } from './model'
 import { RoomBadge } from './components/RoomBadge'
 
-export function RoomsWorkspace({ mode }: { mode?: 'practice' | 'exam' }) {
+export function RoomsWorkspace() {
+  const canManage = useSession()?.user.role !== 'student'
   const { rooms, designs, editRoom, removeRoom, saveRoom, search, refresh, notify } = useWorkspace()
+  const [params, setParams] = useSearchParams()
+  const requestedType = params.get('type')
+  const activeMode =
+    requestedType === 'exam' || requestedType === 'practice' ? requestedType : undefined
   const [filter, setFilter] = useState('all')
   const [localSearch, setLocalSearch] = useState('')
   const [visibility, setVisibility] = useState('all')
-  const categoryRooms = rooms.filter((r) => !mode || designs[r.id]?.mode === mode)
+  const categoryRooms = rooms.filter((r) => !activeMode || roomMode(r) === activeMode)
   const filtered = categoryRooms.filter(
     (r) =>
       (filter === 'all' || r.status === filter) &&
@@ -21,30 +29,21 @@ export function RoomsWorkspace({ mode }: { mode?: 'practice' | 'exam' }) {
         .includes((search || localSearch).toLowerCase()),
   )
   return (
-    <>
-      <div className="qx-page-heading">
-        <div>
-          <div className="qx-breadcrumb">
-            <b>IT3290</b>
-            <span>/</span>Không gian thực hành SQL
-          </div>
-          <h1>
-            {mode === 'exam'
-              ? 'Phòng thi'
-              : mode === 'practice'
-                ? 'Phòng luyện tập'
-                : 'Quản lý phòng học'}
-          </h1>
-          <p>Database, câu hỏi và bài nộp được đọc từ PostgreSQL của dự án.</p>
+    <div className="qz-page catalog-page rooms-page">
+      <div className="qc-head qc-head-top">
+        <div className="qc-title">
+          <h1>Phòng học</h1>
         </div>
         <div className="qx-section-line">
           <button className="qx-btn" onClick={() => void refresh().catch(() => {})}>
             Làm mới
           </button>
-          <button className="qx-btn primary" onClick={() => editRoom(undefined, 0, mode)}>
-            <Icon name="plus" />
-            Tạo phòng mới
-          </button>
+          {canManage && (
+            <button className="qx-btn primary" onClick={() => editRoom(undefined, 0, activeMode)}>
+              <Icon name="plus" />
+              Tạo phòng mới
+            </button>
+          )}
         </div>
       </div>
       <div className="qx-stats">
@@ -70,7 +69,6 @@ export function RoomsWorkspace({ mode }: { mode?: 'practice' | 'exam' }) {
             <div>
               <span>{s.label}</span>
               <strong>{String(s.value).padStart(2, '0')}</strong>
-              <small>Dữ liệu PostgreSQL</small>
             </div>
             <span className="qx-stat-icon">
               <Icon name={s.icon} size={23} />
@@ -85,28 +83,35 @@ export function RoomsWorkspace({ mode }: { mode?: 'practice' | 'exam' }) {
               <span className="qx-heading-line" />
               Phòng học của bạn <small>{categoryRooms.length}</small>
             </h2>
-            <p>
-              Phân loại hiển thị theo bản thiết kế trên máy này. Phòng chưa phân loại nằm trong Tất
-              cả phòng.
-            </p>
           </div>
-          <div className="qx-segmented">
-            {[
-              ['all', 'Tất cả'],
-              ['open', 'Đang mở'],
-              ['closed', 'Đã đóng'],
-            ].map(([value, label]) => (
+          <div className="qx-segmented qx-room-types" aria-label="Lọc loại phòng">
+            {(
+              [
+                ['all', 'Tất cả'],
+                ['practice', 'Luyện tập'],
+                ['exam', 'Phòng thi'],
+              ] as const
+            ).map(([value, label]) => (
               <button
                 key={value}
-                className={filter === value ? 'active' : ''}
-                onClick={() => setFilter(value)}
+                aria-pressed={(activeMode || 'all') === value}
+                className={(activeMode || 'all') === value ? 'active' : ''}
+                onClick={() =>
+                  setParams((previous) => {
+                    const next = new URLSearchParams(previous)
+                    if (value === 'all') next.delete('type')
+                    else next.set('type', value)
+                    return next
+                  })
+                }
               >
                 {label}
+                <span>{rooms.filter((r) => value === 'all' || roomMode(r) === value).length}</span>
               </button>
             ))}
           </div>
         </div>
-        <div className="qx-filters">
+        <div className="qx-filters rooms-filter">
           <div className="qx-search-field">
             <Icon name="search" size={17} />
             <input
@@ -160,13 +165,7 @@ export function RoomsWorkspace({ mode }: { mode?: 'practice' | 'exam' }) {
               </div>
               <div className="qx-card-tags">
                 <span>{room.visibility === 'private' ? 'Riêng tư' : 'Công khai'}</span>
-                <span className="qx-local-tag">
-                  {modeLabels[designs[room.id]?.mode || 'unclassified']}
-                  {designs[room.id]?.mode && designs[room.id]?.mode !== 'unclassified'
-                    ? ' · bản thiết kế'
-                    : ''}
-                </span>
-                {designs[room.id]?.topic && <span>{designs[room.id].topic}</span>}
+                <span className="qx-local-tag">{modeLabels[roomMode(room)]}</span>
                 <span>{room.duration ? `${room.duration} phút` : 'Không giới hạn thời lượng'}</span>
               </div>
               <Link className="qx-card-title" to={`/workspace/rooms/${room.id}`}>
@@ -194,32 +193,38 @@ export function RoomsWorkspace({ mode }: { mode?: 'practice' | 'exam' }) {
               <div className="qx-card-date">Tạo lúc {dateLabel(room.createdAt)}</div>
               <div className="qx-card-actions">
                 <Link className="qx-btn" to={`/workspace/rooms/${room.id}`}>
-                  Quản lý phòng
+                  {canManage ? 'Quản lý phòng' : 'Xem phòng'}
                   <Icon name="arrow" size={14} />
                 </Link>
-                <button
-                  className="qx-icon-btn"
-                  title="Chỉnh sửa phòng"
-                  onClick={() => editRoom(room)}
-                >
-                  <Icon name="edit" size={16} />
-                </button>
-                <button
-                  className="qx-icon-btn"
-                  title="Xóa phòng"
-                  onClick={() => removeRoom(room.id)}
-                >
-                  <Icon name="trash" size={16} />
-                </button>
+                {canManage && (
+                  <button
+                    className="qx-icon-btn"
+                    title="Chỉnh sửa phòng"
+                    onClick={() => editRoom(room)}
+                  >
+                    <Icon name="edit" size={16} />
+                  </button>
+                )}
+                {canManage && (
+                  <button
+                    className="qx-icon-btn"
+                    title="Xóa phòng"
+                    onClick={() => removeRoom(room.id)}
+                  >
+                    <Icon name="trash" size={16} />
+                  </button>
+                )}
               </div>
-              <button
-                className="qx-card-status-action"
-                onClick={() => {
-                  void saveRoom({ ...room, status: room.status === 'open' ? 'paused' : 'open' })
-                }}
-              >
-                {room.status === 'open' ? 'Tạm dừng phòng' : 'Mở lại phòng'}
-              </button>
+              {canManage && (
+                <button
+                  className="qx-card-status-action"
+                  onClick={() => {
+                    void saveRoom({ ...room, status: room.status === 'open' ? 'paused' : 'open' })
+                  }}
+                >
+                  {room.status === 'open' ? 'Tạm dừng phòng' : 'Mở lại phòng'}
+                </button>
+              )}
             </article>
           ))}
         </div>
@@ -230,18 +235,6 @@ export function RoomsWorkspace({ mode }: { mode?: 'practice' | 'exam' }) {
           </div>
         )}
       </section>
-      <div className="qx-bottom-callout">
-        <span className="qx-square soft">
-          <Icon name="database" />
-        </span>
-        <div>
-          <h3>Database và câu hỏi theo từng phòng</h3>
-          <p>Khai báo schema, nội dung bài toán và SQL tham chiếu của giảng viên.</p>
-        </div>
-        <Link className="qx-btn" to="/workspace/databases">
-          Quản lý database →
-        </Link>
-      </div>
-    </>
+    </div>
   )
 }
