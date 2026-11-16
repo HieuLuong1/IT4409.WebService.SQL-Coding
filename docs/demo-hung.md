@@ -5,7 +5,7 @@
 ## Luồng dữ liệu đã thống nhất
 
 - Supabase: phòng, chủ đề/kịch bản (`description`), câu hỏi, SQL đáp án, kết quả đáp án, bài nộp và điểm. `practice_databases` chỉ có `database_id`, `database_name`, `note`.
-- Trang DB & Câu hỏi tổng hợp tài nguyên toàn hệ thống. Theo schema chung, câu hỏi bắt buộc thuộc phòng; DB của câu hỏi được đọc qua `practice_rooms.database_id`. Không có cột liên kết DB trực tiếp trên câu hỏi.
+- Trang DB & Câu hỏi quản lý DB và các câu hỏi của từng DB. Câu hỏi liên kết trực tiếp qua `sql_questions.database_id`; phòng chọn DB qua `practice_rooms.database_id`. Các phòng chọn cùng DB dùng chung ngân hàng câu hỏi của DB đó.
 - PostgreSQL Docker: DB mẫu vật lý với bảng, cột, dữ liệu thật. Không nhét DDL, dữ liệu mẫu hay JSON cấu hình vào `note`/`description` trên Supabase.
 - Sinh viên bắt đầu: backend clone DB mẫu thành `db_attempt_<attempt_id>_<user_id>_<scope>`, cấp role PostgreSQL hạn chế riêng, chuyển quyền các đối tượng trong bản sao cho role đó. `sandbox_db_name` được lưu vào lượt làm.
 - Mỗi lần chạy thành công commit vào cùng sandbox; lần chạy lỗi rollback. Không khởi tạo lại DB khi đổi câu hỏi.
@@ -58,13 +58,13 @@ Truy cập http://localhost:5173, đăng nhập bằng tài khoản giảng viê
 
 **DB & Câu hỏi** hiển thị thư viện DB chung và danh sách câu hỏi toàn hệ thống. Có thể tạo DB mà không tạo phòng. Supabase chỉ lưu tên/ghi chú; bảng và dữ liệu thực tế nằm trên Docker.
 
-Schema hiện tại bắt buộc `sql_questions.room_id`, không có `sql_questions.database_id`. DB của câu hỏi được xác định qua `sql_questions.room_id → practice_rooms.database_id`. Khi chỉnh sửa câu hỏi, DB được hiển thị chỉ đọc, backend tự xác định DB khi chạy đáp án. Phòng chưa ghi nhận DB thì phải cấu hình DB sử dụng trước; không chọn DB tùy ý ở lúc chạy. Soạn câu hỏi mới trong phòng, danh sách câu hỏi chung vẫn dùng để tìm, xem và chỉnh sửa.
+Trên thẻ DB, bấm **Câu hỏi (N)** hoặc **Xem & chạy SQL → Câu hỏi**. Thêm/sửa/xóa và chạy đáp án ngay trong cửa sổ này. Khi thêm tại DB, DB được chọn sẵn và cố định. Có thể thêm câu từ Ngân hàng câu hỏi bằng cách chọn DB trước. Form phòng chỉ có thông tin phòng và chọn DB đã tạo; không soạn câu hỏi ở phòng.
 
-Không thêm cột, không bỏ NOT NULL hay thay đổi khóa ngoại trong DB chung. Không lưu liên kết giả trong JSON, note, localStorage hay suy luận từ câu SQL.
+Không thêm cột hoặc thay đổi khóa ngoại trong DB chung. Không lưu liên kết giả trong JSON, note, localStorage hay suy luận từ câu SQL.
 
 ### 3. Soạn câu hỏi và lấy đáp án bằng SQL
 
-Tạo ba câu, mở khóa cả ba để thử luồng:
+Tại DB `demo_shop_hung` (tạo trước trong DB & Câu hỏi), tạo và lưu lần lượt ba câu, mở khóa cả ba để thử luồng:
 
 | Câu | Nội dung | SQL đáp án |
 |---|---|---|
@@ -74,7 +74,7 @@ Tạo ba câu, mở khóa cả ba để thử luồng:
 
 Tại câu 3, bấm **Chạy SQL và dùng kết quả làm đáp án**. Backend clone DB xem thử, chạy đáp án câu 1, 2 rồi câu 3. Giao diện hiện bảng gồm hai cột `id`, `amount`, một dòng `1`, `500000`. Bảng này được lấy làm đáp án khi lưu. Giáo viên không nhập/chỉnh JSON. Các đáp án DDL/DML không trả bảng sẽ hiển thị thông báo lệnh thành công.
 
-Lưu phòng. Mở **DB & Câu hỏi**, mở DB từ thư viện qua **Xem & chạy SQL** → **Xem bảng và cột**. Chọn bảng trong **Xem dữ liệu mẫu**, chạy câu SELECT để xem dữ liệu thật từ Docker. Có thể chạy CREATE/ALTER/INSERT/UPDATE tại đây; thao tác này sửa DB mẫu thật và chỉ ảnh hưởng các lượt tạo sau, không sửa sandbox đang làm.
+Lưu câu hỏi. Tạo phòng và chọn DB `demo_shop_hung` đã chuẩn bị. Mở **DB & Câu hỏi → Xem & chạy SQL → Bảng & dữ liệu**, chọn bảng rồi bấm **Xem dữ liệu** để xem dữ liệu thật từ Docker. Có thể chạy CREATE/ALTER/INSERT/UPDATE tại đây; thao tác này sửa DB mẫu thật và chỉ ảnh hưởng các lượt tạo sau, không sửa sandbox đang làm.
 
 ### 4. Đăng nhập sinh viên, chạy và nộp
 
@@ -103,7 +103,9 @@ Giảng viên cũng có thể dùng **Thử nộp bài**, chọn sinh viên đ�
 - `GET /workspace/databases`: danh sách DB mẫu dùng chung cho tài khoản đã đăng nhập; thao tác sửa và chạy SQL chỉ dành cho giảng viên/admin.
 - `POST /workspace/databases/{id}/run`: SQL chạy trên DB mẫu thật, giảng viên/admin.
 - `POST /workspace/databases/{id}/initialize`: chuẩn bị DB vật lý còn thiếu, không ghi đè DB đã tồn tại.
-- `POST /workspace/sandbox/preview`: SQL đáp án chạy trên bản sao xem thử, không đổi DB mẫu.
+- `POST /workspace/questions/preview`: chạy thử câu mới hoặc đang sửa trên bản sao, tự chạy các SQL đáp án trước đó theo thứ tự. Không đổi DB mẫu hoặc lưu câu mới.
+- `POST /workspace/questions`, `PUT/DELETE /workspace/questions/{id}`: thêm/sửa/xóa câu hỏi trong ngân hàng của DB.
+- `POST /workspace/sandbox/preview`: kiểm tra SQL đầu vào trên DB tạm.
 - Các API phòng/lượt/bài nộp dùng Bearer token từ main. WebSocket gửi `{type: 'auth', token: ...}` trước khi nhận snapshot; snapshot sinh viên được lọc đáp án và dữ liệu của người khác.
 
 Kết quả đáp án vẫn dùng cột `expected_result JSONB` theo schema nhóm, nhưng JSON chỉ là định dạng lưu trữ/API; giao diện hiển thị bảng bình thường.

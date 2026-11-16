@@ -672,7 +672,7 @@
   gap: 12px;
   margin-bottom: 22px;
 }
-.qx-filters > select {
+.qx-filters > :is(select, .qx-select) {
   width: auto;
   min-width: 155px;
   max-width: 300px;
@@ -1195,7 +1195,7 @@
   font-size: 12px;
   color: #81787c;
 }
-.qx-field-label > select,
+.qx-field-label > :is(select, .qx-select),
 .qx-field-label > input {
   margin-top: 8px;
 }
@@ -1484,7 +1484,7 @@
 }
 .qx-editor-modal label > input,
 .qx-editor-modal label > textarea,
-.qx-editor-modal label > select {
+.qx-editor-modal label > :is(select, .qx-select) {
   display: block;
   width: 100%;
   min-width: 0;
@@ -1492,7 +1492,7 @@
   margin: 0;
 }
 .qx-editor-modal label > input,
-.qx-editor-modal label > select {
+.qx-editor-modal label > :is(select, .qx-select) {
   min-height: 44px;
 }
 .qx-editor-modal input[type='datetime-local'] {
@@ -1945,7 +1945,7 @@
   .qx-search-field {
     flex-basis: 100%;
   }
-  .qx-filters > select {
+  .qx-filters > :is(select, .qx-select) {
     flex: 1;
     min-width: 0;
     max-width: none;

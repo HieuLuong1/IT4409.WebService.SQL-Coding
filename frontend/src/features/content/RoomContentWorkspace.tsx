@@ -1,13 +1,15 @@
+import { DropdownSelect } from '@/components/queryx/DropdownSelect'
 import { useCallback, useEffect, useState } from 'react'
 import { App as AntApp, Modal } from 'antd'
-import { Link, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 import { Icon } from '@/components/queryx/Icon'
 import { DatabaseInspector } from '@/features/databases/DatabaseInspector'
 import { ExpectedResult } from '@/features/databases/ExpectedResult'
-import { apiError, workspaceApi } from '@/features/rooms/model'
+import { apiError, blankQuestion, workspaceApi } from '@/features/rooms/model'
 import type { BankQuestion, PracticeDatabase, Question } from '@/features/rooms/model'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { DatabaseEditor, QuestionEditor } from './ResourceEditors'
+import { QuestionList } from './QuestionList'
 import '@/features/review/review.css'
 import './catalog.css'
 
@@ -21,7 +23,7 @@ const plain = (value: string) =>
 /** Global catalog with questions linked directly to their database. */
 export function RoomContentWorkspace() {
   const { refresh } = useWorkspace()
-  const { modal } = AntApp.useApp()
+  const { modal, message } = AntApp.useApp()
   const [params, setParams] = useSearchParams()
   const view = params.get('view') === 'questions' ? 'questions' : 'databases'
   const [databases, setDatabases] = useState<PracticeDatabase[]>([])
@@ -29,7 +31,9 @@ export function RoomContentWorkspace() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [search, setSearch] = useState('')
-  const [databaseFilter, setDatabaseFilter] = useState('all')
+  const databaseFilter = params.get('database') || 'all'
+  const [databaseLocked, setDatabaseLocked] = useState(false)
+  const [inspectorTab, setInspectorTab] = useState<'tables' | 'questions'>('tables')
   const [databaseEditor, setDatabaseEditor] = useState<PracticeDatabase | 'new' | null>(null)
   const [questionEditor, setQuestionEditor] = useState<Question | null>(null)
   const [inspecting, setInspecting] = useState<PracticeDatabase | null>(null)
@@ -74,24 +78,55 @@ export function RoomContentWorkspace() {
   const matchingDatabases = databases.filter((d) =>
     plain(`${d.databaseName} ${d.note}`).includes(query),
   )
-  const matchingQuestions = questions.filter(
-    (q) =>
-      plain(q.content).includes(query) &&
-      (databaseFilter === 'all' ||
-        (databaseFilter === 'none' ? !q.databaseId : q.databaseId === databaseFilter)),
-  )
+  const matchingQuestions = questions
+    .filter(
+      (q) =>
+        plain(q.content).includes(query) &&
+        (databaseFilter === 'all' ||
+          (databaseFilter === 'none' ? !q.databaseId : q.databaseId === databaseFilter)),
+    )
+    .sort(
+      (a, b) =>
+        (a.databaseName || '').localeCompare(b.databaseName || '') ||
+        a.order - b.order ||
+        Number(a.id) - Number(b.id),
+    )
   function changeView(value: string) {
     setParams({ view: value })
     setSearch('')
-    setDatabaseFilter('all')
   }
+  function editQuestion(question: BankQuestion) {
+    setDatabaseLocked(true)
+    setQuestionEditor(question)
+  }
+  function createQuestion(database?: PracticeDatabase) {
+    const selected = database || databases.find((d) => d.id === databaseFilter)
+    const order =
+      Math.max(0, ...questions.filter((q) => q.databaseId === selected?.id).map((q) => q.order)) + 1
+    setDatabaseLocked(!!database)
+    setQuestionEditor({
+      ...blankQuestion(order),
+      databaseId: selected?.id,
+      databaseName: selected?.databaseName,
+    })
+  }
+  function inspect(database: PracticeDatabase, tab: 'tables' | 'questions') {
+    setInspectorTab(tab)
+    setInspecting(database)
+  }
+  const databaseQuestions = inspecting
+    ? questions
+        .filter((q) => q.databaseId === inspecting.id)
+        .sort((a, b) => a.order - b.order || Number(a.id) - Number(b.id))
+    : []
   function remove(q: BankQuestion) {
     modal.confirm({
       centered: true,
       className: 'qx-confirm-modal',
       width: 440,
       title: 'Xóa câu hỏi khỏi ngân hàng?',
-      content: 'Câu hỏi đang được sử dụng hoặc đã có bài nộp sẽ được giữ lại.',
+      content:
+        'Các phòng dùng DB này sẽ cập nhật danh sách câu hỏi. Câu hỏi đã có bài nộp sẽ được giữ lại.',
       okText: 'Xóa câu hỏi',
       cancelText: 'Giữ lại',
       okButtonProps: { danger: true },
@@ -100,7 +135,7 @@ export function RoomContentWorkspace() {
           await workspaceApi.deleteQuestion(q.id)
           reload()
         } catch (e) {
-          setError(apiError(e))
+          void message.error(apiError(e))
           throw e
         }
       },
@@ -118,6 +153,16 @@ export function RoomContentWorkspace() {
               <Icon name="refresh" size={15} />
               Làm mới
             </button>
+            {view === 'questions' && (
+              <button
+                className="rm-btn primary"
+                disabled={!databases.length || loading}
+                onClick={() => createQuestion()}
+              >
+                <Icon name="plus" size={15} />
+                Thêm câu hỏi
+              </button>
+            )}
             {view === 'databases' && (
               <button className="rm-btn primary" onClick={() => setDatabaseEditor('new')}>
                 <Icon name="plus" size={15} />
@@ -171,7 +216,11 @@ export function RoomContentWorkspace() {
               <Icon name="database" size={16} />
               Lọc theo database
             </span>
-            <select value={databaseFilter} onChange={(e) => setDatabaseFilter(e.target.value)}>
+            <DropdownSelect
+              aria-label="Lọc theo database"
+              value={databaseFilter}
+              onChange={(value) => setParams({ view: 'questions', database: value })}
+            >
               <option value="all">Tất cả database ({questions.length})</option>
               {databases.map((database) => (
                 <option key={database.id} value={database.id}>
@@ -182,7 +231,7 @@ export function RoomContentWorkspace() {
               <option value="none">
                 Chưa xác định database ({questions.filter((q) => !q.databaseId).length})
               </option>
-            </select>
+            </DropdownSelect>
           </label>
         )}
       </section>
@@ -204,29 +253,29 @@ export function RoomContentWorkspace() {
                   <Icon name="database" size={21} />
                 </span>
                 <div>
-                  <span className="qz-mono">PostgreSQL</span>
                   <h2>{database.databaseName}</h2>
                 </div>
+                <button
+                  className="qx-icon-btn catalog-edit"
+                  aria-label={`Chỉnh sửa database ${database.databaseName}`}
+                  title="Chỉnh sửa thông tin"
+                  onClick={() => setDatabaseEditor(database)}
+                >
+                  <Icon name="edit" size={16} />
+                </button>
               </header>
-              {database.note && <p className="catalog-description">{database.note}</p>}
-              <div className="catalog-usage">
-                {database.usedBy?.length ? (
-                  database.usedBy.map((r) => (
-                    <Link key={r.id} to={`/workspace/rooms/${r.id}`} className="qz-pill">
-                      {r.name}
-                    </Link>
-                  ))
-                ) : (
-                  <span className="qz-pill">Chưa có phòng sử dụng</span>
-                )}
-              </div>
+              {database.note && (
+                <p className="catalog-description" title={database.note}>
+                  {database.note}
+                </p>
+              )}
               <footer>
-                <button className="rm-btn primary sm" onClick={() => setInspecting(database)}>
+                <button className="rm-btn primary sm" onClick={() => inspect(database, 'tables')}>
                   Xem & chạy SQL
                   <Icon name="arrow" size={14} />
                 </button>
-                <button className="rm-btn soft sm" onClick={() => setDatabaseEditor(database)}>
-                  Chỉnh sửa
+                <button className="rm-btn soft sm" onClick={() => inspect(database, 'questions')}>
+                  Câu hỏi ({questions.filter((q) => q.databaseId === database.id).length})
                 </button>
               </footer>
             </article>
@@ -236,40 +285,14 @@ export function RoomContentWorkspace() {
           )}
         </div>
       ) : (
-        <div className="catalog-question-list" aria-label="Ngân hàng câu hỏi SQL">
-          {matchingQuestions.map((q) => (
-            <article className="qz-chapter catalog-question" key={q.id}>
-              <div className="qz-tags">
-                <span className="qz-mono">CÂU #{q.id}</span>
-                <span className="qz-pill">{q.points} điểm</span>
-                <span className="qz-pill">
-                  {q.databaseName ||
-                    databases.find((d) => d.id === q.databaseId)?.databaseName ||
-                    'Chưa gắn database'}
-                </span>
-              </div>
-              <h2>{q.content}</h2>
-              <footer>
-                <button className="rm-btn primary sm" onClick={() => setQuestionEditor(q)}>
-                  Chỉnh sửa & chạy đáp án
-                </button>
-                <button className="rm-btn soft sm" onClick={() => setAnswer(q)}>
-                  Xem đáp án
-                </button>
-                <button
-                  className="rm-btn soft sm catalog-danger"
-                  disabled={!!q.roomId}
-                  onClick={() => remove(q)}
-                >
-                  Xóa
-                </button>
-              </footer>
-            </article>
-          ))}
-          {!matchingQuestions.length && (
-            <Empty text={search ? 'Không tìm thấy câu hỏi' : 'Chưa có câu hỏi phù hợp'} />
-          )}
-        </div>
+        <QuestionList
+          questions={matchingQuestions}
+          databases={databases}
+          emptyText={search ? 'Không tìm thấy câu hỏi' : 'Chưa có câu hỏi phù hợp'}
+          onEdit={editQuestion}
+          onAnswer={setAnswer}
+          onDelete={remove}
+        />
       )}
       {databaseEditor && (
         <DatabaseEditor
@@ -282,16 +305,18 @@ export function RoomContentWorkspace() {
         <QuestionEditor
           initial={questionEditor}
           databases={databases}
+          databaseLocked={databaseLocked}
+          questions={questions}
           onClose={() => setQuestionEditor(null)}
           onSaved={reload}
         />
       )}
       {inspecting && (
         <Modal
-          open
+          open={!questionEditor && !answer}
           centered
-          className="qx-editor-modal resource-modal"
-          width="min(1000px, calc(100vw - 32px))"
+          className="qx-editor-modal resource-modal db-inspector-modal"
+          width="min(1180px, calc(100vw - 48px))"
           footer={null}
           onCancel={() => setInspecting(null)}
           title={
@@ -301,14 +326,35 @@ export function RoomContentWorkspace() {
           }
         >
           <div className="qx-modal-body">
-            <DatabaseInspector key={inspecting.id} database={inspecting} editable />
-          </div>
-          <div className="qx-modal-footer">
-            <div>
-              <button className="qx-btn" onClick={() => setInspecting(null)}>
-                Đóng
-              </button>
-            </div>
+            <DatabaseInspector
+              key={`${inspecting.id}:${inspectorTab}`}
+              database={inspecting}
+              editable
+              initialTab={inspectorTab}
+              questionCount={databaseQuestions.length}
+              questionsPanel={
+                <div className="database-questions">
+                  <div className="qx-section-line">
+                    <h3>
+                      Câu hỏi của database <small>{databaseQuestions.length}</small>
+                    </h3>
+                    <button className="qx-btn primary" onClick={() => createQuestion(inspecting)}>
+                      <Icon name="plus" size={15} />
+                      Thêm câu hỏi
+                    </button>
+                  </div>
+                  <QuestionList
+                    questions={databaseQuestions}
+                    databases={databases}
+                    scoped
+                    emptyText="DB này chưa có câu hỏi. Bấm Thêm câu hỏi để bắt đầu."
+                    onEdit={editQuestion}
+                    onAnswer={setAnswer}
+                    onDelete={remove}
+                  />
+                </div>
+              }
+            />
           </div>
         </Modal>
       )}

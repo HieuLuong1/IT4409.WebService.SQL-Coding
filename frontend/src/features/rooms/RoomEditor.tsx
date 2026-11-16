@@ -1,13 +1,10 @@
+import { DropdownSelect } from '@/components/queryx/DropdownSelect'
 import { useEffect, useRef, useState } from 'react'
 import { Modal } from 'antd'
-import { ExpectedResult } from '@/features/databases/ExpectedResult'
-import { SqlResult } from '@/features/databases/SqlResult'
-import type { SqlResultData } from './model'
-import { apiError, workspaceApi, blankQuestion, uid } from './model'
+import { apiError, workspaceApi } from './model'
 import type { Room, PracticeDatabase } from './model'
-import { SqlSourceEditor } from '@/features/databases/SqlSourceEditor'
-import { blankDesign, downloadDesign, emptySql } from './design'
-import type { RoomDesign, SqlDraft } from './design'
+import { blankDesign, downloadDesign } from './design'
+import type { RoomDesign } from './design'
 import { Icon } from '@/components/queryx/Icon'
 
 export function RoomEditor({
@@ -26,24 +23,13 @@ export function RoomEditor({
   const scrollBody = useRef<HTMLDivElement>(null)
   const [draft, setDraft] = useState<Room>(() => structuredClone(initial))
   const [design, setDesign] = useState<RoomDesign>(() => structuredClone(initialDesign))
-  const [sqlDrafts, setSqlDrafts] = useState<Record<string, SqlDraft>>(() =>
-    Object.fromEntries(
-      initial.databases.map((d) => [
-        d.id,
-        structuredClone(initialDesign.databaseSql[d.databaseName] || emptySql()),
-      ]),
-    ),
-  )
   const designPayload = (): RoomDesign => ({
     ...design,
     topic: draft.description,
-    databaseSql: Object.fromEntries(
-      draft.databases.map((d) => [d.databaseName, sqlDrafts[d.id] || emptySql()]),
-    ),
+    questionCount: draft.questions.length,
+    databaseSql: {},
   })
-  const [result, setResult] = useState<SqlResultData | null>(null)
-  const [step, setStep] = useState(initialStep)
-  const [selected, setSelected] = useState(0)
+  const [step, setStep] = useState(Math.min(initialStep, 1))
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   useEffect(() => {
@@ -51,15 +37,58 @@ export function RoomEditor({
   }, [step, error])
   const [templates, setTemplates] = useState<PracticeDatabase[]>([])
   useEffect(() => {
-    workspaceApi
-      .databases()
-      .then(setTemplates)
-      .catch(() => {})
+    let active = true
+    let latestRequest = 0
+    async function refreshDatabases() {
+      const request = ++latestRequest
+      try {
+        const [databases, questions] = await Promise.all([
+          workspaceApi.databases(),
+          workspaceApi.questions(),
+        ])
+        if (!active || request !== latestRequest) return
+        setTemplates(databases)
+        setDraft((previous) => {
+          const database = databases.find((d) => d.id === previous.databases[0]?.id)
+          if (!database) return previous
+          return {
+            ...previous,
+            databases: [database],
+            questions: questions.filter((q) => q.databaseId === database.id),
+          }
+        })
+      } catch (e) {
+        if (active && request === latestRequest) setError(apiError(e))
+      }
+    }
+    const onFocus = () => void refreshDatabases()
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') void refreshDatabases()
+    }
+    void refreshDatabases()
+    window.addEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    return () => {
+      active = false
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+    }
   }, [])
-  const question = draft.questions[selected]
-  const previewDatabase = draft.databases[0]
   const update = <K extends keyof Room>(key: K, value: Room[K]) =>
     setDraft((previous) => ({ ...previous, [key]: value }))
+  async function selectDatabase(database: PracticeDatabase) {
+    if (database.id === draft.databases[0]?.id) return
+    setBusy(true)
+    setError('')
+    try {
+      const questions = (await workspaceApi.questions()).filter((q) => q.databaseId === database.id)
+      setDraft((previous) => ({ ...previous, databases: [database], questions }))
+    } catch (e) {
+      setError(apiError(e))
+    } finally {
+      setBusy(false)
+    }
+  }
   function validate(target: number) {
     if (target === 0) {
       if (!draft.name.trim() || !draft.code.trim()) return 'Hãy nhập tên và mã phòng.'
@@ -74,82 +103,10 @@ export function RoomEditor({
       if (draft.startsAt && draft.endsAt && draft.endsAt <= draft.startsAt)
         return 'Giờ kết thúc phải sau giờ bắt đầu.'
     }
-    if (target === 1) {
-      if (draft.databases.some((d) => !/^[a-z_][a-z0-9_]{0,62}$/.test(d.databaseName)))
-        return 'Tên database dùng chữ thường, số, dấu gạch dưới; không bắt đầu bằng số, tối đa 63 ký tự.'
-      if (new Set(draft.databases.map((d) => d.databaseName)).size !== draft.databases.length)
-        return 'Mỗi phòng chỉ dùng một DB mẫu.'
-    }
-    if (target === 2) {
-      if (design.questionCount !== null && design.questionCount !== draft.questions.length)
-        return `Bạn dự kiến ${design.questionCount} câu nhưng hiện có ${draft.questions.length} câu. Hãy điều chỉnh trước khi lưu.`
-      if (
-        draft.questions.some(
-          (q) =>
-            !q.content.trim() ||
-            !q.referenceSql.trim() ||
-            !Number.isFinite(q.points) ||
-            q.points < 0 ||
-            q.points > 999.99 ||
-            !Number.isInteger(q.order) ||
-            q.order < 1,
-        )
-      )
-        return 'Mỗi câu cần nội dung, SQL đáp án, điểm từ 0 đến 999.99 và thứ tự nguyên dương.'
-      if (new Set(draft.questions.map((q) => q.order)).size !== draft.questions.length)
-        return 'Thứ tự câu hỏi không được trùng.'
-    }
     return ''
   }
-  async function preview(databaseName: string, source: SqlDraft, query: string, answer = false) {
-    setBusy(true)
-    setError('')
-    setResult(null)
-    try {
-      const setup =
-        answer && question
-          ? draft.questions
-              .filter((q) => q.order < question.order)
-              .sort((a, b) => a.order - b.order)
-              .map((q) => q.referenceSql)
-              .join('\n;\n')
-          : ''
-      const response = await workspaceApi.preview(
-        databaseName,
-        source.ddl,
-        source.seed,
-        setup ? `${setup}\n;\n${query}` : query,
-        (() => {
-          const database = draft.databases.find((d) => d.databaseName === databaseName)
-          return database && !database.id.startsWith('new-') ? database.id : undefined
-        })(),
-      )
-      setResult(answer ? null : response)
-      if (answer && question) {
-        if (response.truncated) {
-          setError('Kết quả vượt 500 dòng. Hãy thu hẹp truy vấn trước khi lưu đáp án.')
-        } else {
-          update(
-            'questions',
-            draft.questions.map((q) =>
-              q.id === question.id
-                ? {
-                    ...q,
-                    expectedResult: { columns: response.columns, rows: response.rows },
-                  }
-                : q,
-            ),
-          )
-        }
-      }
-    } catch (error) {
-      setError(apiError(error))
-    } finally {
-      setBusy(false)
-    }
-  }
   async function save() {
-    for (let target = 0; target < 3; target++) {
+    for (let target = 0; target < 2; target++) {
       const problem = validate(target)
       if (problem) {
         setStep(target)
@@ -176,7 +133,7 @@ export function RoomEditor({
       mask={{ closable: !busy }}
       footer={null}
       width="min(1040px, calc(100vw - 32px))"
-      className="qx-editor-modal"
+      className="qx-editor-modal qx-room-metadata-editor"
       title={
         <div className="qx-modal-title">
           <span className="qx-square soft">
@@ -196,7 +153,7 @@ export function RoomEditor({
       }
     >
       <div className="qx-editor-steps">
-        {['Thông tin phòng', 'Database sử dụng', 'Câu hỏi & đáp án'].map((label, i) => (
+        {['Thông tin phòng', 'Database sử dụng'].map((label, i) => (
           <button
             disabled={busy}
             key={label}
@@ -204,7 +161,6 @@ export function RoomEditor({
             className={step === i ? 'active' : ''}
             onClick={() => {
               setStep(i)
-              setResult(null)
               setError('')
             }}
           >
@@ -307,24 +263,31 @@ export function RoomEditor({
               <div className="qx-form-grid">
                 <label>
                   Quyền truy cập
-                  <select
+                  <DropdownSelect
+                    disabled={busy}
+                    aria-label="Quyền truy cập"
                     value={draft.visibility}
-                    onChange={(e) => update('visibility', e.target.value as Room['visibility'])}
+                    onChange={(value) => update('visibility', value as Room['visibility'])}
                   >
                     <option value="public">Công khai</option>
                     <option value="private">Riêng tư · Yêu cầu mã phòng</option>
-                  </select>
+                  </DropdownSelect>
                 </label>
                 <label>
                   Trạng thái
-                  <select value={draft.status} onChange={(e) => update('status', e.target.value)}>
+                  <DropdownSelect
+                    disabled={busy}
+                    aria-label="Trạng thái"
+                    value={draft.status}
+                    onChange={(value) => update('status', value)}
+                  >
                     <option value="open">Đang mở</option>
                     <option value="paused">Tạm dừng</option>
                     <option value="closed">Đã đóng</option>
                     {!['open', 'paused', 'closed'].includes(draft.status) && (
                       <option>{draft.status}</option>
                     )}
-                  </select>
+                  </DropdownSelect>
                 </label>
               </div>
               {design.mode === 'exam' && (
@@ -363,376 +326,45 @@ export function RoomEditor({
                 </section>
               )}
               <div className="qx-alert info">
-                Loại phòng được xác định từ thời lượng lưu trong database: có thời lượng là thi,
-                không có là luyện tập. Chưa tự đóng bài hoặc tính vi phạm.
+                Phòng thi có lịch và giới hạn thời gian. Phòng luyện tập dùng cùng luồng làm bài
+                SQL.
               </div>
             </section>
           )}
           {step === 1 && (
             <section className="qx-form-section">
-              <div className="qx-section-line">
-                <h3>DB mẫu dùng trong phòng</h3>
-                <button
-                  className="qx-btn"
-                  disabled={draft.databases.length >= 1}
-                  onClick={() =>
-                    update('databases', [
-                      ...draft.databases,
-                      { id: uid(), databaseName: '', note: '' },
-                    ])
-                  }
-                >
-                  <Icon name="plus" size={15} />
-                  Tạo DB mẫu mới
-                </button>
-              </div>
-              <div className="qx-alert info">
-                Supabase chỉ lưu tên và ghi chú DB mẫu. Cấu trúc bảng và dữ liệu thực tế được lưu
-                trên PostgreSQL Docker.
-              </div>
+              <h3>DB mẫu dùng trong phòng</h3>
               <label>
                 Dùng DB mẫu có sẵn
-                <select
-                  value={
-                    draft.databases[0]?.id.startsWith('new-') ? '' : draft.databases[0]?.id || ''
-                  }
-                  onChange={(e) => {
-                    const found = templates.find((d) => d.id === e.target.value)
-                    if (found) update('databases', [found])
+                <DropdownSelect
+                  aria-label="Dùng DB mẫu có sẵn"
+                  disabled={busy}
+                  value={draft.databases[0]?.id || ''}
+                  onChange={(value) => {
+                    const database = templates.find((d) => d.id === value)
+                    if (database) void selectDatabase(database)
+                    else setDraft((previous) => ({ ...previous, databases: [], questions: [] }))
                   }}
                 >
-                  <option value="">Chọn database dùng chung</option>
-                  {templates.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.databaseName}
+                  <option value="">Chưa chọn database</option>
+                  {templates.map((database) => (
+                    <option key={database.id} value={database.id}>
+                      {database.databaseName}
                     </option>
                   ))}
-                </select>
+                </DropdownSelect>
               </label>
-              {draft.databases.map((database, i) => (
-                <div className="qx-panel qx-database-form" key={database.id}>
-                  <div className="qx-section-line">
-                    <strong>Database {i + 1}</strong>
-                    <button
-                      className="qx-btn danger"
-                      onClick={() =>
-                        update(
-                          'databases',
-                          draft.databases.filter((d) => d.id !== database.id),
-                        )
-                      }
-                    >
-                      Bỏ database
-                    </button>
-                  </div>
-                  <label>
-                    Tên database *
-                    <input
-                      disabled={!database.id.startsWith('new-')}
-                      value={database.databaseName}
-                      maxLength={63}
-                      placeholder="ecommerce_exam"
-                      onChange={(e) =>
-                        update(
-                          'databases',
-                          draft.databases.map((d) =>
-                            d.id === database.id ? { ...d, databaseName: e.target.value } : d,
-                          ),
-                        )
-                      }
-                    />
-                  </label>
-                  <label>
-                    Ghi chú
-                    <textarea
-                      rows={3}
-                      value={database.note}
-                      onChange={(e) =>
-                        update(
-                          'databases',
-                          draft.databases.map((d) =>
-                            d.id === database.id ? { ...d, note: e.target.value } : d,
-                          ),
-                        )
-                      }
-                    />
-                  </label>
-                  <button
-                    className="qx-btn"
-                    disabled={busy}
-                    onClick={() =>
-                      void preview(
-                        database.databaseName,
-                        sqlDrafts[database.id] || emptySql(),
-                        'SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() ORDER BY table_name',
-                      )
-                    }
-                  >
-                    Tạo thử DB & kiểm tra bảng
-                  </button>
-                  {database.id.startsWith('new-') ? (
-                    <SqlSourceEditor
-                      value={sqlDrafts[database.id] || emptySql()}
-                      disabled={busy}
-                      onChange={(patch) =>
-                        setSqlDrafts((previous) => ({
-                          ...previous,
-                          [database.id]: { ...(previous[database.id] || emptySql()), ...patch },
-                        }))
-                      }
-                    />
-                  ) : (
-                    <p className="qx-muted">
-                      Cấu trúc và dữ liệu của DB này ở PostgreSQL Docker. Quản lý tại mục CSDL & Dữ
-                      liệu mẫu.
-                    </p>
-                  )}
-                </div>
-              ))}
-              {!draft.databases.length && (
-                <div className="qx-empty compact">
-                  Chưa ghi nhận database sử dụng. Bạn có thể bổ sung sau.
+              {draft.databases[0] && (
+                <div className="qx-room-database-summary">
+                  <strong>{draft.databases[0].databaseName}</strong>
+                  {draft.databases[0].note && <p>{draft.databases[0].note}</p>}
+                  <span>{draft.questions.length} câu hỏi trong database</span>
                 </div>
               )}
-            </section>
-          )}
-          {step === 2 && (
-            <section className="qx-form-section">
-              <div className="qx-section-line">
-                <h3>Câu hỏi & SQL tham chiếu</h3>
-                <button
-                  className="qx-btn"
-                  onClick={() => {
-                    update('questions', [
-                      ...draft.questions,
-                      blankQuestion(Math.max(0, ...draft.questions.map((q) => q.order)) + 1),
-                    ])
-                    setSelected(draft.questions.length)
-                  }}
-                >
-                  <Icon name="plus" size={15} />
-                  Thêm câu hỏi
-                </button>
-              </div>
-              <div className="qx-form-grid">
-                <label>
-                  Số câu hỏi dự kiến (bản thiết kế)
-                  <input
-                    type="number"
-                    min={0}
-                    max={200}
-                    value={design.questionCount ?? ''}
-                    placeholder="Có thể để trống"
-                    onChange={(e) =>
-                      setDesign({
-                        ...design,
-                        questionCount: e.target.value === '' ? null : Number(e.target.value),
-                      })
-                    }
-                  />
-                </label>
-                <div className="qx-question-total">
-                  <strong>{draft.questions.length}</strong>
-                  <span>câu hỏi đã soạn · Số lượng thực tế được lưu theo danh sách</span>
-                </div>
-              </div>
-              <div className="qx-question-tabs">
-                {draft.questions.map((q, i) => (
-                  <button
-                    key={q.id}
-                    className={selected === i ? 'selected' : ''}
-                    onClick={() => setSelected(i)}
-                  >
-                    Câu {q.order}
-                  </button>
-                ))}
-              </div>
-              {question ? (
-                <>
-                  <div className="qx-question-order-actions">
-                    <button
-                      className="qx-btn"
-                      disabled={selected === 0}
-                      onClick={() => {
-                        const qs = [...draft.questions]
-                        ;[qs[selected], qs[selected - 1]] = [qs[selected - 1], qs[selected]]
-                        update(
-                          'questions',
-                          qs.map((q, i) => ({ ...q, order: i + 1 })),
-                        )
-                        setSelected(selected - 1)
-                      }}
-                    >
-                      ↑ Chuyển lên
-                    </button>
-                    <button
-                      className="qx-btn"
-                      disabled={selected === draft.questions.length - 1}
-                      onClick={() => {
-                        const qs = [...draft.questions]
-                        ;[qs[selected], qs[selected + 1]] = [qs[selected + 1], qs[selected]]
-                        update(
-                          'questions',
-                          qs.map((q, i) => ({ ...q, order: i + 1 })),
-                        )
-                        setSelected(selected + 1)
-                      }}
-                    >
-                      ↓ Chuyển xuống
-                    </button>
-                  </div>
-                  <label>
-                    Nội dung câu hỏi *
-                    <textarea
-                      rows={4}
-                      value={question.content}
-                      onChange={(e) =>
-                        update(
-                          'questions',
-                          draft.questions.map((q) =>
-                            q.id === question.id ? { ...q, content: e.target.value } : q,
-                          ),
-                        )
-                      }
-                    />
-                  </label>
-                  <div className="qx-form-grid">
-                    <label>
-                      Thứ tự xuất hiện
-                      <input
-                        type="number"
-                        min={1}
-                        value={question.order}
-                        onChange={(e) =>
-                          update(
-                            'questions',
-                            draft.questions.map((q) =>
-                              q.id === question.id ? { ...q, order: Number(e.target.value) } : q,
-                            ),
-                          )
-                        }
-                      />
-                    </label>
-                    <label>
-                      Điểm
-                      <input
-                        type="number"
-                        min={0}
-                        max={999.99}
-                        step="0.01"
-                        value={question.points}
-                        onChange={(e) =>
-                          update(
-                            'questions',
-                            draft.questions.map((q) =>
-                              q.id === question.id ? { ...q, points: Number(e.target.value) } : q,
-                            ),
-                          )
-                        }
-                      />
-                    </label>
-                  </div>
-                  <label>
-                    Trạng thái câu hỏi
-                    <select
-                      value={String(question.unlock)}
-                      onChange={(e) =>
-                        update(
-                          'questions',
-                          draft.questions.map((q) =>
-                            q.id === question.id ? { ...q, unlock: e.target.value === 'true' } : q,
-                          ),
-                        )
-                      }
-                    >
-                      <option value="true">Đã mở khóa</option>
-                      <option value="false">Đang khóa</option>
-                    </select>
-                  </label>
-                  <label>
-                    SQL đáp án *
-                    <textarea
-                      className="qx-code-input"
-                      rows={6}
-                      value={question.referenceSql}
-                      onChange={(e) =>
-                        update(
-                          'questions',
-                          draft.questions.map((q) =>
-                            q.id === question.id
-                              ? { ...q, referenceSql: e.target.value, expectedResult: null }
-                              : q,
-                          ),
-                        )
-                      }
-                    />
-                  </label>
-                  <label>
-                    Database của câu hỏi
-                    <input
-                      readOnly
-                      value={previewDatabase?.databaseName || 'Chưa ghi nhận DB sử dụng'}
-                    />
-                  </label>
-                  {!previewDatabase && (
-                    <div className="qx-alert info">
-                      Chọn database sử dụng ở bước Database sử dụng trước khi chạy đáp án.
-                    </div>
-                  )}
-                  <div className="qx-answer-actions">
-                    <button
-                      className="qx-btn"
-                      disabled={busy || !previewDatabase || !question.referenceSql.trim()}
-                      onClick={() => {
-                        const database = previewDatabase
-                        if (database)
-                          void preview(
-                            database.databaseName,
-                            sqlDrafts[database.id] || emptySql(),
-                            question.referenceSql,
-                            true,
-                          )
-                      }}
-                    >
-                      <Icon name="play" size={15} />
-                      Chạy SQL và dùng kết quả làm đáp án
-                    </button>
-                  </div>
-                  <div className="qx-answer-preview">
-                    <h4>Kết quả mong đợi</h4>
-                    <p className="qx-muted">
-                      Chạy SQL đáp án để xem và dùng bảng kết quả này làm đáp án.
-                    </p>
-                    <ExpectedResult value={question.expectedResult} />
-                  </div>
-                  <div className="qx-alert info">
-                    Chạy đáp án để lấy kết quả thật từ Docker; kết quả mong đợi sẽ được điền tự
-                    động. Câu đã có bài nộp không được xóa hoặc đổi nội dung/đáp án/điểm.
-                  </div>
-                  <button
-                    className="qx-btn danger"
-                    onClick={() => {
-                      update(
-                        'questions',
-                        draft.questions.filter((q) => q.id !== question.id),
-                      )
-                      setSelected(Math.max(0, selected - 1))
-                    }}
-                  >
-                    Bỏ câu hỏi này
-                  </button>
-                </>
-              ) : (
-                <div className="qx-empty compact">
-                  Chưa có câu hỏi. Bấm Thêm câu hỏi để bắt đầu.
-                </div>
-              )}
-            </section>
-          )}
-          {result && (
-            <section className="qx-run-preview" aria-label="Kết quả chạy thử SQL">
-              <h3>Kết quả chạy thử</h3>
-              <SqlResult result={result} />
+              <p className="qx-muted">
+                Phòng dùng danh sách câu hỏi của DB đã chọn. Tạo database và soạn câu hỏi tại mục DB
+                & Câu hỏi.
+              </p>
             </section>
           )}
         </fieldset>
@@ -761,13 +393,12 @@ export function RoomEditor({
               if (step) {
                 setStep(step - 1)
                 setError('')
-                setResult(null)
               } else onClose()
             }}
           >
             {step ? 'Quay lại' : 'Hủy bỏ'}
           </button>
-          {step < 2 ? (
+          {step < 1 ? (
             <button
               className="qx-btn primary"
               disabled={busy}
@@ -776,7 +407,6 @@ export function RoomEditor({
                 if (problem) setError(problem)
                 else {
                   setStep(step + 1)
-                  setResult(null)
                   setError('')
                 }
               }}

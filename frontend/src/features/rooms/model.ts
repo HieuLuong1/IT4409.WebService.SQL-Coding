@@ -8,6 +8,32 @@ export interface PracticeDatabase {
   note: string
   usedBy?: { id: string; name: string }[]
 }
+export interface DatabaseTable {
+  schema: string
+  name: string
+  bytes: number
+  dataBytes: number
+  indexBytes: number
+  estimatedRows: number | null
+  columns: { name: string; type: string; nullable: boolean; default: string | null }[]
+  constraints: { name: string; type: string; definition: string }[]
+  indexes: { name: string; definition: string; bytes: number }[]
+}
+export interface DatabaseInspection {
+  databaseName: string
+  available: boolean
+  databaseBytes: number | null
+  tableCount: number
+  dataBytes: number
+  indexBytes: number
+  tablesTruncated: boolean
+  tables: DatabaseTable[]
+}
+export interface DatabasePage extends SqlResultData {
+  offset: number
+  limit: number
+  hasNext: boolean
+}
 export interface Question {
   databaseId?: string | null
   databaseName?: string | null
@@ -141,15 +167,6 @@ export function roomPayload(room: Room) {
       note: d.note,
       id: d.id.startsWith('new-') ? null : Number(d.id),
     })),
-    questions: room.questions.map((q) => ({
-      content: q.content,
-      referenceSql: q.referenceSql,
-      expectedResult: q.expectedResult,
-      points: q.points,
-      order: q.order,
-      unlock: q.unlock,
-      id: q.id.startsWith('new-') ? null : Number(q.id),
-    })),
   }
 }
 export const workspaceApi = {
@@ -174,17 +191,37 @@ export const workspaceApi = {
       unlock: question.unlock,
     }
     return id.startsWith('new-')
-      ? (await apiClient.post<BankQuestion>('/workspace/questions', data)).data
+      ? (
+          await apiClient.post<BankQuestion>('/workspace/questions', {
+            ...data,
+            databaseId: Number(question.databaseId),
+          })
+        ).data
       : (await apiClient.put<BankQuestion>(`/workspace/questions/${id}`, data)).data
   },
-  questionPreview: async (id: string, query: string) =>
-    (await apiClient.post<SqlResultData>(`/workspace/questions/${id}/preview`, { query })).data,
+  questionPreview: async (question: Question) =>
+    (
+      await apiClient.post<SqlResultData>('/workspace/questions/preview', {
+        databaseId: Number(question.databaseId),
+        questionId: question.id.startsWith('new-') ? null : Number(question.id),
+        query: question.referenceSql,
+        order: question.order,
+      })
+    ).data,
   copyQuestion: async (id: string, roomId: string) =>
     (await apiClient.post(`/workspace/questions/${id}/use`, { roomId: Number(roomId) })).data,
   deleteQuestion: async (id: string) => {
     await apiClient.delete(`/workspace/questions/${id}`)
   },
   databases: async () => (await apiClient.get<PracticeDatabase[]>('/workspace/databases')).data,
+  databaseInspect: async (id: string) =>
+    (await apiClient.get<DatabaseInspection>(`/workspace/databases/${id}/inspect`)).data,
+  databaseData: async (id: string, schema: string, table: string, offset = 0) =>
+    (
+      await apiClient.get<DatabasePage>(`/workspace/databases/${id}/data`, {
+        params: { schema, table, offset, limit: 20 },
+      })
+    ).data,
   databaseRun: async (id: string, query: string) =>
     (await apiClient.post<SqlResultData>(`/workspace/databases/${id}/run`, { query })).data,
   databaseInitialize: async (id: string, query: string) =>

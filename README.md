@@ -140,3 +140,7 @@ docker compose --env-file deploy/.env -f docker-compose.server.yml up -d --build
 ```
 
 Frontend có thể deploy riêng bằng `frontend/vercel.json`. Khi build, đặt `VITE_API_BASE_URL` là địa chỉ backend mà trình duyệt truy cập được; production dùng HTTPS/WSS. `CORS_ORIGINS` trên backend phải chứa đúng origin frontend. Không đưa tài khoản PostgreSQL hoặc URL Supabase quản trị vào biến `VITE_*`.
+
+Quản lý DB giáo viên, xem dung lượng và đo Docker: [docs/teacher-databases.md](docs/teacher-databases.md).
+
+Năm bộ SQL để tự thử chức năng giáo viên tạo DB: [manual-samples](backend/sql/manual-samples/README.md).

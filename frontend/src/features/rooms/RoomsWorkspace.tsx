@@ -1,3 +1,4 @@
+import { DropdownSelect } from '@/components/queryx/DropdownSelect'
 import '@/features/review/review.css'
 import '@/features/content/catalog.css'
 import { useSession } from '@/features/auth/session'
@@ -121,25 +122,25 @@ export function RoomsWorkspace() {
               placeholder="Tìm tên hoặc mã phòng…"
             />
           </div>
-          <select
+          <DropdownSelect
             aria-label="Lọc quyền truy cập"
             value={visibility}
-            onChange={(e) => setVisibility(e.target.value)}
+            onChange={(value) => setVisibility(value)}
           >
             <option value="all">Tất cả quyền truy cập</option>
             <option value="public">Công khai</option>
             <option value="private">Riêng tư</option>
-          </select>
-          <select
+          </DropdownSelect>
+          <DropdownSelect
             aria-label="Lọc trạng thái"
             value={filter}
-            onChange={(e) => setFilter(e.target.value)}
+            onChange={(value) => setFilter(value)}
           >
             <option value="all">Tất cả trạng thái</option>
             <option value="open">Đang mở</option>
             <option value="paused">Tạm dừng</option>
             <option value="closed">Đã đóng</option>
-          </select>
+          </DropdownSelect>
         </div>
         <div className="qx-room-grid">
           {filtered.map((room) => (

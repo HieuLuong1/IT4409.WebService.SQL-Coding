@@ -38,6 +38,7 @@ vi.mock('./model', async (importOriginal) => {
       copyQuestion: vi.fn(),
       deleteQuestion: vi.fn(),
       databaseRun: vi.fn(),
+      databaseInspect: vi.fn(),
       databaseInitialize: vi.fn(),
     },
   }
@@ -58,6 +59,8 @@ const fixture: Room = {
   questions: [
     {
       id: '1',
+      databaseId: '1',
+      databaseName: 'ecommerce_exam',
       content: 'Tìm khách hàng Hà Nội',
       referenceSql: 'SELECT * FROM customers',
       expectedResult: [],
@@ -110,6 +113,16 @@ beforeEach(() => {
   vi.mocked(workspaceApi.questions).mockResolvedValue([
     { ...fixture.questions[0], roomId: null, roomName: null },
   ])
+  vi.mocked(workspaceApi.databaseInspect).mockResolvedValue({
+    databaseName: 'ecommerce_exam',
+    available: true,
+    databaseBytes: 8192,
+    dataBytes: 0,
+    indexBytes: 0,
+    tableCount: 0,
+    tablesTruncated: false,
+    tables: [],
+  })
   vi.mocked(workspaceApi.students).mockResolvedValue([
     { id: 4, name: 'Sinh viên thử', username: 'student' },
   ])
@@ -131,7 +144,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 describe('QueryX PostgreSQL integration', () => {
-  it('tải từ API, tạo phòng và lưu các trường database hỗ trợ', async () => {
+  it('tạo phòng chỉ chọn database, không soạn câu hỏi hoặc tạo DB tại phòng', async () => {
     renderWorkspace()
     await screen.findByRole('link', { name: 'Phòng PostgreSQL' })
     fireEvent.click(screen.getByRole('button', { name: 'Tạo phòng mới' }))
@@ -143,45 +156,19 @@ describe('QueryX PostgreSQL integration', () => {
       target: { value: 'Đào vàng' },
     })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Tiếp tục' }))
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Tạo DB mẫu mới' }))
-    fireEvent.change(within(dialog).getByLabelText(/Tên database/), {
-      target: { value: 'gold_schema' },
-    })
-    const sqlFile = new File(['CREATE TABLE gold (id INT);'], 'gold.sql', { type: 'text/plain' })
-    Object.defineProperty(sqlFile, 'text', { value: async () => 'CREATE TABLE gold (id INT);' })
-    fireEvent.change(within(dialog).getByLabelText('Tệp SQL cấu trúc'), {
-      target: { files: [sqlFile] },
-    })
-    await waitFor(() =>
-      expect(within(dialog).getByRole('textbox', { name: 'SQL tạo bảng (DDL)' })).toHaveValue(
-        'CREATE TABLE gold (id INT);',
-      ),
-    )
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Tiếp tục' }))
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Thêm câu hỏi' }))
-    fireEvent.change(within(dialog).getByLabelText(/Nội dung câu hỏi/), {
-      target: { value: 'Tìm tất cả vàng' },
-    })
-    fireEvent.change(within(dialog).getByLabelText(/SQL đáp án/), {
-      target: { value: 'SELECT * FROM gold' },
-    })
+    fireEvent.mouseDown(within(dialog).getByRole('combobox', { name: 'Dùng DB mẫu có sẵn' }))
+    fireEvent.click(await screen.findByRole('option', { name: 'ecommerce_exam' }))
+    await within(dialog).findByText('1 câu hỏi trong database')
+    expect(within(dialog).queryByRole('button', { name: 'Thêm câu hỏi' })).not.toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: 'Tạo DB mẫu mới' })).not.toBeInTheDocument()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu phòng' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(workspaceApi.save).toHaveBeenCalled()
     const saved = vi.mocked(workspaceApi.save).mock.calls[0][0]
-    expect(saved.databases[0].databaseName).toBe('gold_schema')
-    expect(saved.questions[0].content).toBe('Tìm tất cả vàng')
-    const design = vi.mocked(workspaceApi.save).mock.calls[0][1]!
-    expect(design.topic).toBe('Đào vàng')
-    expect(design.databaseSql.gold_schema.ddl).toBe('CREATE TABLE gold (id INT);')
-    const sent = roomPayload(saved)
-    expect(sent).not.toHaveProperty('mode')
-    expect(sent).not.toHaveProperty('topic')
-    expect(sent.databases[0]).not.toHaveProperty('ddl')
+    expect(saved.databases[0].databaseName).toBe('ecommerce_exam')
+    expect(roomPayload(saved)).not.toHaveProperty('questions')
+    expect(vi.mocked(workspaceApi.save).mock.calls[0][1]!.databaseSql).toEqual({})
+    expect(workspaceApi.saveQuestion).not.toHaveBeenCalled()
     expect(screen.getByRole('link', { name: 'Phòng mới từ API' })).toBeInTheDocument()
-    cleanup()
-    renderWorkspace()
-    expect(await screen.findByRole('link', { name: 'Phòng mới từ API' })).toBeInTheDocument()
   })
   it('báo lỗi kết nối và tải lại thay vì dùng dữ liệu giả', async () => {
     vi.mocked(workspaceApi.rooms).mockRejectedValueOnce(new Error('PostgreSQL chưa chạy'))
@@ -207,10 +194,10 @@ describe('QueryX PostgreSQL integration', () => {
       return { id: '9' }
     })
     renderWorkspace('/workspace/student/1')
-    await screen.findByRole('option', { name: /Sinh viên thử/ })
-    fireEvent.change(screen.getByRole('combobox', { name: 'Sinh viên' }), {
-      target: { value: '4' },
-    })
+    const studentSelect = await screen.findByRole('combobox', { name: 'Sinh viên' })
+    await waitFor(() => expect(studentSelect).toBeEnabled())
+    fireEvent.mouseDown(studentSelect)
+    fireEvent.click(await screen.findByRole('option', { name: /Sinh viên thử/ }))
     const startButton = await screen.findByRole('button', { name: 'Bắt đầu lượt làm bài' })
     await waitFor(() => expect(startButton).toBeEnabled())
     fireEvent.click(startButton)
@@ -277,47 +264,29 @@ describe('QueryX PostgreSQL integration', () => {
     expect(sessionStorage.getItem('queryx.attempt.demo.1')).toBeNull()
     expect(workspaceApi.finish).toHaveBeenCalledWith(expect.objectContaining({ id: '8' }))
   })
-  it('chạy đáp án chuỗi câu hỏi theo thứ tự và lấy kết quả thật', async () => {
-    stored[0].design = {
-      ...blankDesign('exam'),
-      databaseSql: { ecommerce_exam: { ddl: '', seed: '' } },
-    }
-    stored[0].questions = [
-      { ...fixture.questions[0], id: '1', order: 1, referenceSql: 'CREATE TABLE receipts(id int)' },
-      {
-        ...fixture.questions[0],
-        id: '2',
-        order: 2,
-        referenceSql: 'INSERT INTO receipts VALUES (1)',
-      },
-      { ...fixture.questions[0], id: '3', order: 3, referenceSql: 'SELECT * FROM receipts' },
-    ]
-    vi.mocked(workspaceApi.preview).mockResolvedValue({
+  it('chuyển từ phòng sang ngân hàng đúng DB, sửa thứ tự và chạy đáp án tại đây', async () => {
+    vi.mocked(workspaceApi.questionPreview).mockResolvedValue({
       columns: ['id'],
       rows: [[1]],
       truncated: false,
-      message: 'Truy vấn thành công.',
+      message: 'OK',
     })
     renderWorkspace('/workspace/rooms/1')
-    fireEvent.click(await screen.findByRole('button', { name: 'Quản lý câu hỏi' }))
+    fireEvent.click(await screen.findByRole('link', { name: 'Quản lý câu hỏi' }))
+    await screen.findByText('Lọc theo database')
+    fireEvent.click(screen.getByRole('button', { name: 'Chỉnh sửa & chạy đáp án' }))
     const dialog = await screen.findByRole('dialog')
-    fireEvent.click(within(dialog).getByRole('button', { name: /^Câu 3$/ }))
+    fireEvent.change(within(dialog).getByLabelText(/Thứ tự câu hỏi/), { target: { value: '3' } })
     fireEvent.click(
       within(dialog).getByRole('button', { name: 'Chạy SQL và dùng kết quả làm đáp án' }),
     )
     await waitFor(() =>
-      expect(workspaceApi.preview).toHaveBeenCalledWith(
-        'ecommerce_exam',
-        '',
-        '',
-        'CREATE TABLE receipts(id int)\n;\nINSERT INTO receipts VALUES (1)\n;\nSELECT * FROM receipts',
-        '1',
+      expect(workspaceApi.questionPreview).toHaveBeenCalledWith(
+        expect.objectContaining({ databaseId: '1', order: 3 }),
       ),
     )
     expect((await within(dialog).findAllByRole('cell', { name: '1' })).length).toBeGreaterThan(0)
-    expect(
-      within(dialog).queryByRole('textbox', { name: /Kết quả mong đợi/ }),
-    ).not.toBeInTheDocument()
+    expect(workspaceApi.save).not.toHaveBeenCalled()
   })
   it('sinh viên dùng đúng tài khoản đăng nhập và không chọn người khác', async () => {
     saveSession(
@@ -338,7 +307,7 @@ describe('QueryX PostgreSQL integration', () => {
       false,
     )
     renderWorkspace('/workspace/student/1')
-    await screen.findByRole('option', { name: 'Sinh viên đăng nhập' })
+    await screen.findByText('Sinh viên đăng nhập')
     expect(workspaceApi.students).not.toHaveBeenCalled()
     expect(screen.getByRole('combobox', { name: 'Sinh viên' })).toBeDisabled()
     const startButton = await screen.findByRole('button', { name: 'Bắt đầu lượt làm bài' })
@@ -356,12 +325,68 @@ describe('QueryX PostgreSQL integration', () => {
     })
     fireEvent.change(within(dialog).getByLabelText(/Chủ đề/), { target: { value: 'Kịch bản' } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Tiếp tục' }))
-    fireEvent.change(within(dialog).getByLabelText('Dùng DB mẫu có sẵn'), {
-      target: { value: '1' },
-    })
-    expect(within(dialog).getByLabelText(/Tên database/)).toHaveValue('ecommerce_exam')
-    expect(within(dialog).getByRole('button', { name: 'Tạo DB mẫu mới' })).toBeDisabled()
+    fireEvent.mouseDown(within(dialog).getByRole('combobox', { name: 'Dùng DB mẫu có sẵn' }))
+    fireEvent.click(await screen.findByRole('option', { name: 'ecommerce_exam' }))
+    expect(await within(dialog).findByText('1 câu hỏi trong database')).toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: 'Tạo DB mẫu mới' })).not.toBeInTheDocument()
     expect(within(dialog).queryByLabelText('SQL tạo bảng (DDL)')).not.toBeInTheDocument()
+  })
+  it('giữ form phòng và cập nhật DB khi quay lại tab', async () => {
+    renderWorkspace()
+    fireEvent.click(await screen.findByRole('button', { name: 'Tạo phòng mới' }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText(/Tên phòng/), {
+      target: { value: 'Phòng đang soạn' },
+    })
+    fireEvent.change(within(dialog).getByLabelText(/Mã phòng/), {
+      target: { value: 'DRAFT-01' },
+    })
+    fireEvent.change(within(dialog).getByLabelText(/Chủ đề/), {
+      target: { value: 'Nội dung chưa lưu' },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Tiếp tục' }))
+    fireEvent.mouseDown(within(dialog).getByRole('combobox', { name: 'Dùng DB mẫu có sẵn' }))
+    fireEvent.click(await screen.findByRole('option', { name: 'ecommerce_exam' }))
+    await within(dialog).findByText('1 câu hỏi trong database')
+    expect(workspaceApi.save).not.toHaveBeenCalled()
+
+    const addedDatabase = { id: '4', databaseName: 'new_library', note: 'DB vừa tạo' }
+    const addedQuestion = {
+      ...fixture.questions[0],
+      id: '8',
+      databaseId: '4',
+      roomId: null,
+      roomName: null,
+    }
+    vi.mocked(workspaceApi.databases).mockResolvedValue([fixture.databases[0], addedDatabase])
+    vi.mocked(workspaceApi.questions).mockResolvedValue([
+      { ...fixture.questions[0], roomId: null, roomName: null },
+      { ...fixture.questions[0], id: '7', order: 2, roomId: null, roomName: null },
+      addedQuestion,
+    ])
+    fireEvent.focus(window)
+    await within(dialog).findByText('2 câu hỏi trong database')
+    fireEvent.mouseDown(within(dialog).getByRole('combobox', { name: 'Dùng DB mẫu có sẵn' }))
+    fireEvent.click(await screen.findByRole('option', { name: 'new_library' }))
+    await within(dialog).findByText('1 câu hỏi trong database')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Quay lại' }))
+    expect(within(dialog).getByLabelText(/Tên phòng/)).toHaveValue('Phòng đang soạn')
+    expect(within(dialog).getByLabelText(/Mã phòng/)).toHaveValue('DRAFT-01')
+    expect(within(dialog).getByLabelText(/Chủ đề/)).toHaveValue('Nội dung chưa lưu')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Tiếp tục' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu phòng' }))
+    await waitFor(() =>
+      expect(workspaceApi.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'Phòng đang soạn',
+          code: 'DRAFT-01',
+          description: 'Nội dung chưa lưu',
+          databases: [addedDatabase],
+          questions: [addedQuestion],
+        }),
+        expect.anything(),
+      ),
+    )
   })
   it('gộp điều hướng phòng và nội dung, lọc luyện tập/thi ngay trong một trang', async () => {
     stored.push({
@@ -408,12 +433,20 @@ describe('QueryX PostgreSQL integration', () => {
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByLabelText('Database của câu hỏi')).toHaveValue('ecommerce_exam')
     expect(within(dialog).getByLabelText('Database của câu hỏi')).toHaveAttribute('readonly')
-    expect(within(dialog).queryByRole('combobox')).not.toBeInTheDocument()
+    expect(
+      within(dialog).queryByRole('combobox', { name: 'Database của câu hỏi' }),
+    ).not.toBeInTheDocument()
     fireEvent.click(
       within(dialog).getByRole('button', { name: 'Chạy SQL và dùng kết quả làm đáp án' }),
     )
     await waitFor(() =>
-      expect(workspaceApi.questionPreview).toHaveBeenCalledWith('1', 'SELECT * FROM customers'),
+      expect(workspaceApi.questionPreview).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: '1',
+          databaseId: '1',
+          referenceSql: 'SELECT * FROM customers',
+        }),
+      ),
     )
     await within(dialog).findByText('id')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu câu hỏi' }))
@@ -423,18 +456,17 @@ describe('QueryX PostgreSQL integration', () => {
       ),
     )
   })
-  it('phòng chưa ghi nhận DB thì không cho chạy đáp án trên DB tùy ý', async () => {
+  it('phòng chưa có DB chỉ hiển thị lựa chọn, không còn form soạn câu hỏi', async () => {
     stored[0].databases = []
     renderWorkspace('/workspace/rooms/1')
     fireEvent.click(await screen.findByRole('button', { name: 'Chỉnh sửa phòng' }))
     const dialog = await screen.findByRole('dialog')
-    fireEvent.click(within(dialog).getByRole('button', { name: /Câu hỏi & đáp án/ }))
-    expect(within(dialog).getByLabelText('Database của câu hỏi')).toHaveValue(
-      'Chưa ghi nhận DB sử dụng',
-    )
     expect(
-      within(dialog).getByRole('button', { name: 'Chạy SQL và dùng kết quả làm đáp án' }),
-    ).toBeDisabled()
+      within(dialog).queryByRole('button', { name: /Câu hỏi & đáp án/ }),
+    ).not.toBeInTheDocument()
+    expect(within(dialog).queryByLabelText(/SQL đáp án/)).not.toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: /Database sử dụng/ }))
+    expect(within(dialog).getByRole('combobox', { name: 'Dùng DB mẫu có sẵn' })).toBeInTheDocument()
   })
   it('đường dẫn câu hỏi cũ mở ngân hàng, tìm kiếm không cần chọn phòng', async () => {
     renderWorkspace('/workspace/questions')
@@ -461,32 +493,22 @@ describe('QueryX PostgreSQL integration', () => {
     )
     expect(workspaceApi.save).not.toHaveBeenCalled()
   })
-  it('kết quả chạy DB nằm trong vùng cuộn, thao tác cuối form vẫn tách riêng', async () => {
+  it('kiểm tra SQL đầu vào tại form tạo DB độc lập', async () => {
     vi.mocked(workspaceApi.preview).mockResolvedValue({
       columns: ['table_name'],
       rows: [['products']],
       truncated: false,
-      message: 'Truy vấn thành công.',
+      message: 'OK',
     })
-    renderWorkspace('/workspace/rooms/1')
-    fireEvent.click(await screen.findByRole('button', { name: 'Chỉnh sửa phòng' }))
+    renderWorkspace('/workspace/resources')
+    fireEvent.click(await screen.findByRole('button', { name: 'Tạo database' }))
     const dialog = await screen.findByRole('dialog')
-    fireEvent.click(within(dialog).getByRole('button', { name: /Database sử dụng/ }))
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Tạo thử DB & kiểm tra bảng' }))
-    const result = await within(dialog).findByRole('region', { name: 'Kết quả chạy thử SQL' })
-    const body = within(dialog).getByRole('region', { name: 'Nội dung chỉnh sửa phòng' })
-    expect(body).toContainElement(result)
-    expect(body).not.toContainElement(within(dialog).getByRole('button', { name: 'Tiếp tục' }))
-    body.scrollTop = 300
-    fireEvent.click(within(dialog).getByRole('button', { name: /Thông tin phòng/ }))
-    expect(body.scrollTop).toBe(0)
-    expect(
-      within(dialog).queryByRole('region', { name: 'Kết quả chạy thử SQL' }),
-    ).not.toBeInTheDocument()
-    const schedule = within(dialog).getByRole('region', { name: 'Lịch thi' })
-    expect(within(schedule).getByLabelText(/Thời lượng bài thi/)).toHaveValue(60)
-    expect(within(schedule).getByLabelText('Bắt đầu thi *')).toBeInTheDocument()
-    expect(within(schedule).getByLabelText('Kết thúc thi *')).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Kiểm tra SQL đầu vào' }))
+    const result = await within(dialog).findByText('products')
+    expect(within(dialog).getByRole('region', { name: 'Nội dung database' })).toContainElement(
+      result,
+    )
+    expect(workspaceApi.save).not.toHaveBeenCalled()
   })
   it('phòng thi yêu cầu lịch và thời lượng trước khi chuyển bước', async () => {
     renderWorkspace()
@@ -548,5 +570,109 @@ describe('QueryX PostgreSQL integration', () => {
     expect(within(dialog).queryByLabelText(/Thời lượng bài thi/)).not.toBeInTheDocument()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Phòng thi' }))
     expect(within(dialog).getByLabelText(/Thời lượng bài thi/)).toHaveValue(null)
+  })
+  it('thêm câu hỏi mới từ ngân hàng, yêu cầu chọn DB trước khi chạy', async () => {
+    stored = []
+    vi.mocked(workspaceApi.questionPreview).mockResolvedValue({
+      columns: ['n'],
+      rows: [[5]],
+      message: 'OK',
+      truncated: false,
+    })
+    renderWorkspace('/workspace/resources?view=questions')
+    fireEvent.click(await screen.findByRole('button', { name: 'Thêm câu hỏi' }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.change(within(dialog).getByRole('textbox', { name: /Nội dung câu hỏi/ }), {
+      target: { value: 'Đếm khách hàng' },
+    })
+    fireEvent.change(within(dialog).getByLabelText(/SQL đáp án/), {
+      target: { value: 'SELECT count(*) AS n FROM customers' },
+    })
+    expect(
+      within(dialog).getByRole('button', { name: 'Chạy SQL và dùng kết quả làm đáp án' }),
+    ).toBeDisabled()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu câu hỏi' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Hãy chọn database')
+    fireEvent.mouseDown(within(dialog).getByRole('combobox', { name: 'Database của câu hỏi' }))
+    fireEvent.click(await screen.findByRole('option', { name: 'ecommerce_exam' }))
+    expect(within(dialog).getByLabelText(/Thứ tự câu hỏi/)).toHaveValue(2)
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Chạy SQL và dùng kết quả làm đáp án' }),
+    )
+    await within(dialog).findByRole('cell', { name: '5' })
+    expect(workspaceApi.saveQuestion).not.toHaveBeenCalled()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu câu hỏi' }))
+    await waitFor(() =>
+      expect(workspaceApi.saveQuestion).toHaveBeenCalledWith(
+        expect.objectContaining({
+          databaseId: '1',
+          expectedResult: { columns: ['n'], rows: [[5]] },
+        }),
+      ),
+    )
+  })
+  it('mỗi DB xem đúng câu hỏi và có thể thêm sửa xóa ngay trong cửa sổ DB', async () => {
+    const original = { ...fixture.questions[0], roomId: null, roomName: null }
+    const other = { ...original, id: '9', databaseId: '2', content: 'Câu hỏi DB khác' }
+    const created = { ...original, id: '2', content: 'Câu mới trong DB', order: 2 }
+    vi.mocked(workspaceApi.questions).mockResolvedValue([original, other])
+    vi.mocked(workspaceApi.saveQuestion).mockImplementation(async () => {
+      vi.mocked(workspaceApi.questions).mockResolvedValue([original, other, created])
+      return created
+    })
+    vi.mocked(workspaceApi.deleteQuestion).mockImplementation(async () => {
+      vi.mocked(workspaceApi.questions).mockResolvedValue([other, created])
+    })
+    renderWorkspace('/workspace/resources')
+    fireEvent.click(await screen.findByRole('button', { name: 'Câu hỏi (1)' }))
+    let dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText(original.content)).toBeInTheDocument()
+    expect(within(dialog).queryByText(other.content)).not.toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Thêm câu hỏi' }))
+    dialog = (await screen.findByRole('heading', { name: 'Soạn câu hỏi' })).closest(
+      '[role=dialog]',
+    ) as HTMLElement
+    expect(within(dialog).getByLabelText('Database của câu hỏi')).toHaveValue('ecommerce_exam')
+    expect(within(dialog).getByLabelText('Database của câu hỏi')).toHaveAttribute('readonly')
+    fireEvent.change(within(dialog).getByRole('textbox', { name: /Nội dung câu hỏi/ }), {
+      target: { value: created.content },
+    })
+    fireEvent.change(within(dialog).getByLabelText(/SQL đáp án/), { target: { value: 'SELECT 1' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu câu hỏi' }))
+    dialog = await waitFor(() => {
+      const current = screen
+        .queryAllByRole('dialog')
+        .find((element) => within(element).queryByRole('heading', { name: 'ecommerce_exam' }))
+      expect(current).toBeDefined()
+      return current!
+    })
+    await within(dialog).findByText(created.content)
+    expect(within(dialog).getByRole('tab', { name: 'Câu hỏi (2)' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    fireEvent.click(within(dialog).getAllByRole('button', { name: 'Chỉnh sửa & chạy đáp án' })[0])
+    dialog = (await screen.findByRole('heading', { name: 'Chỉnh sửa câu hỏi' })).closest(
+      '[role=dialog]',
+    ) as HTMLElement
+    expect(within(dialog).getByRole('textbox', { name: /Nội dung câu hỏi/ })).toHaveValue(
+      original.content,
+    )
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Hủy bỏ' }))
+    dialog = await waitFor(() => {
+      const current = screen
+        .queryAllByRole('dialog')
+        .find((element) => within(element).queryByRole('heading', { name: 'ecommerce_exam' }))
+      expect(current).toBeDefined()
+      return current!
+    })
+    fireEvent.click(within(dialog).getAllByRole('button', { name: 'Xóa' })[0])
+    fireEvent.click(await screen.findByRole('button', { name: 'Xóa câu hỏi' }))
+    await waitFor(() => expect(workspaceApi.deleteQuestion).toHaveBeenCalledWith('1'))
+    await waitFor(() =>
+      expect(within(dialog).queryByText(original.content)).not.toBeInTheDocument(),
+    )
+    expect(within(dialog).getByText(created.content)).toBeInTheDocument()
+    expect(workspaceApi.save).not.toHaveBeenCalled()
   })
 })

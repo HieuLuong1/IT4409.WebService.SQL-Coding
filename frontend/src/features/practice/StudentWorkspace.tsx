@@ -1,3 +1,4 @@
+import { DropdownSelect } from '@/components/queryx/DropdownSelect'
 import { useSession } from '@/features/auth/session'
 import { App as AntApp } from 'antd'
 import { SqlResult } from '@/features/databases/SqlResult'
@@ -240,11 +241,11 @@ function StudentSession() {
         <div className="qx-form-grid">
           <label className="qx-field-label">
             Sinh viên
-            <select
+            <DropdownSelect
               aria-label="Sinh viên"
               disabled={ownAccount || !!attempt || busy || restoring}
               value={user}
-              onChange={(e) => setUser(e.target.value)}
+              onChange={(value) => setUser(value)}
             >
               <option value="">Chọn sinh viên</option>
               {ownAccount && (
@@ -255,15 +256,15 @@ function StudentSession() {
                   {s.name} ({s.username})
                 </option>
               ))}
-            </select>
+            </DropdownSelect>
           </label>
           <label className="qx-field-label">
             Database của lượt làm
-            <select
+            <DropdownSelect
               aria-label="Database của lượt làm"
               disabled={!!attempt || busy || restoring}
               value={database || room.databases[0]?.id || ''}
-              onChange={(e) => setDatabase(e.target.value)}
+              onChange={(value) => setDatabase(value)}
             >
               <option value="">Chọn database</option>
               {availableDatabases.map((d) => (
@@ -271,7 +272,7 @@ function StudentSession() {
                   {d.databaseName}
                 </option>
               ))}
-            </select>
+            </DropdownSelect>
           </label>
         </div>
         {room.visibility === 'private' && (
@@ -338,12 +339,12 @@ function StudentSession() {
               <p>{question.content}</p>
               <label className="qx-field-label">
                 Chọn câu hỏi
-                <select
+                <DropdownSelect
                   aria-label="Chọn câu hỏi"
                   value={question.id}
-                  onChange={(e) => {
+                  onChange={(value) => {
                     setResult(null)
-                    setSelected(e.target.value)
+                    setSelected(value)
                     setError('')
                     setSuccess('')
                   }}
@@ -354,7 +355,7 @@ function StudentSession() {
                       {!q.unlock ? ' (Đang khóa)' : ''}
                     </option>
                   ))}
-                </select>
+                </DropdownSelect>
               </label>
               {!question.unlock && (
                 <div className="qx-alert info">Giảng viên chưa mở khóa câu hỏi này.</div>

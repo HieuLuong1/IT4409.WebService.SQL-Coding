@@ -133,9 +133,12 @@ export function RoomDetail() {
               Câu hỏi <small>{room.questions.length}</small>
             </h2>
             {canManage && (
-              <button className="qx-btn primary" onClick={() => editRoom(room, 2)}>
+              <Link
+                className="qx-btn primary"
+                to={`/workspace/resources?view=questions${room.databases[0] ? `&database=${room.databases[0].id}` : ''}`}
+              >
                 Quản lý câu hỏi
-              </button>
+              </Link>
             )}
           </div>
           <div className="qx-detail-questions">

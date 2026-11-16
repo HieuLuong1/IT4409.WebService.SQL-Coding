@@ -1,0 +1,107 @@
+/* Custom popup avoids native OS menus and follows the workspace's red/stone palette. */
+.qx-select.ant-select {
+  display: inline-flex !important;
+  min-width: 0;
+  min-height: 44px;
+  height: 44px;
+  max-width: 100%;
+  vertical-align: middle;
+  font-family: inherit;
+  font-size: 14px;
+  color: #44403c;
+  text-align: left;
+  border-radius: 6px;
+}
+.qx-select.ant-select .ant-select-selector {
+  border-radius: 6px !important;
+}
+.qx-select.ant-select:hover:not(.ant-select-disabled) {
+  border-color: #b3a4a4;
+}
+.qx-select.ant-select-focused:not(.ant-select-disabled) {
+  border-color: #b61024;
+  box-shadow: 0 0 0 3px rgb(182 16 36 / 8%);
+}
+.qx-select.ant-select .ant-select-input,
+.qx-select.ant-select input {
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  font: inherit;
+}
+.qx-select.ant-select .ant-select-content {
+  min-width: 0;
+}
+.qx-select.ant-select .ant-select-suffix {
+  color: #78716c;
+}
+.qx-select.ant-select-disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+fieldset:disabled .qx-select {
+  pointer-events: none;
+  opacity: 0.65;
+}
+.qx-select-popup.ant-select-dropdown {
+  border: 1px solid #e7e1e1;
+  padding: 6px;
+  border-radius: 6px !important;
+  box-shadow: 0 8px 24px rgb(41 37 36 / 12%);
+  background: #fff;
+  font-family:
+    'Be Vietnam Pro',
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
+  max-width: calc(100vw - 24px);
+  z-index: 1100;
+}
+.qx-select-popup .ant-select-item {
+  min-height: 38px;
+  padding: 9px 12px;
+  border-radius: 3px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #44403c;
+}
+.qx-select-popup .ant-select-item + .ant-select-item {
+  margin-top: 3px;
+}
+.qx-select-popup .ant-select-item-option-active:not(.ant-select-item-option-disabled) {
+  background: #f5f5f4;
+}
+.qx-select-popup .ant-select-item-option-selected:not(.ant-select-item-option-disabled) {
+  background: #fef2f2;
+  color: #991b1b;
+  font-weight: 600;
+}
+.qx-select-popup .ant-select-item-option-state {
+  display: none;
+}
+.qx-select-popup .ant-select-item-option-disabled {
+  color: #a8a29e;
+}
+.qx-select-option-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+.qx-select-option-label > span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.qx-select-option-label > svg {
+  flex-shrink: 0;
+}
+.qx-editor-modal label > .qx-select {
+  width: 100%;
+  margin: 0;
+}
