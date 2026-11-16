@@ -2,17 +2,17 @@ import { DropdownSelect } from '@/components/queryx/DropdownSelect'
 import '@/features/review/review.css'
 import '@/features/content/catalog.css'
 import { useSession } from '@/features/auth/session'
-import { useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Icon } from '@/components/queryx/Icon'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { modeLabels } from './design'
-import { dateLabel, roomMode } from './model'
+import { apiError, dateLabel, roomMode, workspaceApi } from './model'
 import { RoomBadge } from './components/RoomBadge'
 
 export function RoomsWorkspace() {
   const canManage = useSession()?.user.role !== 'student'
-  const { rooms, designs, editRoom, removeRoom, saveRoom, search, refresh, notify } = useWorkspace()
+  const { rooms, designs, editRoom, removeRoom, search, refresh, notify } = useWorkspace()
   const [params, setParams] = useSearchParams()
   const requestedType = params.get('type')
   const activeMode =
@@ -20,6 +20,32 @@ export function RoomsWorkspace() {
   const [filter, setFilter] = useState('all')
   const [localSearch, setLocalSearch] = useState('')
   const [visibility, setVisibility] = useState('all')
+  const [databaseCount, setDatabaseCount] = useState<number | null>(null)
+  const [databaseError, setDatabaseError] = useState('')
+  const databaseRequest = useRef({ latest: 0 })
+  const refreshDatabaseCount = useCallback(() => {
+    const state = databaseRequest.current
+    const request = ++state.latest
+    return workspaceApi.databases().then(
+      (databases) => {
+        if (request !== state.latest) return
+        setDatabaseCount(databases.length)
+        setDatabaseError('')
+      },
+      (e) => {
+        if (request !== state.latest) return
+        setDatabaseCount(null)
+        setDatabaseError(apiError(e))
+      },
+    )
+  }, [])
+  useEffect(() => {
+    const state = databaseRequest.current
+    void refreshDatabaseCount()
+    return () => {
+      state.latest++
+    }
+  }, [refreshDatabaseCount])
   const categoryRooms = rooms.filter((r) => !activeMode || roomMode(r) === activeMode)
   const filtered = categoryRooms.filter(
     (r) =>
@@ -31,20 +57,28 @@ export function RoomsWorkspace() {
   )
   return (
     <div className="qz-page catalog-page rooms-page">
-      <div className="qc-head qc-head-top">
-        <div className="qc-title">
-          <h1>Phòng học</h1>
-        </div>
-        <div className="qx-section-line">
-          <button className="qx-btn" onClick={() => void refresh().catch(() => {})}>
-            Làm mới
-          </button>
-          {canManage && (
-            <button className="qx-btn primary" onClick={() => editRoom(undefined, 0, activeMode)}>
-              <Icon name="plus" />
-              Tạo phòng mới
+      <div className="qc-head workspace-heading">
+        <div className="qc-head-top">
+          <div className="qc-title">
+            <h1>Phòng học</h1>
+          </div>
+          <div className="qc-head-actions">
+            <button
+              className="rm-btn soft"
+              onClick={() => {
+                void refresh().catch(() => {})
+                void refreshDatabaseCount()
+              }}
+            >
+              Làm mới
             </button>
-          )}
+            {canManage && (
+              <button className="rm-btn primary" onClick={() => editRoom(undefined, 0, activeMode)}>
+                <Icon name="plus" />
+                Tạo phòng mới
+              </button>
+            )}
+          </div>
         </div>
       </div>
       <div className="qx-stats">
@@ -56,9 +90,10 @@ export function RoomsWorkspace() {
             icon: 'play',
           },
           {
-            label: 'CÂU HỎI SQL',
-            value: categoryRooms.reduce((n, r) => n + r.questions.length, 0),
-            icon: 'book',
+            label: 'SỐ LƯỢNG DB',
+            value: databaseCount ?? '—',
+            icon: 'database',
+            hint: databaseError || 'Tổng số database trong mục DB & Câu hỏi',
           },
           {
             label: 'BÀI NỘP ĐÃ LƯU',
@@ -66,10 +101,10 @@ export function RoomsWorkspace() {
             icon: 'exam',
           },
         ].map((s) => (
-          <div className="qx-stat" key={s.label}>
+          <div className="qx-stat" key={s.label} title={s.hint}>
             <div>
               <span>{s.label}</span>
-              <strong>{String(s.value).padStart(2, '0')}</strong>
+              <strong>{s.value}</strong>
             </div>
             <span className="qx-stat-icon">
               <Icon name={s.icon} size={23} />
@@ -85,7 +120,7 @@ export function RoomsWorkspace() {
               Phòng học của bạn <small>{categoryRooms.length}</small>
             </h2>
           </div>
-          <div className="qx-segmented qx-room-types" aria-label="Lọc loại phòng">
+          <div className="rm-tabs qx-room-types" aria-label="Lọc loại phòng">
             {(
               [
                 ['all', 'Tất cả'],
@@ -96,7 +131,7 @@ export function RoomsWorkspace() {
               <button
                 key={value}
                 aria-pressed={(activeMode || 'all') === value}
-                className={(activeMode || 'all') === value ? 'active' : ''}
+                className={`rm-tab ${(activeMode || 'all') === value ? 'active' : ''}`}
                 onClick={() =>
                   setParams((previous) => {
                     const next = new URLSearchParams(previous)
@@ -161,9 +196,6 @@ export function RoomsWorkspace() {
                   <Icon name="copy" size={12} />
                 </button>
               </div>
-              <div className="qx-theme-symbol theme-3">
-                <Icon name="database" size={28} />
-              </div>
               <div className="qx-card-tags">
                 <span>{room.visibility === 'private' ? 'Riêng tư' : 'Công khai'}</span>
                 <span className="qx-local-tag">{modeLabels[roomMode(room)]}</span>
@@ -189,11 +221,11 @@ export function RoomsWorkspace() {
               </div>
               <div className="qx-card-db">
                 <Icon name="users" size={14} />
-                {room.memberCount} thành viên
+                {room.memberCount} sinh viên
               </div>
               <div className="qx-card-date">Tạo lúc {dateLabel(room.createdAt)}</div>
               <div className="qx-card-actions">
-                <Link className="qx-btn" to={`/workspace/rooms/${room.id}`}>
+                <Link className="rm-btn soft sm" to={`/workspace/rooms/${room.id}`}>
                   {canManage ? 'Quản lý phòng' : 'Xem phòng'}
                   <Icon name="arrow" size={14} />
                 </Link>
@@ -216,16 +248,6 @@ export function RoomsWorkspace() {
                   </button>
                 )}
               </div>
-              {canManage && (
-                <button
-                  className="qx-card-status-action"
-                  onClick={() => {
-                    void saveRoom({ ...room, status: room.status === 'open' ? 'paused' : 'open' })
-                  }}
-                >
-                  {room.status === 'open' ? 'Tạm dừng phòng' : 'Mở lại phòng'}
-                </button>
-              )}
             </article>
           ))}
         </div>

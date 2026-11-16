@@ -10,6 +10,30 @@ Dùng PostgreSQL 17 và dữ liệu giả lập, không chứa mật khẩu/thô
 | `inventory_demo` | Tồn kho và nhà cung cấp | suppliers, products, warehouses, stocks | 18 |
 | `cinema_demo` | Rạp phim và bán vé | movies, auditoriums, screenings, tickets | 17 |
 
+## Bộ demo gồm 5 phòng và 30 câu hỏi
+
+Mỗi file `.queries.sql` có 6 câu SELECT theo thứ tự cố định. File [demo-rooms.sql](../demo-rooms.sql) đăng ký DB, câu hỏi, đáp án và các phòng sau trên database quản lý:
+
+| Mã phòng | Loại | Database | Số câu |
+|---|---|---|---:|
+| `EXAM-UNIVERSITY-01` | Thi, 60 phút | `university_demo` | 6 |
+| `EXAM-CINEMA-01` | Thi, 60 phút | `cinema_demo` | 6 |
+| `LAB-HOTEL-01` | Luyện tập | `hotel_demo` | 6 |
+| `LAB-RESTAURANT-01` | Luyện tập | `restaurant_demo` | 6 |
+| `LAB-INVENTORY-01` | Luyện tập | `inventory_demo` | 6 |
+
+Tất cả câu hỏi được mở, mỗi bộ có tổng 10 điểm. File đăng ký không tạo sinh viên tham gia, lượt làm hoặc bài nộp; không thay đổi schema, không xóa dữ liệu đang có và bỏ qua tên DB, mã phòng, thứ tự câu đã tồn tại. Hai phòng thi được cấu hình lịch từ lúc đăng ký đến 30 ngày sau.
+
+Khi thành viên khác dùng chung Supabase nhưng chạy Docker riêng, cần chuẩn bị DB vật lý trên máy đó. Ví dụ từ thư mục `backend`, với DB **chưa tồn tại**:
+
+```bash
+uv run python -m app.sandbox.manage create-template hotel_demo --local \
+  --ddl sql/manual-samples/hotel_demo/hotel_demo.ddl.sql \
+  --seed sql/manual-samples/hotel_demo/hotel_demo.seed.sql
+```
+
+Thay `hotel_demo` bằng tên của các bộ còn thiếu. Lệnh từ chối ghi đè DB đã tồn tại; không cần nạp lại `demo-rooms.sql` khi Supabase chung đã có bộ phòng này. Các bản ghi sinh viên và điểm số trong DB `university_demo` chỉ là dữ liệu truy vấn giả lập, không phải người tham gia hoặc kết quả thi của hệ thống.
+
 ## Cấu trúc thư mục
 
 Mỗi database có một folder riêng:
@@ -52,8 +76,8 @@ SELECT * FROM cinema_demo.movies;
 
 - `.ddl.sql`: tạo schema, 4 bảng, khóa chính/ngoại, ràng buộc và index cần thiết.
 - `.seed.sql`: nạp dữ liệu một lần; đồng bộ identity để INSERT mới không đụng ID mẫu.
-- `.queries.sql`: 3 câu SELECT độc lập, có chú thích tiếng Việt. Không tạo câu hỏi trong ngân hàng.
-- `.verify.sql`: tùy chọn, kiểm tra số dòng và kết quả của 3 câu SELECT. Nạp qua tab Chạy SQL trên bộ dữ liệu nguyên bản; thành công không phát sinh lỗi, thất bại báo rõ kiểm tra nào sai. Chạy sau khi tự sửa dữ liệu có thể báo lỗi vì bộ kiểm tra dựa trên dữ liệu ban đầu.
+- `.queries.sql`: 6 câu SELECT độc lập, có chú thích tiếng Việt. Không tạo câu hỏi trong ngân hàng.
+- `.verify.sql`: tùy chọn, kiểm tra số dòng và các truy vấn gốc. Nạp qua tab Chạy SQL trên bộ dữ liệu nguyên bản; thành công không phát sinh lỗi, thất bại báo rõ kiểm tra nào sai. Chạy sau khi tự sửa dữ liệu có thể báo lỗi vì bộ kiểm tra dựa trên dữ liệu ban đầu.
 
 Không nạp DDL/seed vào Supabase chung. Chỉ dùng chúng trong ô tạo DB hoặc PostgreSQL thực hành Docker. Không chạy lại seed trên DB đã có dữ liệu để tránh trùng khóa; tạo DB tên khác nếu muốn làm lại.
 

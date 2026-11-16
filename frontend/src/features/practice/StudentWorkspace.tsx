@@ -190,7 +190,7 @@ function StudentSession() {
         <Icon name="back" size={15} />
         Quản lý phòng
       </Link>
-      <div className="qx-student-header">
+      <div className="qx-student-header workspace-heading">
         <div className="qx-student-room">
           <span className="qx-square red">
             <Icon name="database" size={23} />

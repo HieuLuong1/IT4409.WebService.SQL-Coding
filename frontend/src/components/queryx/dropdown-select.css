@@ -2,25 +2,25 @@
 .qx-select.ant-select {
   display: inline-flex !important;
   min-width: 0;
-  min-height: 44px;
-  height: 44px;
+  min-height: 40px;
+  height: 40px;
   max-width: 100%;
   vertical-align: middle;
   font-family: inherit;
   font-size: 14px;
   color: #44403c;
   text-align: left;
-  border-radius: 6px;
+  border-radius: var(--radius-control);
 }
 .qx-select.ant-select .ant-select-selector {
-  border-radius: 6px !important;
+  border-radius: var(--radius-control) !important;
 }
 .qx-select.ant-select:hover:not(.ant-select-disabled) {
-  border-color: #b3a4a4;
+  border-color: #a8a29e;
 }
 .qx-select.ant-select-focused:not(.ant-select-disabled) {
-  border-color: #b61024;
-  box-shadow: 0 0 0 3px rgb(182 16 36 / 8%);
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px rgb(185 28 28 / 8%);
 }
 .qx-select.ant-select .ant-select-input,
 .qx-select.ant-select input {
@@ -48,17 +48,12 @@ fieldset:disabled .qx-select {
   opacity: 0.65;
 }
 .qx-select-popup.ant-select-dropdown {
-  border: 1px solid #e7e1e1;
+  border: 1px solid var(--color-line);
   padding: 6px;
-  border-radius: 6px !important;
+  border-radius: var(--radius-control) !important;
   box-shadow: 0 8px 24px rgb(41 37 36 / 12%);
   background: #fff;
-  font-family:
-    'Be Vietnam Pro',
-    -apple-system,
-    BlinkMacSystemFont,
-    'Segoe UI',
-    sans-serif;
+  font-family: var(--font-body);
   max-width: calc(100vw - 24px);
   z-index: 1100;
 }
@@ -66,7 +61,7 @@ fieldset:disabled .qx-select {
   min-height: 38px;
   padding: 9px 12px;
   border-radius: 3px;
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 1.6;
   color: #44403c;
 }

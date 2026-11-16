@@ -22,7 +22,7 @@ export function RoomDetail() {
         <Icon name="back" size={15} />
         Danh sách phòng
       </Link>
-      <div className="qx-page-heading">
+      <div className="qx-page-heading workspace-heading">
         <div>
           <div className="qx-breadcrumb">
             <b>{room.code}</b>
@@ -41,7 +41,7 @@ export function RoomDetail() {
       </div>
       <section className="qx-panel qx-room-design-summary">
         <div className="qx-panel-heading">
-          <h2>Bản thiết kế phòng</h2>
+          <h2>Thông tin phòng</h2>
           <button
             className="qx-btn"
             onClick={() => downloadDesign(room.code, { room, design: design || null })}

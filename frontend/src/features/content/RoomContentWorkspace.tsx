@@ -143,7 +143,7 @@ export function RoomContentWorkspace() {
   }
   return (
     <div className="qz-page catalog-page">
-      <section className="qc-head catalog-header">
+      <section className="qc-head workspace-heading catalog-header">
         <div className="qc-head-top">
           <div className="qc-title">
             <h1>DB & Ngân hàng câu hỏi</h1>
@@ -183,9 +183,9 @@ export function RoomContentWorkspace() {
         </div>
       </section>
       <section className="qz-filter">
-        <div className="qz-row catalog-tabs" aria-label="Loại tài nguyên">
+        <div className="rm-tabs catalog-tabs" aria-label="Loại tài nguyên">
           <button
-            className={`qz-chip ${view === 'databases' ? 'on' : ''}`}
+            className={`rm-tab ${view === 'databases' ? 'active' : ''}`}
             aria-pressed={view === 'databases'}
             onClick={() => changeView('databases')}
           >
@@ -193,7 +193,7 @@ export function RoomContentWorkspace() {
             Database
           </button>
           <button
-            className={`qz-chip ${view === 'questions' ? 'on' : ''}`}
+            className={`rm-tab ${view === 'questions' ? 'active' : ''}`}
             aria-pressed={view === 'questions'}
             onClick={() => changeView('questions')}
           >

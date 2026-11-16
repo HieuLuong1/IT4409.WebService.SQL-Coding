@@ -1,5 +1,4 @@
 /* Giao diện module bài giảng và trắc nghiệm. Tiền tố rv- để không đụng class qx-* có sẵn. */
-@import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap');
 
 .rv-lecture {
     margin-bottom: 20px;

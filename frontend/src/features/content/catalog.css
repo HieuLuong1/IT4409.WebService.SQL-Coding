@@ -27,18 +27,21 @@
   align-items: center;
   gap: 7px;
 }
-.catalog-tabs .qz-chip {
+.catalog-tabs {
+  align-self: flex-start;
+  gap: 4px;
+  max-width: 100%;
+}
+.catalog-tabs .rm-tab {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 9px 16px;
-  border-radius: 8px;
-  min-height: 38px;
+  min-height: 32px;
 }
 .catalog-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
-  gap: 20px;
+  gap: 16px;
   align-items: stretch;
 }
 .catalog-card {
@@ -66,16 +69,16 @@
 }
 .catalog-card h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--text-lg);
   font-weight: 600;
-  line-height: 1.6;
+  line-height: 28px;
   overflow-wrap: anywhere;
 }
 .catalog-description {
   margin: 0;
   color: #57534e;
-  font-size: 13px;
-  line-height: 1.8;
+  font-size: var(--text-sm);
+  line-height: 24px;
   white-space: normal;
   overflow-wrap: anywhere;
   display: -webkit-box;
@@ -110,9 +113,9 @@
 }
 .catalog-question h2 {
   margin: 16px 0 22px;
-  font-size: 15px;
+  font-size: var(--text-md);
   font-weight: 500;
-  line-height: 1.9;
+  line-height: 26px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -139,15 +142,10 @@
   text-align: center;
 }
 .resource-modal {
-  font-family:
-    'Be Vietnam Pro',
-    -apple-system,
-    BlinkMacSystemFont,
-    'Segoe UI',
-    sans-serif;
+  font-family: var(--font-body);
 }
 .resource-modal .qx-modal-title h2 {
-  font-size: 20px;
+  font-size: var(--text-lg);
 }
 .resource-modal .qx-modal-footer {
   justify-content: flex-end;
@@ -159,7 +157,7 @@
   margin-top: 16px;
 }
 .resource-modal .qx-modal-body .qx-btn {
-  margin-block: 6px;
+  margin-block: 0;
 }
 @media (max-width: 640px) {
   .catalog-card,
@@ -175,11 +173,11 @@
   .catalog-tabs {
     gap: 8px;
   }
-  .catalog-tabs .qz-chip {
+  .catalog-tabs .rm-tab {
     flex: 1;
     padding-inline: 10px;
   }
-  .catalog-question footer > .rm-btn {
+  .catalog-question footer > .qx-btn {
     flex: 1 1 145px;
   }
 }
@@ -196,19 +194,9 @@
   border: 0;
   border-radius: 12px;
 }
-.rooms-page .qx-stat strong {
-  font-size: 28px;
-}
 .rooms-page .qx-room-card {
   border-radius: 12px;
   box-shadow: 0 1px 2px rgb(0 0 0 / 5%);
-}
-.rooms-page .qx-room-types button.active {
-  background: #991b1b;
-  color: white;
-}
-.rooms-page .qx-room-types button.active span {
-  color: inherit;
 }
 @media (max-width: 640px) {
   .rooms-page > .qc-head {
@@ -239,11 +227,11 @@
   width: 100%;
   max-width: none;
   min-width: 0;
-  min-height: 42px;
+  min-height: 40px;
 }
 .rooms-page .rooms-filter .qx-search-field {
   width: 100%;
-  min-height: 42px;
+  min-height: 40px;
   box-sizing: border-box;
 }
 @media (max-width: 900px) {
@@ -325,11 +313,23 @@
   margin-left: 8px;
 }
 .catalog-question footer > .qx-btn {
-  min-height: 36px;
+  min-height: 40px;
+  padding: 8px 16px;
+  font-size: var(--text-sm);
   white-space: normal;
 }
 @media (max-width: 640px) {
   .catalog-question footer > .qx-btn {
     flex: 1 1 145px;
   }
+}
+
+.catalog-question .qz-tags {
+  flex-wrap: wrap;
+}
+.catalog-card footer {
+  gap: 8px;
+}
+.catalog-card footer .rm-btn {
+  justify-content: center;
 }

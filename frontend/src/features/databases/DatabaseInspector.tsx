@@ -176,7 +176,7 @@ export function DatabaseInspector({
             Làm mới
           </button>
         </div>
-        <div className="db-tabs" role="tablist" aria-label="Quản lý database">
+        <div className="rm-tabs db-tabs" role="tablist" aria-label="Quản lý database">
           {(
             [
               ['tables', 'Bảng & dữ liệu'],
@@ -191,7 +191,7 @@ export function DatabaseInspector({
               id={`db-tab-${key}`}
               aria-controls={`db-panel-${key}`}
               aria-selected={tab === key}
-              className={`qx-btn ${tab === key ? 'primary' : ''}`}
+              className={`rm-tab ${tab === key ? 'active' : ''}`}
               onClick={() => setTab(key)}
             >
               {label}

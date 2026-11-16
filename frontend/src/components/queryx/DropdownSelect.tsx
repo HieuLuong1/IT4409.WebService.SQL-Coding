@@ -67,7 +67,7 @@ export function DropdownSelect({
       className={`qx-select ${className || ''}`}
       classNames={{ popup: { root: 'qx-select-popup' } }}
       style={{ width: '100%', ...style }}
-      styles={{ root: { borderRadius: 6 }, popup: { root: { borderRadius: 6 } } }}
+      styles={{ root: { borderRadius: 8 }, popup: { root: { borderRadius: 8 } } }}
       suffixIcon={
         <svg
           aria-hidden="true"
