@@ -3,7 +3,7 @@
 import secrets
 from typing import Literal
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -16,6 +16,10 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173"  # nhiều origin: phân tách bằng dấu phẩy
     database_url: str
     sandbox_database_url: str = ""
+    # Giới hạn bảo vệ một process; không phải kết quả benchmark sức tải.
+    ws_max_connections: int = Field(default=1000, ge=1, le=100000)
+    ws_max_students_per_room: int = Field(default=200, ge=1, le=100000)
+    ws_queue_size: int = Field(default=64, ge=4, le=1024)
 
     # Xác thực (module auth)
     jwt_secret_key: str = ""

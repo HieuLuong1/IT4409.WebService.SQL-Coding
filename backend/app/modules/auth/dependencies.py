@@ -17,6 +17,7 @@ WebSocket: xem authenticate_websocket bên dưới.
 """
 
 import asyncio
+import json
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, WebSocket, WebSocketDisconnect, status
@@ -42,7 +43,7 @@ def user_from_token(db: Session, token: str) -> User | None:
         return None
     try:
         user_id = int(payload["sub"])
-    except (TypeError, ValueError):
+    except (KeyError, TypeError, ValueError):
         return None
     # Đọc lại CSDL mỗi request -> đổi vai trò/xoá tài khoản có hiệu lực ngay
     user = db.get(User, user_id)
@@ -96,10 +97,14 @@ async def authenticate_websocket(
             return
     """
     try:
-        message = await asyncio.wait_for(websocket.receive_json(), WS_AUTH_TIMEOUT_SECONDS)
+        raw = await asyncio.wait_for(websocket.receive_text(), WS_AUTH_TIMEOUT_SECONDS)
+        if len(raw) > 4096:
+            await websocket.close(code=1009, reason="Tin nhắn quá lớn")
+            return None
+        message = json.loads(raw)
     except WebSocketDisconnect:
         return None
-    except (TimeoutError, ValueError):
+    except (TimeoutError, ValueError, KeyError):
         await websocket.close(code=WS_UNAUTHORIZED, reason="Cần gửi token xác thực")
         return None
 
@@ -115,5 +120,10 @@ async def authenticate_websocket(
     if roles is not None and user.role not in roles:
         await websocket.close(code=WS_FORBIDDEN, reason="Không có quyền")
         return None
+    payload = decode_access_token(token)
+    if payload is None:
+        await websocket.close(code=WS_UNAUTHORIZED, reason="Token hết hạn")
+        return None
+    websocket.state.auth_expires_at = payload["exp"]
     await websocket.send_json({"type": "auth_ok"})
     return user

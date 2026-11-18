@@ -7,6 +7,13 @@ import { blankDesign, downloadDesign, emptySql } from './design'
 import type { RoomDesign, SqlDraft } from './design'
 import { Icon } from '@/components/queryx/Icon'
 
+function localDateTime(value: string | null) {
+  if (!value) return null
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}T${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+}
+
 export function RoomEditor({
   initial,
   initialStep = 0,
@@ -20,7 +27,11 @@ export function RoomEditor({
   onClose: () => void
   onSave: (room: Room, design: RoomDesign) => Promise<boolean>
 }) {
-  const [draft, setDraft] = useState<Room>(() => structuredClone(initial))
+  const [draft, setDraft] = useState<Room>(() => ({
+    ...structuredClone(initial),
+    startsAt: localDateTime(initial.startsAt),
+    endsAt: localDateTime(initial.endsAt),
+  }))
   const [design, setDesign] = useState<RoomDesign>(() => structuredClone(initialDesign))
   const [sqlDrafts, setSqlDrafts] = useState<Record<string, SqlDraft>>(() =>
     Object.fromEntries(
@@ -61,6 +72,7 @@ export function RoomEditor({
     }
     if (target === 1) {
       if (!draft.databases.length) return 'Hãy khai báo database đầu vào cho phòng.'
+      if (draft.databases.length > 1) return 'Mỗi phòng sử dụng một database.'
       if (draft.databases.some((d) => !/^[a-z_][a-z0-9_]{0,99}$/.test(d.schemaName)))
         return 'Tên schema dùng chữ thường, số, dấu gạch dưới; không bắt đầu bằng số, tối đa 100 ký tự.'
       if (new Set(draft.databases.map((d) => d.schemaName)).size !== draft.databases.length)
@@ -68,6 +80,8 @@ export function RoomEditor({
     }
     if (target === 2) {
       if (!draft.questions.length) return 'Hãy thêm ít nhất một câu hỏi cho phòng.'
+      if (draft.questions.reduce((sum, q) => sum + q.points, 0) > 999.99)
+        return 'Tổng điểm của phòng không được vượt 999.99.'
       if (design.questionCount !== null && design.questionCount !== draft.questions.length)
         return `Bạn dự kiến ${design.questionCount} câu nhưng hiện có ${draft.questions.length} câu. Hãy điều chỉnh trước khi lưu.`
       if (
@@ -333,8 +347,8 @@ export function RoomEditor({
                 </label>
               </div>
               <div className="qx-alert info">
-                Lịch và thời lượng lưu vào PostgreSQL. Loại phòng chỉ lưu trong bản thiết kế; chưa
-                tự đóng bài, tính vi phạm hoặc áp dụng luật thi.
+                Lịch và thời lượng được kiểm tra khi vào phòng và nộp câu trả lời. Loại phòng lưu
+                trong bản thiết kế trên máy này.
               </div>
             </section>
           )}
@@ -344,6 +358,7 @@ export function RoomEditor({
                 <h3>Schema dùng trong phòng</h3>
                 <button
                   className="qx-btn"
+                  disabled={draft.databases.length >= 1}
                   onClick={() =>
                     update('databases', [
                       ...draft.databases,

@@ -35,6 +35,9 @@ export interface RoomAttempt {
   startedAt: string
   submissionCount: number
   lastSubmittedAt: string | null
+  status?: string
+  endsAt?: string | null
+  finishedAt?: string | null
 }
 export interface Room {
   id: string
@@ -48,6 +51,10 @@ export interface Room {
   endsAt: string | null
   createdAt: string
   memberCount: number
+  joined?: boolean
+  questionCount?: number
+  submissionCount?: number
+  attemptCount?: number
   databases: PracticeDatabase[]
   questions: Question[]
   submissions: Submission[]
@@ -62,6 +69,11 @@ export interface Attempt {
   id: string
   userId: string
   roomId: string
+  status?: string
+  startedAt?: string
+  endsAt?: string | null
+  finishedAt?: string | null
+  resumed?: boolean
 }
 export const uid = () => `new-${crypto.randomUUID()}`
 export const statusLabels: Record<string, string> = {
@@ -115,8 +127,8 @@ export function roomPayload(room: Room) {
     visibility: room.visibility,
     status: room.status,
     duration: room.duration,
-    startsAt: room.startsAt || null,
-    endsAt: room.endsAt || null,
+    startsAt: room.startsAt ? new Date(room.startsAt).toISOString() : null,
+    endsAt: room.endsAt ? new Date(room.endsAt).toISOString() : null,
     databases: room.databases.map((d) => ({
       schemaName: d.schemaName,
       note: d.note,
@@ -135,6 +147,7 @@ export function roomPayload(room: Room) {
 }
 export const workspaceApi = {
   rooms: async () => (await apiClient.get<Room[]>('/workspace/rooms')).data,
+  room: async (id: string) => (await apiClient.get<Room>(`/workspace/rooms/${id}`)).data,
   save: async (room: Room) =>
     room.id.startsWith('new-')
       ? (await apiClient.post<Room>('/workspace/rooms', roomPayload(room))).data
@@ -143,6 +156,8 @@ export const workspaceApi = {
     await apiClient.delete(`/workspace/rooms/${id}`)
   },
   students: async () => (await apiClient.get<Student[]>('/workspace/students')).data,
+  joinByCode: async (code: string) =>
+    (await apiClient.post<Attempt>('/workspace/join', { code: code.trim() })).data,
   join: async (roomId: string, userId: number, databaseId: string, code: string) =>
     (
       await apiClient.post<Attempt>(`/workspace/rooms/${roomId}/attempts`, {
@@ -159,6 +174,10 @@ export const workspaceApi = {
         query,
       })
     ).data,
+  finish: async (attemptId: string) =>
+    (await apiClient.post<Attempt>(`/workspace/attempts/${attemptId}/finish`)).data,
+  grade: async (submissionId: string, score: number) =>
+    (await apiClient.put(`/workspace/submissions/${submissionId}/grade`, { score })).data,
 }
 export function apiError(error: unknown): string {
   if (!axios.isAxiosError(error)) return error instanceof Error ? error.message : 'Có lỗi xảy ra.'

@@ -9,3 +9,9 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   if (!session) return <Navigate to="/login" replace state={{ from: location }} />
   return children
 }
+
+export function RequireTeacher({ children }: { children: ReactNode }) {
+  const session = useSession()
+  if (session?.user.role === 'student') return <Navigate to="/workspace" replace />
+  return children
+}

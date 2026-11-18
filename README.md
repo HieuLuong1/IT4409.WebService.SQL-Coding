@@ -1,6 +1,7 @@
 # Ứng dụng thi lập trình SQL có tích hợp AI
 
 **Frontend QueryX:** [hướng dẫn giao diện tạo phòng, database và câu hỏi](docs/queryx-frontend.md).
+**Phòng thi:** [vào bằng mã, giới hạn WebSocket, thống kê điểm và hoạt động](docs/workspace-realtime.md).
 Chạy PostgreSQL chính, backend và frontend rồi mở `/workspace`; dữ liệu được lưu qua API
 vào các bảng hiện có. Không thay đổi cấu trúc SQL của nhóm.
 
@@ -143,7 +144,8 @@ Phương án thay thế: dùng **một VPS** hoặc máy chủ của trường c
 - **Không đặt backend WebSocket trên Vercel lúc này:** Vercel Functions mới hỗ trợ WebSocket ở mức *public beta* (6/2026) và hướng tới Node.js. Backend Python nên đặt ở Render.
 - **CORS không áp dụng cho WebSocket:** backend tự kiểm tra header `Origin` theo `CORS_ORIGINS`.
 - **Chỉ chạy được một instance:** `RealtimeHub` lưu kết nối trong bộ nhớ. Muốn chạy nhiều instance, cần chuyển việc phát sự kiện sang Redis pub/sub hoặc PostgreSQL LISTEN/NOTIFY.
-- **Xác thực:** khi có module auth, client gửi token trong **tin nhắn đầu tiên** sau khi kết nối, không đặt trên URL để tránh lộ token trong log.
+- **Xác thực:** REST workspace yêu cầu JWT; client WebSocket gửi token trong **tin nhắn đầu tiên** sau khi kết nối. Sinh viên chỉ truy cập kênh phòng đã tham gia và chỉ thấy bài làm của mình.
+- **Giới hạn cấu hình:** mặc định 1.000 kết nối/process và 200 tài khoản sinh viên trực tuyến/phòng, điều chỉnh bằng `WS_MAX_CONNECTIONS` và `WS_MAX_STUDENTS_PER_ROOM`. Đây là giới hạn bảo vệ; sức tải thực tế chưa benchmark.
 - **Mất kết nối:** frontend tự kết nối lại (chờ 1s, 2s, 4s… tối đa 15s). Server cần gửi lại toàn bộ trạng thái (snapshot) khi client kết nối lại.
 
 ### 6.3. Các bước triển khai

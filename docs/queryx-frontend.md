@@ -43,11 +43,11 @@ cho toàn bộ schema SQL mà nhóm cung cấp.
 | Tạo/sửa/xóa phòng, trạng thái, lịch, công khai/riêng tư | practice_rooms |
 | Tên schema và ghi chú | practice_databases |
 | Nội dung, SQL đáp án, JSON kết quả, điểm, thứ tự, mở khóa | sql_questions |
-| Danh sách sinh viên để thử | students, users |
+| Tài khoản sinh viên đã xác thực | students, users, JWT |
 | Tham gia phòng và bắt đầu lượt | practice_room_members, practice_attempts |
 | Nộp SQL, xem lịch sử | submissions |
 
-Một phòng có thể khai báo nhiều schema vì database hiện tại cho phép 1-n. Lưu phòng và
+Một phòng gắn một database qua practice_rooms.database_id theo schema hiện tại. Lưu phòng và
 các bản ghi con trong cùng transaction; lỗi sẽ rollback toàn bộ. Không xóa phòng đã có
 lượt làm. Câu đã có bài nộp không được xóa hoặc đổi nội dung, đáp án, điểm. Schema đã gắn
 với lượt làm không được xóa hoặc đổi tên. Không cung cấp API sửa bài nộp.
@@ -66,10 +66,13 @@ với lượt làm không được xóa hoặc đổi tên. Không cung cấp AP
 5. Lưu rồi tải lại: phần hỗ trợ được đọc từ PostgreSQL; loại phòng, chủ đề, người tạo và
    SQL khởi tạo được đọc từ bản thiết kế trên chính trình duyệt này. Có nút Xuất bản thiết kế
    (JSON) để lưu lại/gửi nhóm, không phải thao tác xuất bản phòng lên hệ thống khác.
-6. Vào chi tiết phòng → Thử nộp bài. Chọn sinh viên và schema; phòng riêng cần nhập mã.
-7. Bắt đầu lượt, nhập SQL và bấm Nộp bài. Bài mới có is_correct=NULL, score=NULL,
+6. Sinh viên đăng nhập tài khoản riêng, nhập mã tại Vào phòng bằng mã trên trang danh sách.
+   Hệ thống lấy danh tính từ JWT; tải lại trang tiếp tục lượt đã có.
+7. Nhập SQL và bấm Nộp câu trả lời. Bài mới có is_correct=NULL, score=NULL,
    hiển thị Chưa chấm; dữ liệu mẫu có điểm/đúng sai được hiển thị nguyên kết quả đã lưu.
-8. Xem lịch sử trong chi tiết phòng. Tạm dừng/đóng phòng sẽ chặn vào và nộp bài.
+8. Chọn Kết thúc bài để khóa nộp thêm. Giảng viên xem/chấm bài trong chi tiết phòng,
+   xem Điểm & Hoạt động để theo dõi kết quả và hiện diện. Tạm dừng/đóng chặn lượt mới và nộp bài;
+   sinh viên đã tham gia vẫn có thể mở lại để xem kết quả.
 
 ## Những phần chưa tích hợp
 
@@ -86,13 +89,14 @@ lượt làm/bài nộp trực tiếp sau khi API ghi PostgreSQL thành công.
 - Bản thiết kế không đồng bộ giữa các máy/trình duyệt. Xóa dữ liệu trình duyệt sẽ mất bản
   thiết kế. Nếu localStorage đầy/bị chặn, UI cảnh báo và giữ bản thiết kế trong phiên để xuất file.
   Phần dữ liệu đã lưu PostgreSQL không bị ảnh hưởng.
-- Nút Chạy thử bị vô hiệu hóa. Chưa thực thi/chấm SQL, không so chuỗi SQL hoặc giả lập điểm.
-  SQL đáp án và expected_result chỉ được lưu nguyên trạng.
-- Lịch/thời lượng là thông tin cấu hình, chưa tự đóng/nộp, đếm vi phạm hoặc giám sát thi.
+- Chưa thực thi/chấm SQL tự động. Giảng viên chấm điểm thủ công; SQL đáp án và expected_result
+  được lưu nguyên trạng và không gửi cho sinh viên.
+- Lịch/thời lượng được kiểm tra khi tham gia/nộp; máy chủ chặn bài trễ hoặc đã kết thúc.
+  Chưa có tiến trình tự nộp tất cả lượt hoặc đếm vi phạm.
   unlock là trạng thái chung của câu hỏi, chưa có mở khóa riêng theo tiến trình sinh viên.
-- Chưa có xác thực/phân quyền. Chọn sinh viên chỉ là công cụ thử API local, không phải
-  đăng nhập; userId do client gửi không xác minh được danh tính. Các API quản lý hiện dành
-  cho môi trường phát triển tin cậy, chưa dùng cho thi công khai.
+- REST và WebSocket workspace yêu cầu JWT, quản lý/chấm điểm/thống kê dành cho giảng viên/admin;
+  sinh viên chỉ xem bài của mình và tham gia phòng riêng bằng mã. Hướng dẫn giới hạn và đo sức tải
+  nằm trong [workspace-realtime.md](workspace-realtime.md).
 - Công cụ demo Docker cũ đã được gỡ khỏi frontend và backend. API/ORM /api/v1/rooms cũ
   vẫn là module mẫu từ codebase ban đầu, không đại diện cho bộ bảng mới.
 

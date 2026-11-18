@@ -14,4 +14,4 @@ RUN useradd --create-home --uid 10001 appuser
 USER appuser
 EXPOSE 8000
 # Chạy migration rồi khởi động API; nền tảng deploy truyền cổng qua biến PORT
-CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips='*'"]
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1 --proxy-headers --forwarded-allow-ips='*'"]

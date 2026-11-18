@@ -3,7 +3,7 @@ import { App as AntApp } from 'antd'
 import { Link, matchPath, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { useRealtimeChannel } from '@/api/realtime'
 import { workspaceSocketPath } from '@/api/workspace-realtime'
-import type { WorkspaceEvent } from '@/api/workspace-realtime'
+import type { RoomPresence, WorkspaceEvent } from '@/api/workspace-realtime'
 import { Icon } from '@/components/queryx/Icon'
 import { RoomEditor } from '@/features/rooms/RoomEditor'
 import { apiError, blankRoom, workspaceApi } from '@/features/rooms/model'
@@ -19,6 +19,7 @@ const navigation = [
   { to: '/workspace', label: 'Tất cả phòng', icon: 'grid', end: true },
   { to: '/workspace/practice', label: 'Phòng luyện tập', icon: 'room' },
   { to: '/workspace/exams', label: 'Phòng thi', icon: 'exam' },
+  { to: '/workspace/statistics', label: 'Điểm & Hoạt động', icon: 'chart' },
   { to: '/workspace/databases', label: 'CSDL & Dữ liệu mẫu', icon: 'database' },
   { to: '/workspace/questions', label: 'Ngân hàng câu hỏi', icon: 'book' },
   { to: '/workspace/lectures', label: 'Bài giảng', icon: 'play' },
@@ -33,16 +34,24 @@ export function QueryXLayout() {
   const [editor, setEditor] = useState<EditorState>(null)
   const [mobileMenu, setMobileMenu] = useState(false)
   const [search, setSearch] = useState('')
+  const [realtimeVersion, setRealtimeVersion] = useState(0)
+  const [presence, setPresence] = useState<Record<string, RoomPresence>>({})
   const { message, modal } = AntApp.useApp()
   const session = useSession()
   const location = useLocation()
   const navigate = useNavigate()
-  const student = location.pathname.includes('/student/')
+  const student = session?.user.role === 'student'
   const roomMatch = matchPath('/workspace/:page/:id', location.pathname)
   const activeRoomId =
     roomMatch && ['rooms', 'student'].includes(roomMatch.params.page || '')
       ? roomMatch.params.id
       : undefined
+  const socketRoomId =
+    activeRoomId && (!student || rooms.some((r) => r.id === activeRoomId && r.joined))
+      ? activeRoomId
+      : undefined
+  const activeRoomRef = useRef(activeRoomId)
+  const refreshTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const mounted = useRef(false)
   const refreshState = useRef<{ pending: Promise<void> | null; again: boolean }>({
     pending: null,
@@ -60,10 +69,16 @@ export function QueryXLayout() {
       try {
         do {
           state.again = false
-          const data = await workspaceApi.rooms()
-          if (mounted.current) {
-            setRooms(data)
+          const roomId = activeRoomRef.current
+          const [data, detail] = await Promise.all([
+            workspaceApi.rooms(),
+            roomId ? workspaceApi.room(roomId) : Promise.resolve(null),
+          ])
+          if (mounted.current && roomId === activeRoomRef.current) {
+            setRooms(detail ? data.map((room) => (room.id === detail.id ? detail : room)) : data)
             setError('')
+          } else if (mounted.current) {
+            state.again = true
           }
         } while (state.again && mounted.current)
       } catch (error) {
@@ -78,19 +93,28 @@ export function QueryXLayout() {
   }, [])
   useEffect(() => {
     mounted.current = true
-    void refresh().catch(() => { })
     return () => {
       mounted.current = false
+      clearTimeout(refreshTimer.current)
     }
   }, [refresh])
+  useEffect(() => {
+    activeRoomRef.current = activeRoomId
+    void refresh().catch(() => {})
+  }, [activeRoomId, refresh])
   const connection = useRealtimeChannel<WorkspaceEvent>(
-    workspaceSocketPath(activeRoomId),
+    workspaceSocketPath(socketRoomId),
     (event) => {
       if (event.type === 'error') {
         setError(event.data.message)
         return
       }
-      if (activeRoomId && event.roomId !== activeRoomId) return
+      setRealtimeVersion((version) => version + 1)
+      if (event.type === 'presence_changed') {
+        setPresence((previous) => ({ ...previous, [event.data.roomId]: event.data }))
+        return
+      }
+      if (socketRoomId && event.roomId !== socketRoomId) return
       if (event.type === 'room_snapshot' && !refreshState.current.pending) {
         setRooms((previous) =>
           previous.some((room) => room.id === event.data.id)
@@ -99,7 +123,12 @@ export function QueryXLayout() {
         )
       }
       // Sự kiện là thông báo commit; REST/snapshot luôn là nguồn trạng thái mới nhất.
-      void refresh().catch(() => { })
+      // Gộp burst sự kiện khi nhiều thí sinh vào/nộp cùng lúc.
+      if (!refreshTimer.current)
+        refreshTimer.current = setTimeout(() => {
+          refreshTimer.current = undefined
+          void refresh().catch(() => {})
+        }, 350)
     },
   )
   async function saveRoom(room: Room, design?: RoomDesign) {
@@ -173,24 +202,34 @@ export function QueryXLayout() {
         </Link>
         <div className="qx-portal">
           <Icon name="settings" size={13} />
-          CỔNG GIẢNG VIÊN <code>POSTGRESQL</code>
+          {student ? 'CỔNG SINH VIÊN' : 'CỔNG GIẢNG VIÊN'} <code>POSTGRESQL</code>
         </div>
-        <div className="qx-nav-label">KHÔNG GIAN GIẢNG DẠY</div>
+        <div className="qx-nav-label">
+          {student ? 'KHÔNG GIAN HỌC TẬP' : 'KHÔNG GIAN GIẢNG DẠY'}
+        </div>
         <nav>
-          {navigation.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              onClick={() => {
-                setMobileMenu(false)
-                setSearch('')
-              }}
-            >
-              <Icon name={item.icon} />
-              {item.label}
-            </NavLink>
-          ))}
+          {navigation
+            .filter(
+              (item) =>
+                !student ||
+                !['/workspace/statistics', '/workspace/databases', '/workspace/questions'].includes(
+                  item.to,
+                ),
+            )
+            .map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.end}
+                onClick={() => {
+                  setMobileMenu(false)
+                  setSearch('')
+                }}
+              >
+                <Icon name={item.icon} />
+                {item.label}
+              </NavLink>
+            ))}
         </nav>
         <div className="qx-sidebar-bottom">
           <span className={`qx-dot ${error ? 'amber' : 'green'}`} />
@@ -271,7 +310,7 @@ export function QueryXLayout() {
                 className="qx-btn"
                 onClick={() => {
                   setLoading(true)
-                  void refresh().catch(() => { })
+                  void refresh().catch(() => {})
                 }}
               >
                 Thử lại
@@ -313,6 +352,8 @@ export function QueryXLayout() {
                   loading,
                   search,
                   student,
+                  realtimeVersion,
+                  presence,
                 } satisfies Workspace
               }
             />

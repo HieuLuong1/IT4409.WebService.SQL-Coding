@@ -5,13 +5,15 @@ import { useWorkspace } from '@/hooks/useWorkspace'
 import { modeLabels } from './design'
 import { dateLabel } from './model'
 import { RoomBadge } from './components/RoomBadge'
+import { JoinRoomForm } from './components/JoinRoomForm'
 
 export function RoomsWorkspace({ mode }: { mode?: 'practice' | 'exam' }) {
-  const { rooms, designs, editRoom, removeRoom, saveRoom, search, refresh, notify } = useWorkspace()
+  const { rooms, designs, editRoom, removeRoom, saveRoom, search, refresh, notify, student } =
+    useWorkspace()
   const [filter, setFilter] = useState('all')
   const [localSearch, setLocalSearch] = useState('')
   const [visibility, setVisibility] = useState('all')
-  const categoryRooms = rooms.filter((r) => !mode || designs[r.id]?.mode === mode)
+  const categoryRooms = rooms.filter((r) => student || !mode || designs[r.id]?.mode === mode)
   const filtered = categoryRooms.filter(
     (r) =>
       (filter === 'all' || r.status === filter) &&
@@ -33,20 +35,29 @@ export function RoomsWorkspace({ mode }: { mode?: 'practice' | 'exam' }) {
               ? 'Phòng thi'
               : mode === 'practice'
                 ? 'Phòng luyện tập'
-                : 'Quản lý phòng học'}
+                : student
+                  ? 'Phòng học & Phòng thi'
+                  : 'Quản lý phòng học'}
           </h1>
-          <p>Database, câu hỏi và bài nộp được đọc từ PostgreSQL của dự án.</p>
+          <p>
+            {student
+              ? 'Tham gia bằng mã phòng và theo dõi các bài làm của bạn.'
+              : 'Quản lý phòng, câu hỏi và kết quả sinh viên.'}
+          </p>
         </div>
         <div className="qx-section-line">
           <button className="qx-btn" onClick={() => void refresh().catch(() => {})}>
             Làm mới
           </button>
-          <button className="qx-btn primary" onClick={() => editRoom(undefined, 0, mode)}>
-            <Icon name="plus" />
-            Tạo phòng mới
-          </button>
+          {!student && (
+            <button className="qx-btn primary" onClick={() => editRoom(undefined, 0, mode)}>
+              <Icon name="plus" />
+              Tạo phòng mới
+            </button>
+          )}
         </div>
       </div>
+      {student && <JoinRoomForm />}
       <div className="qx-stats">
         {[
           { label: 'TỔNG SỐ PHÒNG', value: categoryRooms.length, icon: 'room' },
@@ -57,12 +68,15 @@ export function RoomsWorkspace({ mode }: { mode?: 'practice' | 'exam' }) {
           },
           {
             label: 'CÂU HỎI SQL',
-            value: categoryRooms.reduce((n, r) => n + r.questions.length, 0),
+            value: categoryRooms.reduce((n, r) => n + (r.questionCount ?? r.questions.length), 0),
             icon: 'book',
           },
           {
             label: 'BÀI NỘP ĐÃ LƯU',
-            value: categoryRooms.reduce((n, r) => n + r.submissions.length, 0),
+            value: categoryRooms.reduce(
+              (n, r) => n + (r.submissionCount ?? r.submissions.length),
+              0,
+            ),
             icon: 'exam',
           },
         ].map((s) => (
@@ -86,8 +100,9 @@ export function RoomsWorkspace({ mode }: { mode?: 'practice' | 'exam' }) {
               Phòng học của bạn <small>{categoryRooms.length}</small>
             </h2>
             <p>
-              Phân loại hiển thị theo bản thiết kế trên máy này. Phòng chưa phân loại nằm trong Tất
-              cả phòng.
+              {student
+                ? 'Phòng công khai và các phòng bạn đã tham gia.'
+                : 'Phân loại theo bản thiết kế trên máy này. Xem Tất cả phòng để tìm phòng chưa phân loại.'}
             </p>
           </div>
           <div className="qx-segmented">
@@ -141,42 +156,49 @@ export function RoomsWorkspace({ mode }: { mode?: 'practice' | 'exam' }) {
             <article key={room.id} className={`qx-room-card ${room.status}`}>
               <div className="qx-card-top">
                 <RoomBadge room={room} />
-                <button
-                  className="qx-code-pill"
-                  title="Sao chép mã phòng"
-                  onClick={() => {
-                    void navigator.clipboard
-                      .writeText(room.code)
-                      .then(() => notify('Đã sao chép mã phòng.'))
-                      .catch(() => notify(room.code))
-                  }}
-                >
-                  {room.code}
-                  <Icon name="copy" size={12} />
-                </button>
+                {room.code && (
+                  <button
+                    className="qx-code-pill"
+                    title="Sao chép mã phòng"
+                    onClick={() => {
+                      void navigator.clipboard
+                        .writeText(room.code)
+                        .then(() => notify('Đã sao chép mã phòng.'))
+                        .catch(() => notify(room.code))
+                    }}
+                  >
+                    {room.code}
+                    <Icon name="copy" size={12} />
+                  </button>
+                )}
               </div>
               <div className="qx-theme-symbol theme-3">
                 <Icon name="database" size={28} />
               </div>
               <div className="qx-card-tags">
                 <span>{room.visibility === 'private' ? 'Riêng tư' : 'Công khai'}</span>
-                <span className="qx-local-tag">
-                  {modeLabels[designs[room.id]?.mode || 'unclassified']}
-                  {designs[room.id]?.mode && designs[room.id]?.mode !== 'unclassified'
-                    ? ' · bản thiết kế'
-                    : ''}
-                </span>
+                {!student && (
+                  <span className="qx-local-tag">
+                    {modeLabels[designs[room.id]?.mode || 'unclassified']}
+                    {designs[room.id]?.mode && designs[room.id]?.mode !== 'unclassified'
+                      ? ' · bản thiết kế'
+                      : ''}
+                  </span>
+                )}
                 {designs[room.id]?.topic && <span>{designs[room.id].topic}</span>}
                 <span>{room.duration ? `${room.duration} phút` : 'Không giới hạn thời lượng'}</span>
               </div>
-              <Link className="qx-card-title" to={`/workspace/rooms/${room.id}`}>
+              <Link
+                className="qx-card-title"
+                to={`/workspace/${student ? 'student' : 'rooms'}/${room.id}`}
+              >
                 {room.name}
               </Link>
               <p className="qx-card-description">{room.description || 'Chưa có mô tả.'}</p>
               <div className="qx-card-metrics">
                 <div>
                   <small>CÂU HỎI</small>
-                  <strong>{room.questions.length}</strong>
+                  <strong>{room.questionCount ?? room.questions.length}</strong>
                 </div>
                 <div>
                   <small>DATABASE</small>
@@ -184,7 +206,7 @@ export function RoomsWorkspace({ mode }: { mode?: 'practice' | 'exam' }) {
                 </div>
                 <div>
                   <small>BÀI NỘP</small>
-                  <strong>{room.submissions.length}</strong>
+                  <strong>{room.submissionCount ?? room.submissions.length}</strong>
                 </div>
               </div>
               <div className="qx-card-db">
@@ -193,55 +215,70 @@ export function RoomsWorkspace({ mode }: { mode?: 'practice' | 'exam' }) {
               </div>
               <div className="qx-card-date">Tạo lúc {dateLabel(room.createdAt)}</div>
               <div className="qx-card-actions">
-                <Link className="qx-btn" to={`/workspace/rooms/${room.id}`}>
-                  Quản lý phòng
+                <Link
+                  className="qx-btn"
+                  to={`/workspace/${student ? 'student' : 'rooms'}/${room.id}`}
+                >
+                  {student ? (room.joined ? 'Tiếp tục bài làm' : 'Vào phòng') : 'Quản lý phòng'}
                   <Icon name="arrow" size={14} />
                 </Link>
-                <button
-                  className="qx-icon-btn"
-                  title="Chỉnh sửa phòng"
-                  onClick={() => editRoom(room)}
-                >
-                  <Icon name="edit" size={16} />
-                </button>
-                <button
-                  className="qx-icon-btn"
-                  title="Xóa phòng"
-                  onClick={() => removeRoom(room.id)}
-                >
-                  <Icon name="trash" size={16} />
-                </button>
+                {!student && (
+                  <>
+                    <button
+                      className="qx-icon-btn"
+                      title="Chỉnh sửa phòng"
+                      onClick={() => editRoom(room)}
+                    >
+                      <Icon name="edit" size={16} />
+                    </button>
+                    <button
+                      className="qx-icon-btn"
+                      title="Xóa phòng"
+                      onClick={() => removeRoom(room.id)}
+                    >
+                      <Icon name="trash" size={16} />
+                    </button>
+                  </>
+                )}
               </div>
-              <button
-                className="qx-card-status-action"
-                onClick={() => {
-                  void saveRoom({ ...room, status: room.status === 'open' ? 'paused' : 'open' })
-                }}
-              >
-                {room.status === 'open' ? 'Tạm dừng phòng' : 'Mở lại phòng'}
-              </button>
+              {!student && (
+                <button
+                  className="qx-card-status-action"
+                  onClick={() => {
+                    void saveRoom({ ...room, status: room.status === 'open' ? 'paused' : 'open' })
+                  }}
+                >
+                  {room.status === 'open' ? 'Tạm dừng phòng' : 'Mở lại phòng'}
+                </button>
+              )}
             </article>
           ))}
         </div>
         {!filtered.length && (
           <div className="qx-panel qx-empty">
             <h3>Chưa có phòng phù hợp</h3>
-            <p>Tạo phòng mới hoặc thay đổi bộ lọc.</p>
+            <p>
+              {student
+                ? 'Nhập mã phòng ở trên hoặc thay đổi bộ lọc.'
+                : 'Tạo phòng mới hoặc thay đổi bộ lọc.'}
+            </p>
           </div>
         )}
       </section>
-      <div className="qx-bottom-callout">
-        <span className="qx-square soft">
-          <Icon name="database" />
-        </span>
-        <div>
-          <h3>Database và câu hỏi theo từng phòng</h3>
-          <p>Khai báo schema, nội dung bài toán và SQL tham chiếu của giảng viên.</p>
+      {!student && (
+        <div className="qx-bottom-callout">
+          <span className="qx-square soft">
+            <Icon name="database" />
+          </span>
+          <div>
+            <h3>Database và câu hỏi theo từng phòng</h3>
+            <p>Khai báo schema, nội dung bài toán và SQL tham chiếu của giảng viên.</p>
+          </div>
+          <Link className="qx-btn" to="/workspace/databases">
+            Quản lý database →
+          </Link>
         </div>
-        <Link className="qx-btn" to="/workspace/databases">
-          Quản lý database →
-        </Link>
-      </div>
+      )}
     </>
   )
 }

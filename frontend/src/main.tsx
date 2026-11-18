@@ -19,7 +19,8 @@ import { SlideViewerPage } from '@/features/review/SlideViewerPage'
 import { QuizChaptersPage } from '@/features/review/QuizChaptersPage'
 import { ChapterQuizPage } from '@/features/review/ChapterQuizPage'
 import { LoginPage } from '@/features/auth/LoginPage'
-import { RequireAuth } from '@/features/auth/RequireAuth'
+import { RequireAuth, RequireTeacher } from '@/features/auth/RequireAuth'
+import { StatisticsPage } from '@/features/statistics/StatisticsPage'
 
 // Khai báo route ở đây; mỗi trang nằm trong src/features/<module>/
 const router = createBrowserRouter([
@@ -36,9 +37,38 @@ const router = createBrowserRouter([
       { index: true, element: <RoomsWorkspace /> },
       { path: 'practice', element: <PracticeRoomsPage /> },
       { path: 'exams', element: <ExamRoomsPage /> },
-      { path: 'rooms/:id', element: <RoomDetail /> },
-      { path: 'databases', element: <DatabasesWorkspace /> },
-      { path: 'questions', element: <QuestionsWorkspace /> },
+      {
+        path: 'rooms/:id',
+        element: (
+          <RequireTeacher>
+            <RoomDetail />
+          </RequireTeacher>
+        ),
+      },
+      {
+        path: 'databases',
+        element: (
+          <RequireTeacher>
+            <DatabasesWorkspace />
+          </RequireTeacher>
+        ),
+      },
+      {
+        path: 'questions',
+        element: (
+          <RequireTeacher>
+            <QuestionsWorkspace />
+          </RequireTeacher>
+        ),
+      },
+      {
+        path: 'statistics',
+        element: (
+          <RequireTeacher>
+            <StatisticsPage />
+          </RequireTeacher>
+        ),
+      },
       { path: 'student/:id', element: <StudentWorkspace /> },
       { path: 'lectures', element: <CourseRoadmapPage /> },
       { path: 'lectures/chapters/:chapterId', element: <ChapterLessonsPage /> },
