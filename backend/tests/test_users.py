@@ -195,3 +195,85 @@ def test_reset_password(client, admin_headers, make_user, login):
     )
     assert old.status_code == 401
     assert login("20215001", new_password)["user"]["username"] == "20215001"
+
+
+# --- Dashboard: thống kê ---------------------------------------------------------------------
+
+
+def test_stats_counts_roles_and_recent(client, admin_headers, make_user):
+    make_user("sv01", Role.STUDENT)
+    make_user("sv02", Role.STUDENT)
+    make_user("gv01", Role.TEACHER, identity_id="GV01")
+    body = client.get(f"{API}/users/stats", headers=admin_headers).json()
+    assert body["total"] == 4
+    assert body["by_role"] == {"admin": 1, "teacher": 1, "student": 2}
+    assert body["created_last_7_days"] == 4
+    assert {user["username"] for user in body["recent"]} == {"admin", "sv01", "sv02", "gv01"}
+    # Test chỉ dựng bảng người dùng -> không có số liệu phòng/lượt làm bài
+    assert body["activity"] is None
+
+
+def test_stats_admin_only(client, make_user, login):
+    make_user("gv02", Role.TEACHER)
+    headers = bearer(login("gv02")["access_token"])
+    assert client.get(f"{API}/users/stats", headers=headers).status_code == 403
+
+
+# --- Tạo tài khoản hàng loạt ------------------------------------------------------------------
+
+
+def test_bulk_dry_run_reports_errors_per_row(client, admin_headers, make_user, session_factory):
+    make_user("sv_cu", Role.STUDENT)
+    rows = [
+        {"username": "SV100", "role": "Sinh viên", "full_name": "Nguyễn Văn A", "major": "IT"},
+        {"username": "sv100", "role": "sv", "full_name": "Trùng Tên"},
+        {"username": "sv_cu", "role": "student", "full_name": "Đã Có"},
+        {"username": "gv100", "role": "giảng viên", "full_name": "Trần B", "gender": "Nữ"},
+        {"username": "x", "role": "student", "full_name": ""},
+        {"username": "ad100", "role": "admin"},
+    ]
+    response = client.post(f"{API}/users/bulk", headers=admin_headers, json={"users": rows})
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert (body["valid"], body["invalid"], body["created"]) == (2, 4, [])
+    errors = {row["row"]: row["errors"] for row in body["rows"]}
+    assert errors[1] == [] and errors[4] == []
+    assert errors[2] == ["Tên đăng nhập bị lặp trong file"]
+    assert errors[3] == ["Tên đăng nhập đã tồn tại"]
+    assert "Tên đăng nhập: tối thiểu 3 ký tự" in errors[5]
+    assert errors[6] == ["Không tạo tài khoản Admin hàng loạt"]
+    with session_factory() as db:  # dry run không ghi gì
+        assert db.query(User).count() == 2
+
+
+def test_bulk_create_all_rows(client, admin_headers, session_factory):
+    rows = [
+        {"username": "sv200", "role": "student", "full_name": "Lê C", "major": "KHMT"},
+        {"username": "gv200", "role": "teacher", "full_name": "Phạm D", "identity_id": "ID200"},
+    ]
+    response = client.post(
+        f"{API}/users/bulk?dry_run=false", headers=admin_headers, json={"users": rows}
+    )
+    assert response.status_code == 200, response.text
+    created = response.json()["created"]
+    assert [(u["username"], u["role"]) for u in created] == [
+        ("sv200", "student"),
+        ("gv200", "teacher"),
+    ]
+    assert all(len(u["initial_password"]) >= 8 for u in created)
+    assert created[1]["identity_id"] == "ID200"
+    with session_factory() as db:
+        assert db.query(User).count() == 3
+
+
+def test_bulk_create_refuses_when_any_row_invalid(client, admin_headers, session_factory):
+    rows = [
+        {"username": "sv300", "role": "student", "full_name": "Hợp Lệ"},
+        {"username": "sv301", "role": "student"},
+    ]
+    response = client.post(
+        f"{API}/users/bulk?dry_run=false", headers=admin_headers, json={"users": rows}
+    )
+    assert response.status_code == 400
+    with session_factory() as db:
+        assert db.query(User).count() == 1

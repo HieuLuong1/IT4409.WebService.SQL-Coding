@@ -16,13 +16,36 @@ import { SlideViewerPage } from '@/features/review/SlideViewerPage'
 import { QuizChaptersPage } from '@/features/review/QuizChaptersPage'
 import { ChapterQuizPage } from '@/features/review/ChapterQuizPage'
 import { LoginPage } from '@/features/auth/LoginPage'
-import { RequireAuth, RequireTeacher } from '@/features/auth/RequireAuth'
+import { HomeRedirect, RequireAuth, RequireTeacher } from '@/features/auth/RequireAuth'
 import { StatisticsPage } from '@/features/statistics/StatisticsPage'
+import { AdminLayout } from '@/features/admin/AdminLayout'
+import { AdminDashboard } from '@/features/admin/AdminDashboard'
+import { AccountsPage } from '@/features/admin/AccountsPage'
+import { BulkImportPage } from '@/features/admin/BulkImportPage'
+import { RolesPage } from '@/features/admin/RolesPage'
+import { SessionsPage } from '@/features/admin/SessionsPage'
+import { ViolationsPage } from '@/features/admin/ViolationsPage'
 
 // Khai báo route ở đây; mỗi trang nằm trong src/features/<module>/
 const router = createBrowserRouter([
-  { path: '/', element: <Navigate to="/workspace" replace /> },
+  { path: '/', element: <HomeRedirect /> },
   { path: '/login', element: <LoginPage /> },
+  {
+    path: '/admin',
+    element: (
+      <RequireAuth roles={['admin']}>
+        <AdminLayout />
+      </RequireAuth>
+    ),
+    children: [
+      { index: true, element: <AdminDashboard /> },
+      { path: 'accounts', element: <AccountsPage /> },
+      { path: 'import', element: <BulkImportPage /> },
+      { path: 'roles', element: <RolesPage /> },
+      { path: 'sessions', element: <SessionsPage /> },
+      { path: 'violations', element: <ViolationsPage /> },
+    ],
+  },
   {
     path: '/workspace',
     element: (
@@ -61,7 +84,7 @@ const router = createBrowserRouter([
       { path: 'quiz/:chapterId', element: <ChapterQuizPage /> },
     ],
   },
-  { path: '*', element: <Navigate to="/workspace" replace /> },
+  { path: '*', element: <HomeRedirect /> },
 ])
 
 createRoot(document.getElementById('root')!).render(

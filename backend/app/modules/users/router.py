@@ -10,7 +10,16 @@ from app.core.database import get_db
 from app.modules.auth.dependencies import AdminUser
 from app.modules.users import service
 from app.modules.users.models import Role
-from app.modules.users.schemas import UserCreate, UserCreated, UserPage, UserRead, UserUpdate
+from app.modules.users.schemas import (
+    BulkCreateRequest,
+    BulkCreateResult,
+    UserCreate,
+    UserCreated,
+    UserPage,
+    UserRead,
+    UserStats,
+    UserUpdate,
+)
 
 router = APIRouter()
 DbSession = Annotated[Session, Depends(get_db)]
@@ -35,6 +44,24 @@ def list_users(
 def create_user(data: UserCreate, db: DbSession, _: AdminUser):
     user, generated = service.create_user(db, data)
     return UserCreated(**UserRead.model_validate(user).model_dump(), initial_password=generated)
+
+
+@router.get("/stats", response_model=UserStats)
+def user_stats(db: DbSession, _: AdminUser):
+    """Số liệu cho Dashboard quản trị: tài khoản theo vai trò, tài khoản mới, hoạt động phòng."""
+    return service.stats(db)
+
+
+@router.post("/bulk", response_model=BulkCreateResult)
+def bulk_create_users(
+    data: BulkCreateRequest,
+    db: DbSession,
+    _: AdminUser,
+    dry_run: Annotated[bool, Query(description="Chỉ kiểm tra, không ghi CSDL")] = True,
+):
+    """Tạo tài khoản hàng loạt từ file CSV. Gọi dry_run=true để xem lỗi từng dòng; khi mọi dòng
+    hợp lệ thì gọi dry_run=false để tạo tất cả trong một transaction."""
+    return service.bulk_create(db, data.users, dry_run=dry_run, room_id=data.room_id)
 
 
 @router.get("/{user_id}", response_model=UserRead)

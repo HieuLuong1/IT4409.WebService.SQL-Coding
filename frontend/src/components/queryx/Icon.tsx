@@ -37,6 +37,20 @@ const paths: Record<string, string> = {
   shield: 'M12 2l8 3v6c0 5-3.5 9.5-8 11-4.5-1.5-8-6-8-11V5z',
   cap: 'M2 9l10-5 10 5-10 5z M6 11v5c0 1.5 2.7 3 6 3s6-1.5 6-3v-5 M22 9v6',
   alert: 'M12 3 2 21h20z M12 10v4 M12 17h.01',
+  'user-plus':
+    'M9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z M2 21v-1c0-3.3 3.1-6 7-6s7 2.7 7 6v1 M19 8v6 M16 11h6',
+  key: 'M7 7a4 4 0 1 0 0 8 4 4 0 0 0 0-8z M11 11h10 M17 11v4 M20 11v3',
+  download: 'M12 3v13 M7 11l5 5 5-5 M3 17v4h18v-4',
+  chevron: 'm9 6 6 6-6 6',
+  terminal: 'M3 4h18v16H3z M7 9l3 3-3 3 M12 15h5',
+  server: 'M3 4h18v6H3z M3 14h18v6H3z M7 7h.01 M7 17h.01',
+  sync: 'M4 12a8 8 0 0 1 14-5.3L20 9 M20 4v5h-5 M20 12a8 8 0 0 1-14 5.3L4 15 M4 20v-5h5',
+  monitor: 'M3 4h18v12H3z M8 20h8 M12 16v4',
+  layers: 'm12 3 9 5-9 5-9-5z M3 13l9 5 9-5',
+  list: 'M8 6h13 M8 12h13 M8 18h13 M3 6h.01 M3 12h.01 M3 18h.01',
+  calendar: 'M4 5h16v16H4z M4 10h16 M9 3v4 M15 3v4',
+  filter: 'M3 4h18l-7 8v7l-4 2v-9z',
+  file: 'M14 3H6v18h12V7z M14 3v4h4 M9 13h6 M9 17h6',
   help: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14 M12 17h.01',
 }
 export function Icon({

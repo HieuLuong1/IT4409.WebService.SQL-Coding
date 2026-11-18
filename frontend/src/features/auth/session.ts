@@ -26,6 +26,11 @@ export const ROLE_LABELS: Record<Role, string> = {
   admin: 'Quản trị viên',
 }
 
+/** Trang mặc định sau khi đăng nhập của từng vai trò. */
+export function homePath(role: Role | null | undefined): string {
+  return role === 'admin' ? '/admin' : '/workspace'
+}
+
 const KEY = 'queryx.session'
 const listeners = new Set<() => void>()
 let expiryTimer: ReturnType<typeof setTimeout> | undefined

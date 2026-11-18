@@ -91,3 +91,64 @@ class UserCreated(UserRead):
 class UserPage(BaseModel):
     items: list[UserRead]
     total: int
+
+
+class RoleCount(BaseModel):
+    admin: int = 0
+    teacher: int = 0
+    student: int = 0
+
+
+class ActivityStats(BaseModel):
+    """Số liệu phòng / lượt làm bài / bài nộp; None nếu CSDL chưa có các bảng này."""
+
+    rooms: int
+    open_rooms: int
+    private_rooms: int
+    attempts: int
+    attempts_in_progress: int
+    flagged_attempts: int  # vi phạm >= 3 lần
+    submissions: int
+    correct_submissions: int
+    # 24 phần tử: số bài nộp trong từng giờ, phần tử cuối là giờ hiện tại
+    hourly_submissions: list[int] = []
+
+
+class MajorCount(BaseModel):
+    major: str
+    count: int
+
+
+class UserStats(BaseModel):
+    total: int
+    by_role: RoleCount
+    created_last_7_days: int
+    recent: list[UserRead]
+    students_by_major: list[MajorCount] = []
+    activity: ActivityStats | None
+
+
+MAX_BULK_ROWS = 300
+
+
+class BulkCreateRequest(BaseModel):
+    """Mỗi dòng là một dict thô (đọc từ CSV); server tự kiểm tra từng dòng theo UserCreate."""
+
+    users: list[dict] = Field(min_length=1, max_length=MAX_BULK_ROWS)
+    # Ghi danh các sinh viên vừa tạo vào phòng này (practice_room_members); bỏ trống = không
+    room_id: int | None = None
+
+
+class BulkRowResult(BaseModel):
+    row: int  # số thứ tự dòng, bắt đầu từ 1
+    username: str | None
+    role: str | None
+    full_name: str | None
+    errors: list[str]
+
+
+class BulkCreateResult(BaseModel):
+    rows: list[BulkRowResult]
+    valid: int
+    invalid: int
+    created: list[UserCreated] = []
