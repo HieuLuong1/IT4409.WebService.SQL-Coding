@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { API_BASE_URL } from './client'
-import { getSession } from '@/features/auth/session'
+import { useSession } from '@/features/auth/session'
 
 export type ConnectionStatus = 'connecting' | 'open' | 'reconnecting' | 'closed'
 
@@ -12,6 +12,8 @@ export function buildWebSocketUrl(path: string, base: string = API_BASE_URL): st
 
 /** Một kết nối theo path; heartbeat và reconnect không tạo lại lượt làm/nộp bài. */
 export function useRealtimeChannel<T>(path: string, onMessage: (message: T) => void) {
+  const session = useSession()
+  const token = session?.token
   const [status, setStatus] = useState<ConnectionStatus>('connecting')
   const onMessageRef = useRef(onMessage)
 
@@ -27,10 +29,12 @@ export function useRealtimeChannel<T>(path: string, onMessage: (message: T) => v
     let pongTimer: number | undefined
     let stopped = false
     let terminal = false
+    let authTimer: number | undefined
 
     const clearHeartbeat = () => {
       window.clearInterval(heartbeat)
       window.clearTimeout(pongTimer)
+      window.clearTimeout(authTimer)
       heartbeat = undefined
       pongTimer = undefined
     }
@@ -38,7 +42,10 @@ export function useRealtimeChannel<T>(path: string, onMessage: (message: T) => v
       if (stopped) return
       setStatus('reconnecting')
       window.clearTimeout(timer)
-      timer = window.setTimeout(connect, Math.min(15_000, 1000 * 2 ** Math.min(retry++, 4)))
+      timer = window.setTimeout(
+        connect,
+        Math.min(15_000, 1000 * 2 ** Math.min(retry++, 4)) + Math.random() * 750,
+      )
     }
     const send = (current: WebSocket, type: 'ping' | 'sync') => {
       if (current.readyState !== WebSocket.OPEN) return
@@ -60,13 +67,12 @@ export function useRealtimeChannel<T>(path: string, onMessage: (message: T) => v
       socket = current
       current.onopen = () => {
         if (stopped || socket !== current) return
-        const token = getSession()?.token
-        if (token) current.send(JSON.stringify({ type: 'auth', token }))
-        setStatus('open')
-        heartbeat = window.setInterval(() => {
-          send(current, 'ping')
-          pongTimer = window.setTimeout(() => current.close(4000, 'Heartbeat timeout'), 10_000)
-        }, 20_000)
+        if (!token) {
+          current.close(4401, 'Chưa đăng nhập')
+          return
+        }
+        current.send(JSON.stringify({ type: 'auth', token }))
+        authTimer = window.setTimeout(() => current.close(4000, 'Auth timeout'), 12_000)
       }
       current.onmessage = (event: MessageEvent<string>) => {
         if (stopped || socket !== current) return
@@ -78,7 +84,15 @@ export function useRealtimeChannel<T>(path: string, onMessage: (message: T) => v
           current.close(4002, 'Invalid JSON')
           return
         }
-        if (message.type === 'auth_ok') return
+        if (message.type === 'auth_ok') {
+          window.clearTimeout(authTimer)
+          setStatus('open')
+          heartbeat = window.setInterval(() => {
+            send(current, 'ping')
+            pongTimer = window.setTimeout(() => current.close(4000, 'Heartbeat timeout'), 10_000)
+          }, 20_000)
+          return
+        }
         if (message.type === 'pong') {
           window.clearTimeout(pongTimer)
           pongTimer = undefined
@@ -92,7 +106,7 @@ export function useRealtimeChannel<T>(path: string, onMessage: (message: T) => v
       current.onclose = (event) => {
         if (stopped || socket !== current) return
         clearHeartbeat()
-        if ([1008, 1009, 4401, 4403, 4404].includes(event.code)) {
+        if ([1008, 1009, 4401, 4403, 4404, 4429].includes(event.code)) {
           terminal = true
           setStatus('closed')
           return
@@ -121,7 +135,7 @@ export function useRealtimeChannel<T>(path: string, onMessage: (message: T) => v
       document.removeEventListener('visibilitychange', resume)
       socket?.close()
     }
-  }, [path])
+  }, [path, token])
 
   return status
 }

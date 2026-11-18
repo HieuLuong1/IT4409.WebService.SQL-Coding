@@ -1,0 +1,244 @@
+.qx-join-room {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 1fr);
+  gap: 28px;
+  align-items: center;
+  margin-bottom: 24px;
+  border-top: 3px solid var(--color-primary);
+}
+.qx-join-room p {
+  margin-bottom: 0;
+}
+.qx-join-controls {
+  display: flex;
+  gap: 12px;
+  align-items: end;
+}
+.qx-join-controls > input {
+  width: 100%;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--color-line);
+  border-radius: 7px;
+  background: #fff;
+  font: inherit;
+}
+.qx-join-controls > .qx-btn {
+  flex-shrink: 0;
+}
+.qx-inline-error {
+  color: var(--color-primary);
+  font-size: 13px;
+}
+.qx-student-session,
+.qx-results-panel,
+.qx-activity-panel {
+  margin-bottom: 24px;
+}
+.qx-statistics-filter {
+  display: flex;
+  align-items: end;
+  gap: 12px;
+}
+.qx-statistics-filter select {
+  max-width: 320px;
+}
+.qx-analytics-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  margin-bottom: 24px;
+}
+.qx-score-chart {
+  display: flex;
+  gap: 16px;
+  height: 190px;
+  margin: 24px 0;
+}
+.qx-score-column {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.qx-score-column > strong {
+  font-size: 13px;
+  color: var(--color-muted);
+}
+.qx-score-column > div {
+  flex: 1;
+  width: 100%;
+  max-width: 56px;
+  display: flex;
+  align-items: end;
+  border-bottom: 1px solid var(--color-line);
+}
+.qx-score-column > div > span {
+  width: 100%;
+  min-height: 2px;
+  background: var(--color-primary);
+  border-radius: 5px 5px 0 0;
+}
+.qx-score-column > small {
+  white-space: nowrap;
+  color: var(--color-muted);
+  font-size: 11px;
+}
+.qx-score-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  border-top: 1px solid var(--color-line);
+  padding-top: 16px;
+  font-size: 12px;
+  color: var(--color-muted);
+}
+.qx-score-summary b {
+  display: block;
+  margin-top: 5px;
+  color: var(--color-ink);
+}
+.qx-capacity-number {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: baseline;
+  margin: 20px 0 28px;
+  color: var(--color-muted);
+}
+.qx-capacity-number strong {
+  font-size: 44px;
+  line-height: 1;
+  color: var(--color-primary);
+}
+.qx-capacity-number span {
+  font-size: 13px;
+}
+.qx-cell-note {
+  display: block;
+  margin-top: 5px;
+  color: var(--color-muted);
+  font-size: 11px;
+}
+.qx-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 20px;
+  color: var(--color-muted);
+  font-size: 12px;
+}
+.qx-pagination > div {
+  display: flex;
+  gap: 8px;
+}
+.qx-activity-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.qx-activity-list li {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--color-line);
+}
+.qx-activity-list li:last-child {
+  border-bottom: 0;
+}
+.qx-activity-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  color: var(--color-primary);
+  background: var(--color-soft);
+}
+.qx-activity-list li > div {
+  flex: 1;
+  min-width: 0;
+}
+.qx-activity-list strong {
+  font-size: 13px;
+}
+.qx-activity-list p {
+  margin: 5px 0 0;
+  font-size: 12px;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+.qx-activity-list time {
+  color: var(--color-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.qx-grade-form {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.qx-grade-form input {
+  width: 82px;
+  padding: 8px;
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  font: inherit;
+}
+.qx-grade-form .qx-btn {
+  padding: 7px 10px;
+}
+.qx-table:has(.qx-grade-form),
+.qx-table:has(th:nth-child(6)) {
+  min-width: 1100px;
+}
+@media (max-width: 1000px) {
+  .qx-analytics-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 760px) {
+  .qx-join-room {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .qx-statistics-filter {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .qx-statistics-filter .qx-field-label {
+    flex: 1;
+    min-width: 160px;
+  }
+  .qx-statistics-filter select {
+    max-width: none;
+    width: 100%;
+  }
+  .qx-activity-list li {
+    flex-wrap: wrap;
+  }
+  .qx-activity-list time {
+    margin-left: 50px;
+    width: 100%;
+  }
+}
+@media (max-width: 420px) {
+  .qx-join-controls {
+    flex-wrap: wrap;
+  }
+  .qx-join-controls > .qx-btn {
+    width: 100%;
+    justify-content: center;
+  }
+  .qx-score-chart {
+    gap: 8px;
+  }
+  .qx-pagination {
+    flex-wrap: wrap;
+  }
+}

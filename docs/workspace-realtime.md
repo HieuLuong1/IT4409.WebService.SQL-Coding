@@ -1,94 +1,122 @@
-# WebSocket cho phòng và bài nộp SQL
+# WebSocket, vào phòng bằng mã và thống kê
 
-WebSocket được tích hợp vào module workspace đang đọc/ghi PostgreSQL. Không có server
-demo, dữ liệu RAM thay thế database, tài khoản giả hoặc điểm giả. REST vẫn tạo lượt làm
-và lưu câu trả lời; WebSocket thông báo sau khi commit thành công.
+## Luồng sử dụng
 
-## Kết nối
+Sinh viên đăng nhập, mở **Phòng học** và nhập mã tại **Vào phòng bằng mã**. Server lấy tài khoản
+sinh viên từ JWT, tìm mã không phân biệt hoa/thường và kiểm tra trạng thái/lịch phòng. Phòng riêng
+không xuất hiện trong danh sách của người chưa tham gia; mã, đề và SQL đáp án không được tiết lộ
+cho người chưa có quyền. API của sinh viên chỉ trả bài làm của chính mình.
 
-| Endpoint | Công dụng |
+Sau khi tham gia, mỗi lượt vẫn dùng database sandbox riêng theo luồng hiện tại của dự án. Vào lại,
+reload hoặc reconnect dùng lại lượt đang làm, không tạo thêm database. Hai request vào cùng phòng
+của cùng sinh viên được khóa bằng PostgreSQL advisory transaction lock. Các sinh viên khác không
+bị tuần tự hóa bằng khóa ghi độc quyền toàn phòng.
+
+- Phòng thi (có thời lượng): mở lại lượt gần nhất, kể cả đã kết thúc để xem kết quả; không bắt đầu
+  lượt thi mới bằng cách tải lại trang hoặc xóa cache trình duyệt.
+- Phòng luyện tập: tiếp tục lượt đang làm; có thể bắt đầu lượt mới sau khi kết thúc lượt trước.
+- Giảng viên vẫn có thể dùng luồng chọn sinh viên để kiểm tra sandbox theo quyền đã có của dự án.
+- Máy chủ kiểm tra thời điểm bắt đầu/kết thúc và thời lượng khi chạy SQL/nộp câu trả lời.
+  Hạn làm là thời điểm sớm hơn giữa giờ kết thúc phòng và `bắt đầu lượt + thời lượng`.
+- **Nộp toàn bộ & kết thúc** giữ lịch sử bài nộp và dọn sandbox theo cơ chế hiện tại.
+  Chưa có tiến trình nền tự nộp/dọn tất cả sandbox khi hết giờ; bài trễ bị server từ chối.
+
+Giảng viên mở **Điểm & Hoạt động** (`/workspace/statistics`) để xem thống kê toàn hệ thống hoặc lọc
+một phòng. Chi tiết phòng có liên kết đến bảng thống kê của phòng, trạng thái trực tuyến và nút
+chấm/sửa điểm trong bảng bài nộp.
+
+## Có thể phục vụ bao nhiêu thí sinh cùng lúc?
+
+**Chưa có kết quả benchmark trên hạ tầng triển khai, nên chưa xác nhận được số thí sinh thi đồng
+thời an toàn.** Số kết nối WebSocket, số lượt thi đã lưu và số thao tác SQL đồng thời là ba đại lượng
+khác nhau. Không dùng một số cấu hình để khẳng định đã thử tải thành công.
+
+Các giới hạn mặc định của một process backend:
+
+| Biến môi trường | Mặc định | Phạm vi |
+|---|---:|---|
+| `WS_MAX_CONNECTIONS` | 1000 | Tổng socket đã xác thực, gồm sinh viên và giảng viên |
+| `WS_MAX_STUDENTS_PER_ROOM` | 200 | Tài khoản sinh viên khác nhau đang mở socket kênh một phòng |
+| `WS_QUEUE_SIZE` | 64 | Thông báo chờ tối đa cho mỗi socket |
+| `SANDBOX_MAX_CONCURRENT_OPERATIONS` | 2 | Giới hạn thao tác sandbox có sẵn, gồm tạo bản sao/chạy SQL/dọn database |
+
+Có thể đặt các biến trong `backend/.env`. Một tài khoản mở nhiều tab cùng phòng chỉ tính một
+thí sinh trực tuyến, nhưng mỗi tab chiếm một socket trong giới hạn tổng. Tab danh sách phòng tính
+vào tổng kết nối, không tính là đang mở kênh của một phòng. Giới hạn WebSocket không hạn chế số
+thành viên/lượt làm trong database và không đảm bảo mọi sinh viên chạy SQL hoặc tạo sandbox đồng
+loạt thành công. Các thao tác sandbox còn có khóa riêng theo database; khi bận API trả 429/409 để
+thử lại. Tăng giới hạn realtime không tăng khả năng xử lý SQL.
+
+Màn hình thống kê và `GET /workspace/realtime/metrics` hiển thị số kết nối hiện tại, đỉnh kết nối,
+số sinh viên trực tuyến, giới hạn từng phòng, giới hạn thao tác sandbox và số socket chậm bị ngắt.
+`benchmarkedCapacity` luôn là `null` trong bản này. Các số đo đỉnh/mức hiện diện mất khi process
+khởi động lại; dữ liệu điểm và lịch sử nghiệp vụ được giữ trong PostgreSQL.
+
+Để công bố mức phục vụ thực tế, cần đo trên đúng CPU/RAM/network/proxy/PostgreSQL triển khai với
+nhiều tài khoản riêng: vào phòng đồng loạt, clone sandbox, làm bài, chạy SQL, nộp bài và reconnect.
+Theo dõi độ trễ p95, lỗi 429/409/5xx, pool kết nối DB, tài nguyên sandbox và độ trễ thông báo.
+Không chạy benchmark hoặc bộ test tải trong thay đổi này.
+
+## Cơ chế WebSocket
+
+- `/api/v1/workspace/ws`: danh sách phòng hoặc dashboard.
+- `/api/v1/workspace/rooms/{room_id}/ws`: một phòng đã tham gia (hoặc giảng viên/admin).
+- Client gửi tin đầu tiên `{"type":"auth","token":"<JWT>"}` trong 10 giây. Không đặt token trên URL.
+  Server kiểm tra Origin, JWT và quyền phòng trước khi đăng ký; không giữ DB connection suốt
+  vòng đời socket. JWT hết hạn thì socket bị đóng.
+- Server gửi `auth_ok`, tiếp theo là `workspace_ready` hoặc `room_snapshot`. Snapshot/REST là
+  nguồn trạng thái; heartbeat/reconnect không tạo lượt mới hay tự gửi lại câu trả lời.
+- REST commit dữ liệu trước. Background task phát thông báo tới giảng viên và đúng sinh viên sở
+  hữu bài làm. Sinh viên không nhận sự kiện bài làm của các thí sinh khác, tránh tải broadcast N².
+- Mỗi socket có hàng đợi hữu hạn và một tác vụ gửi. Client chậm không giữ response nộp bài hoặc
+  tác vụ gửi của người khác; hàng đợi đầy thì đóng để reconnect và đọc lại trạng thái từ DB.
+- Frontend gộp thông báo dồn dập. Danh sách phòng chỉ tải số lượng lượt/bài nộp; chi tiết tải lịch sử
+  của đúng phòng, lọc theo tài khoản. Dashboard có phân trang và tải lại định kỳ.
+- Ping mỗi 20 giây, thiếu pong sau 10 giây thì reconnect. Server đóng socket im lặng sau 60 giây.
+  Reconnect lùi 1, 2, 4, 8, tối đa 15 giây cộng jitter. Trở lại tab/có mạng sẽ yêu cầu đồng bộ.
+- Chỉ nhận `ping` và `sync` sau xác thực; nghiệp vụ vẫn ghi qua REST.
+
+Sự kiện: `workspace_ready`, `catalog_changed`, `room_snapshot`, `room_created`, `room_updated`,
+`room_deleted`, `attempt_started`, `attempt_finished`, `submission_created`, `submission_graded`,
+`presence_changed`, `pong`, `error`. Chỉ giảng viên/admin nhận danh sách ID trong `presence_changed`.
+Hiện diện dựa trên socket, không dựa trên số lượt làm đã lưu. Ngắt mạng đột ngột có độ trễ đến timeout
+trước khi chuyển ngoại tuyến. Nhiều tab cùng tài khoản được gộp theo sinh viên.
+
+Close code: `4401` chưa đăng nhập/hết hạn; `4403` sai quyền/Origin; `4404` không có phòng; `4429`
+đạt giới hạn cấu hình; `1009` payload quá lớn; `1013` lỗi tạm thời/client chậm. Client không retry vô
+hạn các lỗi quyền hoặc 4429. Khi có chỗ trống, tải lại trang để thử kết nối.
+
+**Chạy một worker/instance backend.** Docker đã có `--workers 1`. Hub và hiện diện nằm trong RAM
+của process; nhiều worker cần bus sự kiện và kho hiện diện TTL dùng chung trước khi mở rộng.
+[Tài liệu FastAPI về giới hạn hub trong bộ nhớ](https://fastapi.tiangolo.com/advanced/websockets/).
+
+## Điểm và hoạt động
+
+- Giảng viên chấm điểm thủ công từ 0 tới điểm tối đa của câu; chưa tích hợp chấm SQL tự động.
+- Thống kê lấy câu hỏi qua `database_id` của lượt làm theo cấu trúc mới của nhóm. Các phòng cùng
+  database dùng chung ngân hàng câu hỏi, nhưng điểm/bài nộp vẫn gắn riêng theo lượt/phòng.
+- Mỗi cặp `attempt_id + question_id` chỉ tính bài nộp mới nhất theo `submitted_at, submission_id`.
+  Nộp lại tạo câu trả lời chưa chấm; điểm cũ không được cộng lần nữa hay giữ làm điểm mới.
+- `score = NULL` là chưa chấm. Điểm tạm tính chỉ cộng các câu đã chấm và có nhãn riêng. Không lấy
+  `practice_attempts.total_score` mặc định 0 làm bằng chứng rằng một lượt đã được chấm.
+- Trung bình, cao nhất, xếp hạng, phân bố và tỉ lệ đạt từ 5/10 chỉ tính lượt đã chấm đủ các câu,
+  có tổng điểm tối đa lớn hơn 0. Điểm được quy đổi `điểm / tổng điểm tối đa × 10` để so sánh.
+- Hoạt động lấy từ bản ghi thật: tạo phòng, tham gia, bắt đầu lượt, kết thúc lượt và nộp câu trả lời.
+  Không suy đoán người tạo phòng, thời gian chấm, đăng nhập hay sửa/xóa vì schema chưa có audit log.
+- Thay đổi trực tiếp trong DB không phát thông báo; nút Làm mới/tải định kỳ vẫn đọc dữ liệu mới.
+
+## API bổ sung
+
+Các đường dẫn dưới `/api/v1/workspace`:
+
+| API | Quyền |
 |---|---|
-| `/api/v1/workspace/ws` | Theo dõi thay đổi khi đang xem danh sách phòng, database hoặc câu hỏi |
-| `/api/v1/workspace/rooms/{room_id}/ws` | Theo dõi riêng một phòng có trong PostgreSQL |
+| `POST /join` với `{"code":"QX-..."}` | Sinh viên đang đăng nhập |
+| `PUT /submissions/{id}/grade` với `{"score":2.5}` | Giảng viên/admin |
+| `GET /analytics?room_id=&page=1&page_size=25` | Giảng viên/admin |
+| `GET /activities?room_id=&page=1&page_size=25` | Giảng viên/admin |
+| `GET /realtime/metrics` | Giảng viên/admin |
 
-Mỗi tab workspace mở một kết nối. Chuyển sang trang chi tiết/làm bài sẽ đóng kết nối cũ
-và mở kết nối theo phòng đó. Server không gửi sự kiện của phòng khác vào kênh phòng.
-Đường dẫn `/api/v1/rooms/ws` cũ vẫn là module mẫu, không dùng cho dữ liệu workspace.
-
-Frontend dùng `VITE_API_BASE_URL` hiện có, tự đổi HTTP/HTTPS thành WS/WSS. Local dùng
-Vite proxy `/api` với `ws: true`. Không cần thêm env hoặc thư viện Socket.IO.
-
-## Sự kiện server gửi
-
-Mọi sự kiện có `type`, `roomId` (chuỗi hoặc null), `occurredAt` (ISO UTC), `data`.
-
-| `type` | Khi nào | `data` |
-|---|---|---|
-| `workspace_ready` | Kết nối kênh danh sách hoặc yêu cầu đồng bộ | null; client tải danh sách mới qua REST |
-| `room_snapshot` | Kết nối/kết nối lại kênh phòng hoặc yêu cầu đồng bộ | Room đọc từ PostgreSQL, gồm `attempts` và `submissions` |
-| `room_created` | Tạo phòng thành công | null |
-| `room_updated` | Sửa phòng/câu hỏi/schema hoặc trạng thái phòng thành công | null |
-| `room_deleted` | Xóa phòng thành công | null |
-| `attempt_started` | API vào phòng đã commit lượt làm | `id`, `roomId`, `userId` của lượt làm |
-| `submission_created` | API nộp câu trả lời đã commit | `submissionId`, `attemptId`, `questionId`, `userId` |
-| `pong` | Nhận ping | null |
-| `error` | Tin nhắn sai hoặc không lấy được snapshot | Object có `message` |
-
-Các sự kiện thay đổi chỉ báo rằng dữ liệu đã thay đổi, không phải lệnh ghi đè toàn bộ
-trạng thái phía client. Client lấy dữ liệu mới qua REST; các lần tải được gộp và chạy
-tuần tự, có lượt tải tiếp theo nếu xuất hiện sự kiện trong lúc GET đang chạy. Snapshot
-được dùng để cập nhật phòng và tiếp tục đối chiếu với REST để tránh snapshot đang đọc
-ghi đè một commit mới hơn.
-
-Các client chỉ nhận dữ liệu đã commit. API bị từ chối/rollback không phát thông báo
-thành công. Lỗi phát thông báo không biến bài đã lưu thành lỗi nộp; client kết nối lại
-sẽ đọc trạng thái thực từ database. Cơ chế này không phải hàng đợi sự kiện bền vững.
-Việc phát chạy bằng background task sau response, để kết nối chậm của client khác
-không giữ lại response nộp bài của sinh viên.
-
-## Tin nhắn client gửi
-
-- `{"type":"ping"}`: nhận `pong`; hook gửi mỗi 20 giây, thiếu phản hồi sau 10 giây sẽ
-  đóng kết nối và thử nối lại.
-- `{"type":"sync"}`: xin snapshot mới của phòng, hoặc nhận `workspace_ready` để tải
-  lại danh sách.
-
-Không gửi `join_room`/`submit` để ghi dữ liệu qua socket. Dùng API hiện có:
-
-- `POST /api/v1/workspace/rooms/{room_id}/attempts`.
-- `POST /api/v1/workspace/attempts/{attempt_id}/submissions`.
-
-Hook tự kết nối lại với thời gian chờ 1, 2, 4, 8, tối đa 15 giây; khi trình duyệt có
-mạng lại hoặc quay lại tab, nó cũng yêu cầu đồng bộ. Reconnect không tạo thêm lượt làm
-hoặc gửi lại bài nộp. Bản nháp và lượt làm trong component đang mở không bị reset.
-
-Origin không được cho phép bị từ chối ngay lúc handshake (HTTP 403). Sau khi kết nối,
-phòng không tồn tại dùng close code 4404; lỗi database tạm thời dùng 1013 để client thử
-lại. Tin nhắn không hợp lệ trả `error`; payload quá 4096 ký tự đóng với 1009, frame nhị
-phân đóng với 1003. Các close code từ chối cố định 1008/1009/4401/4403/4404 không được
-retry liên tục. Trình duyệt không cung cấp HTTP status của handshake thất bại cho
-JavaScript; cần kiểm tra URL và `CORS_ORIGINS` nếu kết nối liên tục bị từ chối.
-
-## Dữ liệu và giao diện
-
-REST Room bổ sung `attempts`: ID lượt/phòng/sinh viên, tên sinh viên, ID database,
-thời điểm bắt đầu, số bài nộp và thời điểm nộp gần nhất. Response nộp câu trả lời bổ sung
-`roomId`, giữ nguyên `id` và `message`.
-
-Trang chi tiết phòng hiển thị các lượt làm thực và lịch sử bài nộp; chúng tự cập nhật
-khi client khác vào phòng hoặc nộp câu trả lời. Đây là dữ liệu đã lưu, không phải trạng
-thái online: một lượt làm không chứng minh sinh viên vẫn đang mở trình duyệt. Nộp một
-câu trả lời cũng không có nghĩa đã kết thúc cả bài thi.
-
-## Ranh giới tích hợp
-
-- Chưa có module xác thực/phân quyền. WebSocket tuân theo phạm vi truy cập hiện tại của
-  REST workspace, kiểm tra Origin nhưng không coi Origin hay `userId` là xác thực.
-  Khi tích hợp module auth, phải bảo vệ cả REST lẫn socket theo cùng quyền truy cập;
-  không được coi bản hiện tại là hệ thống thi công khai đã có phân quyền.
-- Không thực thi/chấm SQL, đếm vi phạm, tự kết thúc bài thi hoặc thay đổi schema SQL.
-- Chỉ chạy một process/worker backend: hub lưu kết nối trong bộ nhớ. Nhiều worker hoặc
-  nhiều instance cần bus phát sự kiện chung trước khi triển khai.
-- Thay đổi dữ liệu trực tiếp bằng SQL/Supabase dashboard không tự phát sự kiện; thông
-  báo hiện được phát từ các API ghi của workspace. Kết nối lại/`sync` vẫn đọc dữ liệu DB.
-- Không cần chạy migration hay nạp lại `setup.sql`/`mockdata.sql` cho thay đổi này.
+Các API database, ngân hàng câu hỏi, chạy SQL và kết thúc sandbox hiện có được giữ lại.
+Không tạo/sửa bảng, không chạy migration hoặc nạp lại schema/dữ liệu chung. TIMESTAMP cũ được hiểu
+là giờ DB; API trả offset, frontend gửi lịch kèm timezone và backend đổi về timezone DB trước khi lưu.

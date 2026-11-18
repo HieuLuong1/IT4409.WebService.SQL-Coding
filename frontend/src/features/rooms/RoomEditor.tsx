@@ -7,6 +7,13 @@ import { blankDesign, downloadDesign } from './design'
 import type { RoomDesign } from './design'
 import { Icon } from '@/components/queryx/Icon'
 
+function localDateTime(value: string | null) {
+  if (!value) return null
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}T${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+}
+
 export function RoomEditor({
   initial,
   initialStep = 0,
@@ -21,7 +28,11 @@ export function RoomEditor({
   onSave: (room: Room, design: RoomDesign) => Promise<boolean>
 }) {
   const scrollBody = useRef<HTMLDivElement>(null)
-  const [draft, setDraft] = useState<Room>(() => structuredClone(initial))
+  const [draft, setDraft] = useState<Room>(() => ({
+    ...structuredClone(initial),
+    startsAt: localDateTime(initial.startsAt),
+    endsAt: localDateTime(initial.endsAt),
+  }))
   const [design, setDesign] = useState<RoomDesign>(() => structuredClone(initialDesign))
   const designPayload = (): RoomDesign => ({
     ...design,

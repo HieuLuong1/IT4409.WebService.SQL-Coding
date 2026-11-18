@@ -6,9 +6,9 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.modules.auth.dependencies import CurrentUser, TeacherUser
+from app.modules.auth.dependencies import CurrentUser, StudentUser, TeacherUser
 from app.modules.users.models import Role
-from app.modules.workspace import service
+from app.modules.workspace import analytics, service
 from app.modules.workspace.realtime import publish_change
 from app.modules.workspace.schemas import (
     BankQuestionCreate,
@@ -16,6 +16,8 @@ from app.modules.workspace.schemas import (
     DatabaseCreate,
     DatabaseInput,
     DatabaseQuery,
+    GradeInput,
+    JoinByCodeInput,
     JoinInput,
     PreviewInput,
     QuestionInput,
@@ -134,7 +136,10 @@ def join(
 ):
     data = data.model_copy(update={"userId": effective_user(user, data.userId)})
     attempt = execute(db, lambda: service.join_room(db, room_id, data))
-    background_tasks.add_task(publish_change, "attempt_started", room_id, attempt)
+    if not attempt.get("resumed"):
+        background_tasks.add_task(
+            publish_change, "attempt_started", room_id, attempt, int(attempt["userId"])
+        )
     return attempt
 
 
@@ -149,7 +154,11 @@ def submit(
     data = data.model_copy(update={"userId": effective_user(user, data.userId)})
     result = execute(db, lambda: service.submit(db, attempt_id, data))
     background_tasks.add_task(
-        publish_change, "submission_created", int(result["roomId"]), {"submissionId": result["id"]}
+        publish_change,
+        "submission_created",
+        int(result["roomId"]),
+        {"submissionId": result["id"], "attemptId": str(attempt_id)},
+        int(result["userId"]),
     )
     return result
 
@@ -177,7 +186,9 @@ def finish(
     result = execute(
         db, lambda: service.finish_attempt(db, attempt_id, effective_user(user, data.userId))
     )
-    background_tasks.add_task(publish_change, "attempt_started", int(result["roomId"]), result)
+    background_tasks.add_task(
+        publish_change, "attempt_finished", int(result["roomId"]), result, int(result["userId"])
+    )
     return result
 
 
@@ -255,3 +266,52 @@ def use_question(
 @router.post("/questions/{question_id}/preview")
 def preview_question(question_id: int, data: DatabaseQuery, db: Db, user: TeacherUser):
     return execute(db, lambda: service.preview_question(db, question_id, data.query))
+
+
+@router.post("/join")
+def join_by_code(
+    data: JoinByCodeInput, db: Db, user: StudentUser, background_tasks: BackgroundTasks
+):
+    result = execute(db, lambda: service.join_by_code(db, data.code, user.user_id))
+    if not result.get("resumed"):
+        background_tasks.add_task(
+            publish_change, "attempt_started", int(result["roomId"]), result, user.user_id
+        )
+    return result
+
+
+@router.put("/submissions/{submission_id}/grade")
+def grade_submission(
+    submission_id: int,
+    data: GradeInput,
+    db: Db,
+    user: TeacherUser,
+    background_tasks: BackgroundTasks,
+):
+    result = execute(db, lambda: service.grade_submission(db, submission_id, data.score))
+    background_tasks.add_task(
+        publish_change, "submission_graded", int(result["roomId"]), result, int(result["userId"])
+    )
+    return result
+
+
+@router.get("/analytics")
+def statistics(
+    db: Db,
+    user: TeacherUser,
+    room_id: int | None = Query(default=None, gt=0),
+    page: int = Query(default=1, ge=1, le=1000000),
+    page_size: int = Query(default=25, ge=1, le=100),
+):
+    return execute(db, lambda: analytics.statistics(db, room_id, page, page_size))
+
+
+@router.get("/activities")
+def activities(
+    db: Db,
+    user: TeacherUser,
+    room_id: int | None = Query(default=None, gt=0),
+    page: int = Query(default=1, ge=1, le=1000000),
+    page_size: int = Query(default=25, ge=1, le=100),
+):
+    return execute(db, lambda: analytics.activities(db, room_id, page, page_size))

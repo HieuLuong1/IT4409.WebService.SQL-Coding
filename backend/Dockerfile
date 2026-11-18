@@ -15,4 +15,4 @@ RUN useradd --create-home --uid 10001 appuser \
 USER appuser
 EXPOSE 8000
 # Dùng schema Supabase hiện có; không tự chạy migration khi khởi động.
-CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips=${FORWARDED_ALLOW_IPS:-127.0.0.1}"]
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1 --proxy-headers --forwarded-allow-ips=${FORWARDED_ALLOW_IPS:-127.0.0.1}"]

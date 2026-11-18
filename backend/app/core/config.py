@@ -19,6 +19,10 @@ class Settings(BaseSettings):
     sandbox_admin_database_url: str = ""
     sandbox_admin_password: str = ""
     sandbox_max_concurrent_operations: int = Field(default=2, ge=1, le=32)
+    # Giới hạn bảo vệ realtime của một process, không phải số đo sức tải thực tế.
+    ws_max_connections: int = Field(default=1000, ge=1, le=100000)
+    ws_max_students_per_room: int = Field(default=200, ge=1, le=100000)
+    ws_queue_size: int = Field(default=64, ge=4, le=1024)
 
     # Xác thực (module auth)
     jwt_secret_key: str = ""

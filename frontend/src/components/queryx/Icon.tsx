@@ -1,5 +1,7 @@
 import type { CSSProperties } from 'react'
 const paths: Record<string, string> = {
+  chart: 'M3 3v18h18 M7 16v-4 M12 16V7 M17 16v-7',
+  activity: 'M2 12h5l3-8 4 16 3-8h5',
   refresh: 'M20 7v5h-5 M4 17v-5h5 M6 7a7 7 0 0 1 12-2l2 3 M4 16l2 3a7 7 0 0 0 12-2',
   grid: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   room: 'M4 21V3h12v18 M1 21h21 M8 7h4 M8 11h4 M8 15h4 M18 8h3v13',

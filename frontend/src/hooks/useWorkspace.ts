@@ -12,5 +12,7 @@ export interface Workspace {
   loading: boolean
   search: string
   student: boolean
+  realtimeVersion?: number
+  presence?: Record<string, { onlineUserIds: string[]; connections: number; studentLimit: number }>
 }
 export const useWorkspace = () => useOutletContext<Workspace>()
