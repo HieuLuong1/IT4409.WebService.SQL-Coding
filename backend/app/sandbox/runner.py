@@ -66,18 +66,20 @@ def credentials(name):
 
 
 @contextmanager
-def operation(name):
+def operation(name, read_only=False):
     if not SLOTS.acquire(blocking=False):
         raise HTTPException(429, "Docker đang bận. Hãy thử lại sau.")
     try:
         with psycopg.connect(**admin_options(), autocommit=True) as admin:
             key = int.from_bytes(hashlib.sha256(name.encode()).digest()[:8], "big", signed=True)
-            if not admin.execute("SELECT pg_try_advisory_lock(%s)", (key,)).fetchone()[0]:
+            lock = "pg_try_advisory_lock_shared" if read_only else "pg_try_advisory_lock"
+            unlock = "pg_advisory_unlock_shared" if read_only else "pg_advisory_unlock"
+            if not admin.execute(f"SELECT {lock}(%s)", (key,)).fetchone()[0]:
                 raise HTTPException(409, "Database đang được dùng. Hãy thử lại sau.")
             try:
                 yield admin
             finally:
-                admin.execute("SELECT pg_advisory_unlock(%s)", (key,))
+                admin.execute(f"SELECT {unlock}(%s)", (key,))
     except psycopg.OperationalError as exc:
         if exc.sqlstate and not exc.sqlstate.startswith("08"):
             raise HTTPException(

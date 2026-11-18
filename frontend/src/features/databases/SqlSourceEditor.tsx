@@ -39,8 +39,8 @@ export function SqlSourceEditor({
       <div className="qx-draft-notice">
         <Icon name="edit" size={15} />
         <span>
-          <strong>Cấu hình DB đầu vào</strong> · Được thực thi trên PostgreSQL Docker khi lưu phòng;
-          Supabase chỉ lưu tên DB mẫu.
+          <strong>Cấu hình DB đầu vào</strong> · Được thực thi trên PostgreSQL Docker khi tạo
+          database; Supabase chỉ lưu tên DB mẫu.
         </span>
       </div>
       {error && (

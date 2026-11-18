@@ -61,11 +61,15 @@ createRoot(document.getElementById('root')!).render(
       locale={viVN}
       theme={{
         token: {
-          colorPrimary: '#b61024',
-          colorError: '#b61024',
+          colorPrimary: '#b91c1c',
+          colorError: '#b91c1c',
+          colorText: '#18181b',
+          colorTextSecondary: '#57534e',
+          colorBorder: '#e7e5e4',
           borderRadius: 8,
           controlHeight: 40,
-          fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+          fontFamily: "'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+          fontSize: 14,
         },
       }}
     >

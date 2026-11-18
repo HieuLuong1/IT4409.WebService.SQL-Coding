@@ -7,6 +7,7 @@ from pathlib import Path
 from fastapi import HTTPException
 
 from app.sandbox import runner
+from app.sandbox.measure import measure_storage
 from app.sandbox.samples import SAMPLE_DIRECTORY, load_sample, require_local
 
 
@@ -19,10 +20,17 @@ def main():
     )
     load = commands.add_parser("load-sample", help="Load a named SQL fixture into local Docker")
     load.add_argument("name")
+    measure = commands.add_parser(
+        "measure-storage", help="Measure disk usage with temporary local DBs"
+    )
+    measure.add_argument("--rows", type=int, nargs="+", default=[1000, 10000, 100000])
+    measure.add_argument("--clones", type=int, nargs="+", default=[1, 5])
+    measure.add_argument("--output", type=Path, required=True)
     create = commands.add_parser(
         "create-template", help="Create a physical template, never overwrite"
     )
     create.add_argument("name")
+    create.add_argument("--local", action="store_true", help="Refuse non-local/production servers")
     create.add_argument("--ddl", type=Path)
     create.add_argument("--seed", type=Path)
     args = parser.parse_args()
@@ -38,7 +46,12 @@ def main():
             print("Không ghi hay thay đổi Supabase.")
         elif args.command == "load-sample":
             print(load_sample(args.name))
+        elif args.command == "measure-storage":
+            path = measure_storage(args.rows, args.clones, args.output)
+            print(f"Đã lưu số đo: {path}. DB thử đã được dọn; không ghi Supabase.")
         else:
+            if args.local:
+                require_local()
             if not re.fullmatch(r"[a-z_][a-z0-9_]{0,62}", args.name):
                 parser.error("Tên DB cần chữ thường/số/gạch dưới, tối đa 63 ký tự.")
             runner.create_template(

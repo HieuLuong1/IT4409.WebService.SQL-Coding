@@ -22,7 +22,7 @@ export function RoomDetail() {
         <Icon name="back" size={15} />
         Danh sách phòng
       </Link>
-      <div className="qx-page-heading">
+      <div className="qx-page-heading workspace-heading">
         <div>
           <div className="qx-breadcrumb">
             <b>{room.code}</b>
@@ -41,7 +41,7 @@ export function RoomDetail() {
       </div>
       <section className="qx-panel qx-room-design-summary">
         <div className="qx-panel-heading">
-          <h2>Bản thiết kế phòng</h2>
+          <h2>Thông tin phòng</h2>
           <button
             className="qx-btn"
             onClick={() => downloadDesign(room.code, { room, design: design || null })}
@@ -133,9 +133,12 @@ export function RoomDetail() {
               Câu hỏi <small>{room.questions.length}</small>
             </h2>
             {canManage && (
-              <button className="qx-btn primary" onClick={() => editRoom(room, 2)}>
+              <Link
+                className="qx-btn primary"
+                to={`/workspace/resources?view=questions${room.databases[0] ? `&database=${room.databases[0].id}` : ''}`}
+              >
                 Quản lý câu hỏi
-              </button>
+              </Link>
             )}
           </div>
           <div className="qx-detail-questions">

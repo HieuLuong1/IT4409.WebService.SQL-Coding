@@ -1,3 +1,4 @@
+import { DropdownSelect } from '@/components/queryx/DropdownSelect'
 import { useState } from 'react'
 import { Modal } from 'antd'
 import { Icon } from '@/components/queryx/Icon'
@@ -56,7 +57,7 @@ export function DatabaseEditor({
           name,
           source.ddl,
           source.seed,
-          "SELECT table_name FROM information_schema.tables WHERE table_schema NOT IN ('pg_catalog','information_schema') ORDER BY table_name",
+          "SELECT table_schema, table_name FROM information_schema.tables WHERE table_schema NOT IN ('pg_catalog','information_schema') ORDER BY table_schema, table_name",
         ),
       )
     } catch (e) {
@@ -143,15 +144,20 @@ export function DatabaseEditor({
 export function QuestionEditor({
   initial,
   databases,
+  databaseLocked = false,
+  questions = [],
   onClose,
   onSaved,
 }: {
   initial: Question
   databases: PracticeDatabase[]
+  questions?: Question[]
+  databaseLocked?: boolean
   onClose: () => void
   onSaved: () => void
 }) {
   const [draft, setDraft] = useState(() => structuredClone(initial))
+  const isNew = initial.id.startsWith('new-')
   const databaseId = draft.databaseId || ''
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -160,7 +166,7 @@ export function QuestionEditor({
     setBusy(true)
     setError('')
     try {
-      const response = await workspaceApi.questionPreview(draft.id, draft.referenceSql)
+      const response = await workspaceApi.questionPreview(draft)
       if (response.truncated) return setError('Kết quả vượt 500 dòng. Hãy thu hẹp truy vấn.')
       setDraft({ ...draft, expectedResult: { columns: response.columns, rows: response.rows } })
     } catch (e) {
@@ -170,6 +176,15 @@ export function QuestionEditor({
     }
   }
   async function save() {
+    if (isNew && !databaseId) return setError('Hãy chọn database của câu hỏi.')
+    if (
+      !Number.isFinite(draft.points) ||
+      draft.points < 0 ||
+      draft.points > 999.99 ||
+      !Number.isInteger(draft.order) ||
+      draft.order < 1
+    )
+      return setError('Điểm từ 0 đến 999.99 và thứ tự phải là số nguyên dương.')
     if (!draft.content.trim() || !draft.referenceSql.trim())
       return setError('Hãy nhập nội dung câu hỏi và SQL đáp án.')
     setBusy(true)
@@ -234,14 +249,67 @@ export function QuestionEditor({
               </label>
               <label>
                 Database của câu hỏi
+                {isNew && !databaseLocked ? (
+                  <DropdownSelect
+                    aria-label="Database của câu hỏi"
+                    value={databaseId}
+                    disabled={busy}
+                    onChange={(value) =>
+                      setDraft({
+                        ...draft,
+                        databaseId: value,
+                        order:
+                          Math.max(
+                            0,
+                            ...questions.filter((q) => q.databaseId === value).map((q) => q.order),
+                          ) + 1,
+                        expectedResult: null,
+                      })
+                    }
+                  >
+                    <option value="">Chọn database</option>
+                    {databases.map((database) => (
+                      <option key={database.id} value={database.id}>
+                        {database.databaseName}
+                      </option>
+                    ))}
+                  </DropdownSelect>
+                ) : (
+                  <input
+                    readOnly
+                    value={
+                      databases.find((d) => d.id === databaseId)?.databaseName ||
+                      draft.databaseName ||
+                      'Chưa xác định database'
+                    }
+                  />
+                )}
+              </label>
+            </div>
+            <div className="qx-form-grid">
+              <label>
+                Thứ tự câu hỏi *
                 <input
-                  readOnly
-                  value={
-                    databases.find((d) => d.id === databaseId)?.databaseName ||
-                    draft.databaseName ||
-                    'Chưa xác định database'
+                  type="number"
+                  min={1}
+                  step={1}
+                  value={draft.order}
+                  onChange={(e) =>
+                    setDraft({ ...draft, order: Number(e.target.value), expectedResult: null })
                   }
                 />
+              </label>
+              <label>
+                Trạng thái câu hỏi
+                <DropdownSelect
+                  aria-label="Trạng thái câu hỏi"
+                  disabled={busy}
+                  value={draft.unlock ? 'open' : 'locked'}
+                  onChange={(value) => setDraft({ ...draft, unlock: value === 'open' })}
+                >
+                  <option value="open">Đã mở</option>
+                  <option value="locked">Đang khóa</option>
+                </DropdownSelect>
               </label>
             </div>
             {!databaseId && (
@@ -272,6 +340,10 @@ export function QuestionEditor({
                 Chạy SQL và dùng kết quả làm đáp án
               </button>
             </div>
+            <p className="qx-muted">
+              Chạy trên bản sao tạm của DB; các SQL đáp án đứng trước được chạy trước để hỗ trợ
+              chuỗi câu hỏi.
+            </p>
             <div className="qx-answer-preview">
               <h4>Kết quả mong đợi</h4>
               <ExpectedResult value={draft.expectedResult} />

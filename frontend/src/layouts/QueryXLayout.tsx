@@ -352,10 +352,7 @@ export function QueryXLayout() {
           onClose={() => setEditor(null)}
           onSave={async (room, design) => {
             const success = await saveRoom(room, design)
-            if (success)
-              void message.success(
-                'Đã lưu phòng và câu hỏi; DB mẫu được lưu trên PostgreSQL Docker.',
-              )
+            if (success) void message.success('Đã lưu phòng.')
             return success
           }}
         />

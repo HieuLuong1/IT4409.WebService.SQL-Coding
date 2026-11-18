@@ -1,7 +1,7 @@
 from collections.abc import Callable
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -12,6 +12,7 @@ from app.modules.workspace import service
 from app.modules.workspace.realtime import publish_change
 from app.modules.workspace.schemas import (
     BankQuestionCreate,
+    BankQuestionPreview,
     DatabaseCreate,
     DatabaseInput,
     DatabaseQuery,
@@ -22,7 +23,7 @@ from app.modules.workspace.schemas import (
     SubmissionInput,
     UseQuestionInput,
 )
-from app.sandbox import runner
+from app.sandbox import catalog, runner
 
 router = APIRouter()
 Db = Annotated[Session, Depends(get_db)]
@@ -93,6 +94,26 @@ def students(db: Db, user: TeacherUser):
 @router.get("/databases")
 def databases(db: Db, user: CurrentUser):
     return execute(db, lambda: service.databases(db))
+
+
+@router.get("/databases/{database_id}/inspect")
+def inspect_database(database_id: int, db: Db, user: TeacherUser):
+    template = execute(db, lambda: service.database_record(db, database_id))
+    return catalog.inspect(template["database_name"])
+
+
+@router.get("/databases/{database_id}/data")
+def database_data(
+    database_id: int,
+    db: Db,
+    user: TeacherUser,
+    schema: str = Query(default="public", min_length=1, max_length=63),
+    table: str = Query(min_length=1, max_length=63),
+    offset: int = Query(default=0, ge=0, le=1000000),
+    limit: int = Query(default=20, ge=1, le=100),
+):
+    template = execute(db, lambda: service.database_record(db, database_id))
+    return catalog.data_page(template["database_name"], schema, table, offset, limit)
 
 
 @router.post("/databases/{database_id}/run")
@@ -171,8 +192,23 @@ def bank_questions(db: Db, user: TeacherUser):
 
 
 @router.post("/questions", status_code=201)
-def create_question(data: BankQuestionCreate, db: Db, user: TeacherUser):
-    return execute(db, lambda: service.save_bank_question(db, data))
+def create_question(
+    data: BankQuestionCreate, db: Db, user: TeacherUser, background_tasks: BackgroundTasks
+):
+    result = execute(db, lambda: service.save_bank_question(db, data))
+    for room_id in execute(db, lambda: service.question_room_ids(db, int(result["id"]))):
+        background_tasks.add_task(publish_change, "room_updated", room_id)
+    return result
+
+
+@router.post("/questions/preview")
+def preview_bank_question(data: BankQuestionPreview, db: Db, user: TeacherUser):
+    return execute(
+        db,
+        lambda: service.preview_bank_question(
+            db, data.databaseId, data.query, data.order, data.questionId
+        ),
+    )
 
 
 @router.put("/questions/{question_id}")
@@ -184,14 +220,17 @@ def update_question(
     background_tasks: BackgroundTasks,
 ):
     result = execute(db, lambda: service.save_bank_question(db, data, question_id))
-    if result["roomId"]:
-        background_tasks.add_task(publish_change, "room_updated", int(result["roomId"]))
+    for room_id in execute(db, lambda: service.question_room_ids(db, question_id)):
+        background_tasks.add_task(publish_change, "room_updated", room_id)
     return result
 
 
 @router.delete("/questions/{question_id}")
-def delete_question(question_id: int, db: Db, user: TeacherUser):
+def delete_question(question_id: int, db: Db, user: TeacherUser, background_tasks: BackgroundTasks):
+    room_ids = execute(db, lambda: service.question_room_ids(db, question_id))
     execute(db, lambda: service.delete_bank_question(db, question_id))
+    for room_id in room_ids:
+        background_tasks.add_task(publish_change, "room_updated", room_id)
     return {"message": "Đã xóa câu hỏi."}
 
 

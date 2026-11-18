@@ -29,6 +29,13 @@ class BankQuestionCreate(QuestionInput):
     databaseId: int = Field(gt=0)
 
 
+class BankQuestionPreview(Payload):
+    databaseId: int = Field(gt=0)
+    query: str = Field(min_length=1, max_length=20000)
+    order: int = Field(ge=1)
+    questionId: int | None = Field(default=None, gt=0)
+
+
 class SqlSource(Payload):
     ddl: str = Field(default="", max_length=100000)
     seed: str = Field(default="", max_length=100000)
@@ -63,7 +70,7 @@ class RoomInput(Payload):
     startsAt: datetime | None = None
     endsAt: datetime | None = None
     databases: list[DatabaseInput] = Field(default_factory=list, max_length=1)
-    questions: list[QuestionInput] = Field(default_factory=list, max_length=200)
+    questions: list[QuestionInput] = Field(default_factory=list, max_length=0)
 
     @model_validator(mode="after")
     def validate_relations(self):

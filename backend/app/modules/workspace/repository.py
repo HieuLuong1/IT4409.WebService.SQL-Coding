@@ -27,7 +27,9 @@ def snapshot(db, room_id=None):
     )
     questions = rows(
         db,
-        "SELECT * FROM sql_questions" + room_filter + " ORDER BY question_order, question_id",
+        "SELECT * FROM sql_questions WHERE database_id IN "
+        "(SELECT database_id FROM practice_rooms" + room_filter + ") "
+        "ORDER BY question_order, question_id",
         **params,
     )
     attempt_filter = " WHERE a.room_id=:room_id" if room_id is not None else ""
@@ -135,43 +137,12 @@ def save_room(db, data, room_id, database_id):
     return room_id
 
 
-def questions(db, room_id):
-    return rows(db, "SELECT * FROM sql_questions WHERE room_id=:id FOR UPDATE", id=room_id)
-
-
 def question_used(db, question_id):
     return bool(rows(db, "SELECT 1 FROM submissions WHERE question_id=:id LIMIT 1", id=question_id))
 
 
 def delete_question(db, question_id):
     db.execute(text("DELETE FROM sql_questions WHERE question_id=:id"), {"id": question_id})
-
-
-def save_question(db, room_id, q):
-    values = dict(
-        room=room_id,
-        content=q.content,
-        sql=q.referenceSql,
-        expected=json.dumps(q.expectedResult, ensure_ascii=False),
-        points=q.points,
-        order=q.order,
-        unlock=q.unlock,
-        id=q.id,
-    )
-    if q.id is None:
-        db.execute(
-            text("""INSERT INTO sql_questions
-            (room_id,content,reference_sql,expected_result,points,question_order,unlock)
-            VALUES (:room,:content,:sql,CAST(:expected AS jsonb),:points,:order,:unlock)"""),
-            values,
-        )
-    else:
-        db.execute(
-            text("""UPDATE sql_questions SET content=:content,reference_sql=:sql,
-            expected_result=CAST(:expected AS jsonb),points=:points,
-            question_order=:order,unlock=:unlock WHERE question_id=:id"""),
-            values,
-        )
 
 
 def room_used(db, room_id):
@@ -236,12 +207,12 @@ def finish_attempt(db, attempt_id):
     )
 
 
-def question(db, room_id, question_id):
+def question(db, database_id, question_id):
     records = rows(
         db,
-        "SELECT * FROM sql_questions WHERE question_id=:id AND room_id=:room",
+        "SELECT * FROM sql_questions WHERE question_id=:id AND database_id=:database",
         id=question_id,
-        room=room_id,
+        database=database_id,
     )
     return records[0] if records else None
 
@@ -313,3 +284,31 @@ def database_usage(db):
     return rows(
         db, "SELECT room_id,title,database_id FROM practice_rooms WHERE database_id IS NOT NULL"
     )
+
+
+def prior_question_sql(db, database_id, order, question_id=None):
+    return [
+        q["reference_sql"]
+        for q in rows(
+            db,
+            """SELECT reference_sql FROM sql_questions WHERE database_id=:database
+            AND question_order<:order AND (CAST(:id AS integer) IS NULL OR question_id<>:id)
+            AND reference_sql IS NOT NULL AND reference_sql<>''
+            ORDER BY question_order,question_id""",
+            database=database_id,
+            order=order,
+            id=question_id,
+        )
+    ]
+
+
+def question_room_ids(db, question_id):
+    return [
+        r["room_id"]
+        for r in rows(
+            db,
+            """SELECT r.room_id FROM practice_rooms r JOIN sql_questions q
+            ON q.database_id=r.database_id WHERE q.question_id=:id""",
+            id=question_id,
+        )
+    ]

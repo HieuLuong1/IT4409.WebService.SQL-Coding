@@ -6,6 +6,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
@@ -113,7 +114,27 @@ def payload(**patch):
 
 
 def create(client, **patch):
-    response = client.post("/api/v1/workspace/rooms", json=payload(**patch))
+    data = payload(**patch)
+    questions = data.pop("questions", [])
+    if data["databases"]:
+        selected = data["databases"][0]
+        if not selected.get("id"):
+            source = (
+                (data.get("design") or {}).get("databaseSql", {}).get(selected["databaseName"], {})
+            )
+            response = client.post("/api/v1/workspace/databases", json={**selected, **source})
+            assert response.status_code == 201, response.text
+            selected = response.json()
+        elif "questions" not in patch:
+            questions = []
+        data["databases"] = [{k: selected[k] for k in ("id", "databaseName", "note")}]
+        for question in questions:
+            response = client.post(
+                "/api/v1/workspace/questions", json={**question, "databaseId": int(selected["id"])}
+            )
+            assert response.status_code == 201, response.text
+    data["design"] = None
+    response = client.post("/api/v1/workspace/rooms", json=data)
     assert response.status_code == 201, response.text
     return response.json()
 
@@ -256,7 +277,10 @@ def test_auth_roles_identity_and_answer_visibility(workspace_client):
     client, _ = workspace_client
     assert client.get("/api/v1/workspace/rooms", headers={"Authorization": ""}).status_code == 401
     assert (
-        client.post("/api/v1/workspace/rooms", headers=auth(4), json=payload()).status_code == 403
+        client.post(
+            "/api/v1/workspace/rooms", headers=auth(4), json=payload(questions=[])
+        ).status_code
+        == 403
     )
     room = create(client)
     a = join(client, room)
@@ -299,7 +323,13 @@ def test_lock_and_immutable_submitted_question(workspace_client):
     data = {k: room[k] for k in payload() if k in room}
     data["design"] = None
     data["questions"][0]["referenceSql"] = "SELECT 2"
-    assert client.put(f"/api/v1/workspace/rooms/{room['id']}", json=data).status_code == 409
+    assert client.put(f"/api/v1/workspace/rooms/{room['id']}", json=data).status_code == 422
+    question = data["questions"][0]
+    assert (
+        client.put(f"/api/v1/workspace/questions/{question['id']}", json=question).status_code
+        == 409
+    )
+    assert client.delete(f"/api/v1/workspace/questions/{question['id']}").status_code == 409
     assert client.delete(f"/api/v1/workspace/rooms/{room['id']}").status_code == 409
 
 
@@ -330,9 +360,7 @@ def test_clone_preserves_serial_sequence_view_and_function(workspace_client):
         "AS 'SELECT count(*) FROM products';",
         "seed": "INSERT INTO products(name) VALUES ('Initial')",
     }
-    response = client.post("/api/v1/workspace/rooms", json=data)
-    assert response.status_code == 201, response.text
-    room = response.json()
+    room = create(client, **data)
     a = join(client, room)
     changed = run(
         client, a, room, "INSERT INTO products(name) VALUES ('Copy'); SELECT product_count()"
@@ -377,19 +405,14 @@ def test_workspace_websocket_auth_and_filtered_snapshot(workspace_client, monkey
 
 
 def use_current_bank_schema(db):
-    # Isolated local schema only: reproduce the team's new question -> database relation.
-    db.execute(
+    # Local fixture now uses the same direct question -> database schema as Supabase.
+    assert db.execute(
         text(
-            "ALTER TABLE sql_questions ADD COLUMN database_id integer REFERENCES practice_databases"
+            "SELECT 1 FROM information_schema.columns "
+            "WHERE table_schema=current_schema() AND table_name='sql_questions' "
+            "AND column_name='database_id'"
         )
-    )
-    db.execute(
-        text(
-            "UPDATE sql_questions q SET database_id=r.database_id "
-            "FROM practice_rooms r WHERE r.room_id=q.room_id"
-        )
-    )
-    db.execute(text("ALTER TABLE sql_questions DROP COLUMN room_id"))
+    ).scalar()
 
 
 def test_library_uses_direct_question_database_relation(workspace_client):
@@ -439,10 +462,16 @@ def test_library_uses_direct_question_database_relation(workspace_client):
 
 def test_question_without_database_cannot_run(workspace_client):
     client, db = workspace_client
-    room = create(client, databases=[], design=None)
+    create(client, databases=[], questions=[], design=None)
+    question_id = db.execute(
+        text(
+            "INSERT INTO sql_questions(content,question_order) "
+            "VALUES ('Legacy unassigned',1) RETURNING question_id"
+        )
+    ).scalar_one()
     use_current_bank_schema(db)
     response = client.post(
-        f"/api/v1/workspace/questions/{room['questions'][0]['id']}/preview",
+        f"/api/v1/workspace/questions/{question_id}/preview",
         json={"query": "SELECT 1"},
     )
     assert response.status_code == 409
@@ -546,3 +575,224 @@ def test_library_sql_metadata_can_be_loaded_twice_without_duplicates(workspace_c
     )
     assert [q["question_order"] for q in questions] == [1, 2, 3, 4, 5]
     assert questions[0]["expected_result"]["rows"][0] == [2, "SQL nâng cao", 2025]
+
+
+def test_teacher_can_inspect_storage_and_page_quoted_tables(workspace_client):
+    client, _ = workspace_client
+    name = "t_catalog_" + uuid4().hex[:12]
+    response = client.post(
+        "/api/v1/workspace/databases",
+        json={
+            "databaseName": name,
+            "ddl": "CREATE SCHEMA demo; CREATE TABLE demo.\"records 'x'\" "
+            "(id int PRIMARY KEY, label text NOT NULL); "
+            "CREATE INDEX label_idx ON demo.\"records 'x'\"(label)",
+            "seed": "INSERT INTO demo.\"records 'x'\" SELECT n, 'row ' || n "
+            "FROM generate_series(1,25) AS n",
+        },
+    )
+    assert response.status_code == 201, response.text
+    database_id = response.json()["id"]
+    endpoint = f"/api/v1/workspace/databases/{database_id}"
+    response = client.get(endpoint + "/inspect")
+    assert response.status_code == 200, response.text
+    inspection = response.json()
+    assert inspection["available"] and inspection["databaseBytes"] > 0
+    assert inspection["tableCount"] == 1
+    table = inspection["tables"][0]
+    assert table["schema"] == "demo" and table["name"] == "records 'x'"
+    assert table["bytes"] == table["dataBytes"] + table["indexBytes"]
+    assert table["columns"][0] == {
+        "name": "id",
+        "type": "integer",
+        "nullable": False,
+        "default": None,
+    }
+    assert any(c["type"] == "p" for c in table["constraints"])
+    assert len(table["indexes"]) == 2
+    params = {"schema": "demo", "table": "records 'x'", "limit": 20}
+    first = client.get(endpoint + "/data", params=params)
+    assert first.status_code == 200, first.text
+    assert first.json()["rows"] == [[n, f"row {n}"] for n in range(1, 21)]
+    assert first.json()["hasNext"]
+    last = client.get(endpoint + "/data", params={**params, "offset": 20})
+    assert last.json()["rows"] == [[n, f"row {n}"] for n in range(21, 26)]
+    assert not last.json()["hasNext"]
+    assert client.get(endpoint + "/data", params={**params, "limit": 101}).status_code == 422
+    assert (
+        client.get(
+            endpoint + "/data", params={**params, "table": "x; DROP SCHEMA demo CASCADE"}
+        ).status_code
+        == 404
+    )
+    assert client.get(endpoint + "/inspect", headers=auth(4)).status_code == 403
+    assert client.get(endpoint + "/data", params=params, headers=auth(4)).status_code == 403
+    # A failed SQL batch must not leave its first INSERT behind.
+    failed = client.post(
+        endpoint + "/run",
+        json={
+            "query": "INSERT INTO demo.\"records 'x'\" VALUES (26,'new'); "
+            "INSERT INTO demo.\"records 'x'\" VALUES (1,'duplicate')"
+        },
+    )
+    assert failed.status_code == 400
+    assert client.post(
+        endpoint + "/run", json={"query": "SELECT count(*) FROM demo.\"records 'x'\""}
+    ).json()["rows"] == [[25]]
+
+
+def test_inspection_distinguishes_missing_physical_database(workspace_client):
+    client, db = workspace_client
+    name = "t_missing_" + uuid4().hex[:12]
+    database_id = db.execute(
+        text(
+            "INSERT INTO practice_databases(database_name,note) "
+            "VALUES (:name,'metadata only') RETURNING database_id"
+        ),
+        {"name": name},
+    ).scalar_one()
+    response = client.get(f"/api/v1/workspace/databases/{database_id}/inspect")
+    assert response.status_code == 200, response.text
+    assert not response.json()["available"]
+    assert response.json()["databaseBytes"] is None
+    assert (
+        client.get(
+            f"/api/v1/workspace/databases/{database_id}/data", params={"table": "anything"}
+        ).status_code
+        == 409
+    )
+
+
+def test_catalog_reads_share_locks_but_block_sql_mutation(workspace_client):
+    from app.sandbox import catalog
+
+    client, _ = workspace_client
+    room = create(client)
+    name = room["databases"][0]["databaseName"]
+    with runner.operation(name, read_only=True):
+        assert catalog.inspect(name)["available"]
+        response = client.post(
+            f"/api/v1/workspace/databases/{room['databases'][0]['id']}/run",
+            json={"query": "DROP TABLE products"},
+        )
+        assert response.status_code == 409
+    with pytest.raises(HTTPException) as exc:
+        with catalog.read_connection(name) as connection:
+            connection.execute("DROP TABLE products")
+    assert "read-only" in str(exc.value)
+    assert runner.run_template(name, "SELECT count(*) FROM products")["rows"] == [[1]]
+
+
+def test_rooms_share_database_bank_without_deleting_questions(workspace_client):
+    client, _ = workspace_client
+    first = create(client)
+    template = first["databases"][0]
+    second = create(client, databases=[template], questions=[], design=None)
+    assert [q["id"] for q in second["questions"]] == [q["id"] for q in first["questions"]]
+    data = payload(databases=[template], questions=[], design=None)
+    response = client.put(f"/api/v1/workspace/rooms/{first['id']}", json=data)
+    assert response.status_code == 200, response.text
+    assert len(response.json()["questions"]) == 1
+    assert client.delete(f"/api/v1/workspace/rooms/{second['id']}").status_code == 200
+    bank = client.get("/api/v1/workspace/questions").json()
+    assert any(q["id"] == first["questions"][0]["id"] for q in bank)
+
+
+def test_room_rejects_other_database_questions_and_preserves_attempt_source(workspace_client):
+    client, _ = workspace_client
+    first = create(client)
+    other = create(client)
+    data = payload(databases=first["databases"], questions=other["questions"], design=None)
+    response = client.put(f"/api/v1/workspace/rooms/{first['id']}", json=data)
+    assert response.status_code == 422, response.text
+    attempt = join(client, first)
+    wrong = client.post(
+        f"/api/v1/workspace/attempts/{attempt['id']}/run",
+        headers=auth(4),
+        json={"questionId": int(other["questions"][0]["id"]), "query": "SELECT 1"},
+    )
+    assert wrong.status_code == 400
+    response = client.put(
+        f"/api/v1/workspace/rooms/{first['id']}",
+        json=payload(databases=other["databases"], questions=[], design=None),
+    )
+    assert response.status_code == 409
+    assert (
+        client.get(f"/api/v1/workspace/rooms/{first['id']}").json()["databases"][0]["id"]
+        == first["databases"][0]["id"]
+    )
+
+
+def test_bank_draft_preview_crud_and_room_cannot_author(workspace_client):
+    client, db = workspace_client
+    room = create(client)
+    database_id = int(room["databases"][0]["id"])
+    first_id = int(room["questions"][0]["id"])
+    before = db.execute(text("SELECT count(*) FROM sql_questions")).scalar_one()
+    draft = {
+        "databaseId": database_id,
+        "query": "CREATE TABLE receipts(id int); SELECT 12 AS id",
+        "order": 2,
+    }
+    response = client.post("/api/v1/workspace/questions/preview", json=draft)
+    assert response.status_code == 200, response.text
+    assert response.json()["rows"] == [[12]]
+    assert db.execute(text("SELECT count(*) FROM sql_questions")).scalar_one() == before
+    assert runner.run_template(
+        room["databases"][0]["databaseName"], "SELECT to_regclass('receipts')"
+    )["rows"] == [[None]]
+    assert (
+        client.post("/api/v1/workspace/questions/preview", json=draft, headers=auth(4)).status_code
+        == 403
+    )
+    invalid = {**draft, "databaseId": database_id + 99999}
+    assert client.post("/api/v1/workspace/questions/preview", json=invalid).status_code == 404
+    other = create(client)
+    mismatched = {**draft, "questionId": int(other["questions"][0]["id"])}
+    assert client.post("/api/v1/workspace/questions/preview", json=mismatched).status_code == 400
+    question = {**payload()["questions"][0], "order": 2, "databaseId": database_id}
+    created = client.post("/api/v1/workspace/questions", json=question)
+    assert created.status_code == 201, created.text
+    new_id = created.json()["id"]
+    update = {k: v for k, v in question.items() if k != "databaseId"}
+    update["content"] = "Câu hỏi đã chỉnh sửa"
+    assert client.put(f"/api/v1/workspace/questions/{new_id}", json=update).status_code == 200
+    rooms = client.get(f"/api/v1/workspace/rooms/{room['id']}").json()
+    assert len(rooms["questions"]) == 2
+    assert client.delete(f"/api/v1/workspace/questions/{new_id}").status_code == 200
+    assert client.delete(f"/api/v1/workspace/questions/{new_id}").status_code == 404
+    assert client.post("/api/v1/workspace/rooms", json=payload()).status_code == 422
+    assert client.post("/api/v1/workspace/rooms", json=payload(questions=[])).status_code == 400
+    # A metadata save must not overwrite a shared DB's description or its question bank.
+    selected = {**room["databases"][0], "note": "Do not write this note"}
+    data = payload(databases=[selected], questions=[], design=None)
+    assert client.put(f"/api/v1/workspace/rooms/{room['id']}", json=data).status_code == 200
+    stored = client.get("/api/v1/workspace/databases").json()
+    assert next(d for d in stored if int(d["id"]) == database_id)["note"] == "Mẫu dùng chung"
+    assert client.get(f"/api/v1/workspace/rooms/{room['id']}").json()["questions"][0]["id"] == str(
+        first_id
+    )
+
+
+def test_bank_preview_replays_prior_answers_in_order(workspace_client):
+    client, _ = workspace_client
+    statements = ["CREATE TABLE receipts(id int)", "INSERT INTO receipts VALUES (7)"]
+    room = create(
+        client,
+        questions=[
+            {"content": f"Step {i}", "referenceSql": sql, "points": 1, "order": i, "unlock": True}
+            for i, sql in enumerate(statements, 1)
+        ],
+    )
+    draft = {
+        "databaseId": int(room["databases"][0]["id"]),
+        "query": "SELECT * FROM receipts",
+        "order": 3,
+    }
+    for _ in range(2):
+        response = client.post("/api/v1/workspace/questions/preview", json=draft)
+        assert response.status_code == 200, response.text
+        assert response.json()["rows"] == [[7]]
+    assert runner.run_template(
+        room["databases"][0]["databaseName"], "SELECT to_regclass('receipts')"
+    )["rows"] == [[None]]

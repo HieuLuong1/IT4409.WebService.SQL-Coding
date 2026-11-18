@@ -101,6 +101,22 @@ Module mẫu `rooms` minh hoạ đủ cả REST lẫn WebSocket: tạo phòng qu
 
 ## 5. Khởi tạo dự án
 
+### Bật nhanh hằng ngày
+
+Trên Mac, nhấp đúp **`start.command`** trong thư mục dự án. Hoặc mở Terminal tại thư mục dự án và chạy:
+
+```bash
+./start.command
+```
+
+Lệnh tự mở Docker Desktop nếu cần, bật PostgreSQL `sandbox-db`, chạy backend cổng 8000 và frontend cổng 5173, rồi mở web. Giữ cửa sổ Terminal này mở; nhấn **Ctrl+C** để dừng cả backend/frontend. Docker và dữ liệu DB được giữ lại cho lần sau. Nếu các cổng đang có tiến trình khác chạy, lệnh báo để bạn dừng phiên cũ, không tự tắt tiến trình đó.
+
+Cần có Docker Desktop, uv, Node >= 22.12 và các file `.env` của nhóm. Thư viện frontend được cài bằng `npm ci` nếu chưa có; uv tự đồng bộ thư viện backend theo lockfile. Không chạy migration, nạp mockdata hay thay đổi Supabase chung.
+
+`./start.command --check` chỉ kiểm tra công cụ, cấu hình và cổng; `./start.command --no-browser` chạy mà không tự mở trình duyệt.
+
+### Bật từng phần
+
 ```bash
 git clone <repo> && cd sql-arena
 # Dùng các file .env đã được nhóm cấp; không chép đè cấu hình đang dùng.
@@ -140,3 +156,7 @@ docker compose --env-file deploy/.env -f docker-compose.server.yml up -d --build
 ```
 
 Frontend có thể deploy riêng bằng `frontend/vercel.json`. Khi build, đặt `VITE_API_BASE_URL` là địa chỉ backend mà trình duyệt truy cập được; production dùng HTTPS/WSS. `CORS_ORIGINS` trên backend phải chứa đúng origin frontend. Không đưa tài khoản PostgreSQL hoặc URL Supabase quản trị vào biến `VITE_*`.
+
+Quản lý DB giáo viên, xem dung lượng và đo Docker: [docs/teacher-databases.md](docs/teacher-databases.md).
+
+Năm bộ SQL để tự thử chức năng giáo viên tạo DB: [manual-samples](backend/sql/manual-samples/README.md).

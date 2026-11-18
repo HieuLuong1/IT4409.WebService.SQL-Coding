@@ -24,7 +24,11 @@ def list_rooms(db, room_id=None, user=None):
     result = []
     for r in snapshot["rooms"]:
         description, _ = unpack(r["description"], "room.v1")
-        questions = [q for q in snapshot["questions"] if q["room_id"] == r["room_id"]]
+        questions = [
+            q
+            for q in snapshot["questions"]
+            if r["database_id"] is not None and q["database_id"] == r["database_id"]
+        ]
         submissions = [
             s
             for s in snapshot["submissions"]
@@ -126,64 +130,27 @@ def database_record(db, database_id):
 
 
 def save_room(db, data, room_id=None):
-    if room_id is not None:
-        room_record(db, room_id, True)
-    previous = {q["question_id"]: q for q in repo.questions(db, room_id)} if room_id else {}
-    for q in data.questions:
-        if q.id is not None and q.id not in previous:
-            raise HTTPException(400, "Câu hỏi không thuộc phòng này.")
-    for qid, old in previous.items():
-        new = next((q for q in data.questions if q.id == qid), None)
-        changed = new is None or (
-            new.content,
-            new.referenceSql,
-            new.expectedResult,
-            new.points,
-        ) != (
-            old["content"],
-            old["reference_sql"] or "",
-            old["expected_result"],
-            old["points"],
-        )
-        if changed and repo.question_used(db, qid):
+    old_room = room_record(db, room_id, True) if room_id is not None else None
+    selected_id = data.databases[0].id if data.databases else None
+    if old_room and selected_id != old_room["database_id"] and repo.room_used(db, room_id):
+        raise HTTPException(409, "Phòng đã có lượt làm, không đổi DB sử dụng để giữ lịch sử.")
+    database_id = None
+    if data.databases:
+        selected = data.databases[0]
+        if selected.id is None:
             raise HTTPException(
-                409, "Câu hỏi đã có bài nộp: không xóa hoặc đổi nội dung/đáp án/điểm."
+                400, "Tạo database trong mục DB & Câu hỏi trước khi chọn cho phòng."
             )
-    created_template = None
-    try:
-        selected = data.databases[0] if data.databases else None
-        database_id = None
-        if selected:
-            if selected.id is not None:
-                stored = database_record(db, selected.id)
-                if stored["database_name"] != selected.databaseName:
-                    raise HTTPException(400, "Không đổi tên DB mẫu đã lưu. Hãy tạo DB mới.")
-                database_id = selected.id
-                repo.update_database_note(db, selected.id, selected.note)
-            else:
-                source = data.design.databaseSql.get(selected.databaseName) if data.design else None
-                runner.create_template(
-                    selected.databaseName,
-                    source.ddl if source else "",
-                    source.seed if source else "",
-                )
-                created_template = selected.databaseName
-                database_id = repo.create_database(db, selected.databaseName, selected.note)
-        room_id = repo.save_room(db, data, room_id, database_id)
-        for qid in previous:
-            if not any(q.id == qid for q in data.questions):
-                repo.delete_question(db, qid)
-        for q in data.questions:
-            repo.save_question(db, room_id, q)
-        room = get_room(db, room_id)
-        db.commit()
-        return room
-    except BaseException:
-        db.rollback()
-        if created_template:
-            with runner.operation(created_template) as admin:
-                runner.drop(admin, created_template)
-        raise
+        stored = database_record(db, selected.id)
+        if stored["database_name"] != selected.databaseName:
+            raise HTTPException(400, "Database được chọn không khớp thông tin đã lưu.")
+        database_id = selected.id
+    if data.design and data.design.databaseSql:
+        raise HTTPException(400, "Quản lý SQL đầu vào trong mục DB & Câu hỏi.")
+    room_id = repo.save_room(db, data, room_id, database_id)
+    room = get_room(db, room_id)
+    db.commit()
+    return room
 
 
 def delete_room(db, room_id):
@@ -273,7 +240,7 @@ def check_question(db, attempt_id, data):
     room = room_record(db, a["room_id"])
     if room["status"] != "open":
         raise HTTPException(409, "Phòng không còn mở.")
-    q = repo.question(db, a["room_id"], data.questionId)
+    q = repo.question(db, a["database_id"], data.questionId)
     if not q:
         raise HTTPException(400, "Câu hỏi không thuộc phòng của lượt làm bài.")
     if not q["unlock"]:
@@ -328,8 +295,9 @@ def create_database(db, data):
     runner.create_template(data.databaseName, data.ddl, data.seed)
     try:
         database_id = repo.create_database(db, data.databaseName, data.note)
+        result = next(d for d in databases(db) if d["id"] == str(database_id))
         db.commit()
-        return next(d for d in databases(db) if d["id"] == str(database_id))
+        return result
     except BaseException:
         db.rollback()
         with runner.operation(data.databaseName) as admin:
@@ -369,11 +337,15 @@ def save_bank_question(db, data, question_id=None):
             data.referenceSql,
             data.expectedResult,
             data.points,
+            data.order,
+            data.unlock,
         ) != (
             old["content"],
             old["reference_sql"] or "",
             old["expected_result"],
             old["points"],
+            old["question_order"],
+            bool(old["unlock"]),
         )
         if changed and repo.question_used(db, question_id):
             raise HTTPException(
@@ -416,19 +388,7 @@ def copy_question(db, question_id, room_id):
         raise HTTPException(409, "Phòng nhận chưa ghi nhận DB sử dụng. Hãy cấu hình DB trước.")
     if room["database_id"] != old["database_id"]:
         raise HTTPException(409, "Database của câu hỏi khác database phòng đang sử dụng.")
-    from app.modules.workspace.schemas import QuestionInput
-
-    order = max((q["question_order"] or 0 for q in repo.questions(db, room_id)), default=0) + 1
-    data = QuestionInput(
-        content=old["content"],
-        referenceSql=old["reference_sql"] or "",
-        expectedResult=old["expected_result"],
-        points=old["points"],
-        order=order,
-        unlock=True,
-    )
-    repo.save_question(db, room_id, data)
-    db.commit()
+    # The room already exposes the bank of its database. Do not duplicate shared questions.
     return get_room(db, room_id)
 
 
@@ -438,5 +398,24 @@ def preview_question(db, question_id, query):
         raise HTTPException(404, "Không tìm thấy câu hỏi.")
     if not question["database_id"]:
         raise HTTPException(409, "Chưa xác định database của câu hỏi nên chưa thể chạy đáp án.")
-    template = database_record(db, question["database_id"])
-    return runner.preview(template["database_name"], query)
+    return preview_bank_question(
+        db, question["database_id"], query, question["question_order"], question_id
+    )
+
+
+def preview_bank_question(db, database_id, query, order, question_id=None):
+    template = database_record(db, database_id)
+    if question_id is not None:
+        question = repo.bank_question(db, question_id)
+        if not question:
+            raise HTTPException(404, "Không tìm thấy câu hỏi.")
+        if question["database_id"] != database_id:
+            raise HTTPException(400, "Câu hỏi không thuộc database được chọn.")
+    setup = repo.prior_question_sql(db, database_id, order, question_id)
+    statements = [*setup, query]
+    # Each preview starts from a fresh clone, including earlier answers for chained exercises.
+    return runner.preview(template["database_name"], "\n;\n".join(statements))
+
+
+def question_room_ids(db, question_id):
+    return repo.question_room_ids(db, question_id)

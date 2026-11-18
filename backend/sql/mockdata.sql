@@ -108,7 +108,7 @@ SELECT setval('practice_databases_database_id_seq', (SELECT MAX(database_id) FRO
 
 UPDATE practice_rooms SET database_id=room_id WHERE room_id IN (1,2);
 
-INSERT INTO sql_questions (question_id, room_id, content, reference_sql, expected_result, points, question_order, unlock) VALUES
+INSERT INTO sql_questions (question_id, database_id, content, reference_sql, expected_result, points, question_order, unlock) VALUES
 (1, 1, 'Lấy danh sách tất cả khách hàng (customer_id, fullname, email) có địa chỉ tại "Hà Nội". Sắp xếp theo customer_id tăng dần.', 
  'SELECT customer_id, fullname, email FROM ecommerce_exam.customers WHERE city = ''Hà Nội'' ORDER BY customer_id ASC;', 
  '[{"customer_id": 101, "fullname": "Lê Văn An", "email": "an.lv@gmail.com"}, {"customer_id": 105, "fullname": "Phạm Minh Tuấn", "email": "tuan.pm@gmail.com"}]'::jsonb, 
