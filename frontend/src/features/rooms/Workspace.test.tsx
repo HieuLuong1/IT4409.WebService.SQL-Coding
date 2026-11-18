@@ -20,10 +20,13 @@ vi.mock('./model', async (importOriginal) => {
     ...real,
     workspaceApi: {
       rooms: vi.fn(),
+      room: vi.fn(),
       save: vi.fn(),
       remove: vi.fn(),
       students: vi.fn(),
       join: vi.fn(),
+      joinByCode: vi.fn(),
+      grade: vi.fn(),
       submit: vi.fn(),
       run: vi.fn(),
       attempt: vi.fn(),
@@ -102,6 +105,11 @@ beforeEach(() => {
   sessionStorage.clear()
   stored = [structuredClone(fixture)]
   vi.mocked(workspaceApi.rooms).mockImplementation(async () => structuredClone(stored))
+  vi.mocked(workspaceApi.room).mockImplementation(async (id) => {
+    const room = stored.find((entry) => entry.id === id)
+    if (!room) throw new Error('Không tìm thấy phòng.')
+    return structuredClone(room)
+  })
   vi.mocked(workspaceApi.save).mockImplementation(async (room, design) => {
     const result = { ...room, design, id: room.id.startsWith('new-') ? '2' : room.id }
     stored = stored.some((r) => r.id === result.id)

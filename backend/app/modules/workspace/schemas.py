@@ -74,8 +74,12 @@ class RoomInput(Payload):
 
     @model_validator(mode="after")
     def validate_relations(self):
-        if any(dt and dt.tzinfo is not None for dt in (self.startsAt, self.endsAt)):
-            raise ValueError("Dùng thời gian local không kèm timezone theo database hiện tại.")
+        if (
+            self.startsAt
+            and self.endsAt
+            and ((self.startsAt.tzinfo is None) != (self.endsAt.tzinfo is None))
+        ):
+            raise ValueError("Giờ bắt đầu và kết thúc phải dùng cùng định dạng timezone.")
         if self.startsAt and self.endsAt and self.endsAt <= self.startsAt:
             raise ValueError("Giờ kết thúc phải sau giờ bắt đầu.")
         for records in (self.databases, self.questions):
@@ -90,14 +94,22 @@ class RoomInput(Payload):
 
 
 class JoinInput(Payload):
-    userId: int | None = None
-    databaseId: int | None = None
-    code: str = ""
+    userId: int | None = Field(default=None, gt=0)
+    databaseId: int | None = Field(default=None, gt=0)
+    code: str = Field(default="", max_length=50)
+
+
+class JoinByCodeInput(Payload):
+    code: str = Field(min_length=1, max_length=50)
+
+
+class GradeInput(Payload):
+    score: Decimal = Field(ge=0, le=999.99, decimal_places=2)
 
 
 class SubmissionInput(Payload):
     userId: int | None = None
-    questionId: int
+    questionId: int = Field(gt=0)
     query: str = Field(min_length=1, max_length=20000)
 
 

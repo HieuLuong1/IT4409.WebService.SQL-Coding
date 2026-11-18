@@ -71,6 +71,7 @@ export interface RoomAttempt {
   lastSubmittedAt: string | null
   status?: string
   endedAt?: string | null
+  endsAt?: string | null
 }
 export interface SqlResultData {
   columns: string[]
@@ -91,6 +92,10 @@ export interface Room {
   endsAt: string | null
   createdAt: string
   memberCount: number
+  joined?: boolean
+  questionCount?: number
+  submissionCount?: number
+  attemptCount?: number
   databases: PracticeDatabase[]
   questions: Question[]
   submissions: Submission[]
@@ -103,6 +108,11 @@ export interface Student {
 }
 export interface Attempt {
   status?: 'active' | 'finished'
+  state?: 'in_progress' | 'submitted' | 'expired'
+  startedAt?: string
+  endsAt?: string | null
+  endedAt?: string | null
+  resumed?: boolean
   databaseId?: string
   id: string
   userId: string
@@ -160,8 +170,8 @@ export function roomPayload(room: Room) {
     visibility: room.visibility,
     status: room.status,
     duration: room.duration,
-    startsAt: room.startsAt || null,
-    endsAt: room.endsAt || null,
+    startsAt: room.startsAt ? new Date(room.startsAt).toISOString() : null,
+    endsAt: room.endsAt ? new Date(room.endsAt).toISOString() : null,
     databases: room.databases.map((d) => ({
       databaseName: d.databaseName,
       note: d.note,
@@ -263,6 +273,11 @@ export const workspaceApi = {
       })
     ).data,
   rooms: async () => (await apiClient.get<Room[]>('/workspace/rooms')).data,
+  room: async (id: string) => (await apiClient.get<Room>(`/workspace/rooms/${id}`)).data,
+  joinByCode: async (code: string) =>
+    (await apiClient.post<Attempt>('/workspace/join', { code: code.trim() })).data,
+  grade: async (submissionId: string, score: number) =>
+    (await apiClient.put(`/workspace/submissions/${submissionId}/grade`, { score })).data,
   save: async (room: Room, design?: RoomDesign) =>
     room.id.startsWith('new-')
       ? (

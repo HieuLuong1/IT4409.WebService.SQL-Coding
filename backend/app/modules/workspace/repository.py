@@ -9,83 +9,121 @@ def rows(db, query, **params):
     return [dict(row) for row in db.execute(text(query), params).mappings()]
 
 
-def snapshot(db, room_id=None):
-    # Snapshot của phòng chỉ đọc dữ liệu thuộc phòng đó.
-    params = {"room_id": room_id}
-    room_filter = " WHERE room_id=:room_id" if room_id is not None else ""
+def snapshot(db, room_id=None, user=None):
+    from app.modules.users.models import Role
+
+    student = user is not None and user.role == Role.STUDENT
+    params = dict(room=room_id, student=student, user=user.user_id if user else 0)
     rooms = rows(
         db,
-        "SELECT * FROM practice_rooms" + room_filter + " ORDER BY created_at DESC, room_id DESC",
-        **params,
-    )
-    # practice_databases không còn room_id: phòng trỏ tới database qua practice_rooms.database_id.
-    databases = rows(
-        db,
-        "SELECT * FROM practice_databases WHERE database_id IN "
-        "(SELECT database_id FROM practice_rooms" + room_filter + ") ORDER BY database_id",
-        **params,
-    )
-    questions = rows(
-        db,
-        "SELECT * FROM sql_questions WHERE database_id IN "
-        "(SELECT database_id FROM practice_rooms" + room_filter + ") "
-        "ORDER BY question_order, question_id",
-        **params,
-    )
-    attempt_filter = " WHERE a.room_id=:room_id" if room_id is not None else ""
-    submissions = rows(
-        db,
         """
-        SELECT s.*, a.room_id, a.user_id, COALESCE(st.fullname, u.username) AS student_name
-        FROM submissions s JOIN practice_attempts a ON a.attempt_id=s.attempt_id
-        JOIN users u ON u.user_id=a.user_id
-        LEFT JOIN students st ON st.student_id=a.user_id
-    """
-        + attempt_filter
-        + " ORDER BY s.submitted_at, s.submission_id",
+        SELECT r.*,
+          (SELECT count(*) FROM practice_room_members m WHERE m.room_id=r.room_id) AS member_count,
+          EXISTS(SELECT 1 FROM practice_room_members m
+                 WHERE m.room_id=r.room_id AND m.user_id=:user) AS joined,
+          (SELECT count(*) FROM practice_attempts a WHERE a.room_id=r.room_id
+           AND (NOT :student OR a.user_id=:user)) AS attempt_count,
+          (SELECT count(*) FROM submissions s JOIN practice_attempts a USING(attempt_id)
+           WHERE a.room_id=r.room_id AND (NOT :student OR a.user_id=:user)) AS submission_count
+        FROM practice_rooms r
+        WHERE (CAST(:room AS integer) IS NULL OR r.room_id=:room) AND
+          (NOT :student OR r.visibility='public' OR EXISTS
+           (SELECT 1 FROM practice_room_members m WHERE m.room_id=r.room_id AND m.user_id=:user))
+        ORDER BY r.created_at DESC,r.room_id DESC
+    """,
         **params,
     )
-    members = rows(
-        db,
-        "SELECT room_id, count(*) AS total FROM practice_room_members"
-        + room_filter
-        + " GROUP BY room_id",
-        **params,
+    ids = [r["room_id"] for r in rooms]
+    databases = (
+        rows(
+            db,
+            """SELECT * FROM practice_databases WHERE database_id IN
+        (SELECT database_id FROM practice_rooms WHERE room_id=ANY(:ids))""",
+            ids=ids,
+        )
+        if ids
+        else []
     )
-    attempts = rows(
-        db,
-        """
-        SELECT a.*, COALESCE(st.fullname, u.username) AS student_name,
-               count(s.submission_id) AS submission_count, max(s.submitted_at) AS last_submitted_at
-        FROM practice_attempts a JOIN users u ON u.user_id=a.user_id
-        LEFT JOIN students st ON st.student_id=a.user_id
-        LEFT JOIN submissions s ON s.attempt_id=a.attempt_id
-        """
-        + attempt_filter
-        + """
-        GROUP BY a.attempt_id, st.fullname, u.username
-        ORDER BY a.start_at DESC, a.attempt_id DESC
+    questions = (
+        rows(
+            db,
+            """SELECT * FROM sql_questions WHERE database_id IN
+        (SELECT database_id FROM practice_rooms WHERE room_id=ANY(:ids))
+        ORDER BY question_order,question_id""",
+            ids=ids,
+        )
+        if ids
+        else []
+    )
+    attempts, submissions = [], []
+    # Danh sách dùng số lượng; lịch sử chỉ tải ở chi tiết phòng và chỉ của người được xem.
+    if room_id is not None and rooms:
+        attempts = rows(
+            db,
+            """
+            SELECT a.*,COALESCE(st.fullname,u.username) AS student_name,
+              count(s.submission_id) AS submission_count,max(s.submitted_at) AS last_submitted_at
+            FROM practice_attempts a JOIN users u ON u.user_id=a.user_id
+            LEFT JOIN students st ON st.student_id=a.user_id
+            LEFT JOIN submissions s ON s.attempt_id=a.attempt_id
+            WHERE a.room_id=:room AND (NOT :student OR a.user_id=:user)
+            GROUP BY a.attempt_id,st.fullname,u.username ORDER BY a.start_at DESC,a.attempt_id DESC
         """,
-        **params,
-    )
-    member_counts = {m["room_id"]: m["total"] for m in members}
+            **params,
+        )
+        submissions = rows(
+            db,
+            """
+            SELECT s.*,a.room_id,a.user_id,COALESCE(st.fullname,u.username) AS student_name
+            FROM submissions s JOIN practice_attempts a USING(attempt_id)
+            JOIN users u ON u.user_id=a.user_id LEFT JOIN students st ON st.student_id=a.user_id
+            WHERE a.room_id=:room AND (NOT :student OR a.user_id=:user)
+            ORDER BY s.submitted_at,s.submission_id
+        """,
+            **params,
+        )
     return dict(
         rooms=rooms,
         databases=databases,
         questions=questions,
-        submissions=submissions,
         attempts=attempts,
-        members=member_counts,
+        submissions=submissions,
+        members={r["room_id"]: r["member_count"] for r in rooms},
     )
 
 
-def room(db, room_id, lock=False):
-    records = rows(
-        db,
-        "SELECT * FROM practice_rooms WHERE room_id=:id" + (" FOR UPDATE" if lock else ""),
-        id=room_id,
-    )
+def room(db, room_id, lock=False, share=False):
+    suffix = " FOR UPDATE" if lock else " FOR SHARE" if share else ""
+    records = rows(db, "SELECT * FROM practice_rooms WHERE room_id=:id" + suffix, id=room_id)
     return records[0] if records else None
+
+
+def member(db, room_id, user_id):
+    return bool(
+        rows(
+            db,
+            "SELECT 1 FROM practice_room_members WHERE room_id=:room AND user_id=:user",
+            room=room_id,
+            user=user_id,
+        )
+    )
+
+
+def latest_attempt(db, room_id, user_id, active_only=False):
+    condition = " AND status='in_progress'" if active_only else ""
+    found = rows(
+        db,
+        "SELECT * FROM practice_attempts WHERE room_id=:room AND user_id=:user"
+        + condition
+        + " ORDER BY attempt_id DESC LIMIT 1",
+        room=room_id,
+        user=user_id,
+    )
+    return found[0] if found else None
+
+
+def lock_join(db, room_id, user_id):
+    db.execute(text("SELECT pg_advisory_xact_lock(:room,:user)"), dict(room=room_id, user=user_id))
 
 
 def databases(db):
@@ -109,7 +147,7 @@ def create_database(db, name, note):
 
 def save_room(db, data, room_id, database_id):
     params = dict(
-        code=data.code,
+        code=data.code.strip().upper(),
         title=data.name,
         description=data.description,
         visibility=data.visibility,
@@ -124,13 +162,17 @@ def save_room(db, data, room_id, database_id):
         return db.execute(
             text("""INSERT INTO practice_rooms
             (room_code,title,description,visibility,status,duration,start_time,end_time,database_id)
-            VALUES (:code,:title,:description,:visibility,:status,:duration,:start,:end,:database)
+            VALUES (:code,:title,:description,:visibility,:status,:duration,
+              CAST(:start AS timestamptz) AT TIME ZONE current_setting('TimeZone'),
+              CAST(:end AS timestamptz) AT TIME ZONE current_setting('TimeZone'),:database)
             RETURNING room_id"""),
             params,
         ).scalar_one()
     db.execute(
         text("""UPDATE practice_rooms SET room_code=:code,title=:title,description=:description,
-        visibility=:visibility,status=:status,duration=:duration,start_time=:start,end_time=:end,
+        visibility=:visibility,status=:status,duration=:duration,
+        start_time=CAST(:start AS timestamptz) AT TIME ZONE current_setting('TimeZone'),
+        end_time=CAST(:end AS timestamptz) AT TIME ZONE current_setting('TimeZone'),
         database_id=:database WHERE room_id=:id"""),
         params,
     )
@@ -165,15 +207,19 @@ def is_student(db, user_id):
     return bool(rows(db, "SELECT 1 FROM students WHERE student_id=:id", id=user_id))
 
 
-def create_attempt(db, room_id, user_id, database_id):
-    params = dict(room=room_id, user=user_id, database=database_id)
+def enroll(db, room_id, user_id):
     db.execute(
         text(
             "INSERT INTO practice_room_members(room_id,user_id) "
             "VALUES (:room,:user) ON CONFLICT DO NOTHING"
         ),
-        params,
+        dict(room=room_id, user=user_id),
     )
+
+
+def create_attempt(db, room_id, user_id, database_id):
+    params = dict(room=room_id, user=user_id, database=database_id)
+    enroll(db, room_id, user_id)
     return db.execute(
         text("""INSERT INTO practice_attempts(room_id,user_id,database_id,status)
         VALUES (:room,:user,:database,'in_progress') RETURNING attempt_id"""),
@@ -197,13 +243,13 @@ def attempt(db, attempt_id, lock=False):
     return records[0] if records else None
 
 
-def finish_attempt(db, attempt_id):
+def finish_attempt(db, attempt_id, status="submitted"):
     db.execute(
         text(
-            "UPDATE practice_attempts SET status='submitted',end_at=CURRENT_TIMESTAMP "
+            "UPDATE practice_attempts SET status=:status,end_at=clock_timestamp() "
             "WHERE attempt_id=:id"
         ),
-        {"id": attempt_id},
+        {"id": attempt_id, "status": status},
     )
 
 

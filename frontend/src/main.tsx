@@ -17,6 +17,7 @@ import { QuizChaptersPage } from '@/features/review/QuizChaptersPage'
 import { ChapterQuizPage } from '@/features/review/ChapterQuizPage'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { RequireAuth, RequireTeacher } from '@/features/auth/RequireAuth'
+import { StatisticsPage } from '@/features/statistics/StatisticsPage'
 
 // Khai báo route ở đây; mỗi trang nằm trong src/features/<module>/
 const router = createBrowserRouter([
@@ -34,6 +35,14 @@ const router = createBrowserRouter([
       { path: 'practice', element: <Navigate to="/workspace?type=practice" replace /> },
       { path: 'exams', element: <Navigate to="/workspace?type=exam" replace /> },
       { path: 'rooms/:id', element: <RoomDetail /> },
+      {
+        path: 'statistics',
+        element: (
+          <RequireTeacher>
+            <StatisticsPage />
+          </RequireTeacher>
+        ),
+      },
       {
         path: 'resources',
         element: (

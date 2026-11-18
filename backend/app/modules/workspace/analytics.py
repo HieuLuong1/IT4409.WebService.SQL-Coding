@@ -1,0 +1,200 @@
+"""Thống kê từ bài nộp mới nhất của từng câu; không coi chưa chấm là điểm 0."""
+
+from app.modules.workspace.repository import rows
+from app.modules.workspace.timing import serialize_dates
+
+ENTRIES = """
+WITH question_totals AS (
+    SELECT database_id,count(*) AS question_count,COALESCE(sum(points),0) AS max_score
+    FROM sql_questions GROUP BY database_id
+), latest AS (
+    SELECT DISTINCT ON (s.attempt_id,s.question_id) s.*
+    FROM submissions s JOIN practice_attempts a USING(attempt_id)
+    JOIN sql_questions q ON q.question_id=s.question_id AND q.database_id=a.database_id
+    WHERE (CAST(:room AS integer) IS NULL OR a.room_id=:room)
+    ORDER BY s.attempt_id,s.question_id,s.submitted_at DESC,s.submission_id DESC
+), scores AS (
+    SELECT attempt_id,count(*) AS answered,count(score) AS graded,
+           sum(score) AS score FROM latest GROUP BY attempt_id
+), submission_counts AS (
+    SELECT s.attempt_id,count(*) AS total,max(s.submitted_at) AS last_at
+    FROM submissions s JOIN practice_attempts a USING(attempt_id)
+    WHERE (CAST(:room AS integer) IS NULL OR a.room_id=:room) GROUP BY s.attempt_id
+), entries AS (
+    SELECT a.attempt_id,a.room_id,a.user_id,a.start_at,a.end_at,a.violation_count,
+      r.title AS room_name,u.username,COALESCE(st.fullname,u.username) AS student_name,
+      COALESCE(q.question_count,0) AS question_count,COALESCE(q.max_score,0) AS max_score,
+      COALESCE(s.answered,0) AS answered,COALESCE(s.graded,0) AS graded,s.score,
+      COALESCE(sc.total,0) AS submission_count,sc.last_at,
+      CASE WHEN a.status='in_progress' AND
+        ((r.end_time IS NOT NULL AND LOCALTIMESTAMP>=r.end_time) OR
+         (r.duration IS NOT NULL AND LOCALTIMESTAMP>=a.start_at+r.duration*INTERVAL '1 minute'))
+        THEN 'expired' ELSE a.status END AS status,
+      CASE WHEN COALESCE(q.question_count,0)>0 AND s.graded=q.question_count THEN 'graded'
+        WHEN COALESCE(s.graded,0)>0 THEN 'partial'
+        WHEN COALESCE(s.answered,0)>0 THEN 'pending' ELSE 'empty' END AS grade_status
+    FROM practice_attempts a JOIN practice_rooms r USING(room_id)
+    JOIN users u ON u.user_id=a.user_id LEFT JOIN students st ON st.student_id=a.user_id
+    LEFT JOIN question_totals q ON q.database_id=a.database_id
+    LEFT JOIN scores s USING(attempt_id)
+    LEFT JOIN submission_counts sc USING(attempt_id)
+    WHERE (CAST(:room AS integer) IS NULL OR a.room_id=:room)
+)
+"""
+
+
+def statistics(db, room_id=None, page=1, page_size=25):
+    params = {"room": room_id}
+    summary = rows(
+        db,
+        ENTRIES
+        + """
+        SELECT count(*) AS attempts,count(DISTINCT user_id) AS students,
+          COALESCE(sum(submission_count),0) AS submissions,
+          count(*) FILTER(WHERE status='in_progress') AS in_progress,
+          count(*) FILTER(WHERE status='submitted') AS finished,
+          count(*) FILTER(WHERE status='expired') AS expired,
+          count(*) FILTER(WHERE grade_status='graded') AS fully_graded,
+          count(*) FILTER(WHERE grade_status IN ('pending','partial')) AS awaiting_grading,
+          round(avg(score/NULLIF(max_score,0)*10) FILTER(WHERE grade_status='graded'),2)
+            AS average_score,
+          round(max(score/NULLIF(max_score,0)*10) FILTER(WHERE grade_status='graded'),2)
+            AS highest_score,
+          count(*) FILTER(WHERE grade_status='graded' AND max_score>0 AND score/max_score>=0.5)
+            AS passed
+        FROM entries
+    """,
+        **params,
+    )[0]
+    room_counts = rows(
+        db,
+        """SELECT count(*) AS total,count(*) FILTER(WHERE status='open') AS open
+        FROM practice_rooms WHERE (CAST(:room AS integer) IS NULL OR room_id=:room)""",
+        **params,
+    )[0]
+    entries = rows(
+        db,
+        ENTRIES
+        + """
+        SELECT *,CASE WHEN grade_status='graded' AND max_score>0 THEN
+          dense_rank() OVER(ORDER BY CASE WHEN grade_status='graded'
+            THEN score/NULLIF(max_score,0) END DESC NULLS LAST) END AS rank
+        FROM entries ORDER BY start_at DESC,attempt_id DESC LIMIT :limit OFFSET :offset
+    """,
+        **params,
+        limit=page_size,
+        offset=(page - 1) * page_size,
+    )
+    distribution = rows(
+        db,
+        ENTRIES
+        + """
+        SELECT least(4,floor(score/NULLIF(max_score,0)*5)::int) AS bucket,count(*) AS count
+        FROM entries WHERE grade_status='graded' AND max_score>0 GROUP BY bucket ORDER BY bucket
+    """,
+        **params,
+    )
+    buckets = {r["bucket"]: r["count"] for r in distribution}
+    return serialize_dates(
+        db,
+        {
+            "summary": {**summary, "rooms": room_counts["total"], "openRooms": room_counts["open"]},
+            "distribution": [
+                {"label": label, "count": buckets.get(index, 0)}
+                for index, label in enumerate(["0–<2", "2–<4", "4–<6", "6–<8", "8–10"])
+            ],
+            "entries": [
+                {
+                    "attemptId": str(e["attempt_id"]),
+                    "roomId": str(e["room_id"]),
+                    "roomName": e["room_name"],
+                    "userId": str(e["user_id"]),
+                    "studentName": e["student_name"],
+                    "username": e["username"],
+                    "startedAt": e["start_at"],
+                    "finishedAt": e["end_at"],
+                    "status": e["status"],
+                    "score": e["score"],
+                    "maxScore": e["max_score"],
+                    "scoreOutOf10": round(e["score"] / e["max_score"] * 10, 2)
+                    if e["score"] is not None and e["max_score"]
+                    else None,
+                    "gradeStatus": e["grade_status"],
+                    "questionCount": e["question_count"],
+                    "answeredQuestions": e["answered"],
+                    "gradedQuestions": e["graded"],
+                    "submissionCount": e["submission_count"],
+                    "lastSubmittedAt": e["last_at"],
+                    "violations": e["violation_count"],
+                    "rank": e["rank"],
+                }
+                for e in entries
+            ],
+            "page": page,
+            "pageSize": page_size,
+            "total": summary["attempts"],
+        },
+    )
+
+
+def activities(db, room_id=None, page=1, page_size=25):
+    # Lịch sử nghiệp vụ lấy từ bản ghi đã commit, không suy đoán thời gian đăng nhập/chấm bài.
+    query = """
+    WITH activity AS (
+      SELECT 'room-'||room_id AS id,'room_created' AS type,room_id,NULL::int AS user_id,
+        created_at AS occurred_at,NULL::text AS actor,NULL::text AS detail
+      FROM practice_rooms
+      UNION ALL
+      SELECT 'member-'||room_id||'-'||user_id,'room_joined',room_id,user_id,joined_at,
+        NULL::text,NULL::text FROM practice_room_members
+      UNION ALL
+      SELECT 'attempt-'||attempt_id,'attempt_started',room_id,user_id,start_at,NULL::text,
+        'Lượt #'||attempt_id FROM practice_attempts
+      UNION ALL
+      SELECT 'finish-'||attempt_id,'attempt_finished',room_id,user_id,end_at,NULL::text,
+        'Lượt #'||attempt_id FROM practice_attempts WHERE end_at IS NOT NULL
+      UNION ALL
+      SELECT 'submission-'||s.submission_id,'submission_created',a.room_id,a.user_id,
+        s.submitted_at,NULL::text,
+        'Câu '||COALESCE(q.question_order::text,'?')||' · Bài #'||s.submission_id
+      FROM submissions s JOIN practice_attempts a USING(attempt_id)
+      JOIN sql_questions q USING(question_id)
+    ), filtered AS (
+      SELECT a.*,r.title AS room_name,COALESCE(st.fullname,u.username) AS student_name
+      FROM activity a JOIN practice_rooms r USING(room_id)
+      LEFT JOIN users u ON u.user_id=a.user_id LEFT JOIN students st ON st.student_id=a.user_id
+      WHERE (CAST(:room AS integer) IS NULL OR a.room_id=:room)
+    )
+    """
+    params = {"room": room_id}
+    total = rows(db, query + "SELECT count(*) AS total FROM filtered", **params)[0]["total"]
+    events = rows(
+        db,
+        query
+        + """SELECT * FROM filtered ORDER BY occurred_at DESC,id DESC
+        LIMIT :limit OFFSET :offset""",
+        **params,
+        limit=page_size,
+        offset=(page - 1) * page_size,
+    )
+    return serialize_dates(
+        db,
+        {
+            "items": [
+                {
+                    "id": e["id"],
+                    "type": e["type"],
+                    "roomId": str(e["room_id"]),
+                    "roomName": e["room_name"],
+                    "userId": str(e["user_id"]) if e["user_id"] else None,
+                    "actor": e["student_name"],
+                    "detail": e["detail"],
+                    "occurredAt": e["occurred_at"],
+                }
+                for e in events
+            ],
+            "page": page,
+            "pageSize": page_size,
+            "total": total,
+        },
+    )

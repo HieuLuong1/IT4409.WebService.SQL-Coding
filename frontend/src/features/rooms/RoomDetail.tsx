@@ -12,7 +12,7 @@ import { RoomAttempts } from './components/RoomAttempts'
 export function RoomDetail() {
   const { id } = useParams()
   const canManage = useSession()?.user.role !== 'student'
-  const { rooms, designs, editRoom, saveRoom, removeRoom } = useWorkspace()
+  const { rooms, designs, editRoom, saveRoom, removeRoom, refresh } = useWorkspace()
   const room = rooms.find((r) => r.id === id)
   if (!room) return <RoomMissing />
   const design = designs[room.id]
@@ -82,15 +82,21 @@ export function RoomDetail() {
             </button>
           </>
         )}
+        {canManage && (
+          <Link className="qx-btn" to={`/workspace/statistics?room=${room.id}`}>
+            <Icon name="chart" size={15} />
+            Điểm & Hoạt động
+          </Link>
+        )}
         <Link className="qx-btn primary" to={`/workspace/student/${room.id}`}>
           <Icon name="play" size={15} />
-          Thử nộp bài
+          {canManage ? 'Xem luồng sinh viên' : 'Làm bài'}
         </Link>
       </div>
       <div className="qx-alert info">
         Lịch cấu hình: {room.startsAt ? dateLabel(room.startsAt) : 'Chưa đặt bắt đầu'} →{' '}
-        {room.endsAt ? dateLabel(room.endsAt) : 'Chưa đặt kết thúc'}. Chưa áp dụng tự đóng theo lịch
-        bằng bộ đếm thời gian hoặc quy tắc thi trên server.
+        {room.endsAt ? dateLabel(room.endsAt) : 'Chưa đặt kết thúc'}. Máy chủ kiểm tra lịch và thời
+        lượng khi vào phòng, chạy SQL hoặc nộp câu trả lời.
       </div>
       <div className="qx-detail-grid">
         <section className="qx-panel">
@@ -174,7 +180,7 @@ export function RoomDetail() {
           </h2>
           <span className="qx-muted">Lịch sử bài làm trong phòng</span>
         </div>
-        <SubmissionList room={room} />
+        <SubmissionList room={room} onGraded={canManage ? refresh : undefined} />
       </section>
       <div className="qx-room-management">
         <span>Phòng đã có lượt làm bài cần được đóng để giữ lại lịch sử.</span>

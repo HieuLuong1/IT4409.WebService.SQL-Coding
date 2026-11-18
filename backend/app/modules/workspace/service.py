@@ -3,27 +3,43 @@
 from hashlib import sha256
 
 from fastapi import HTTPException
+from sqlalchemy import text
 
 from app.modules.users.models import Role
 from app.modules.workspace import repository as repo
+from app.modules.workspace import timing
 from app.modules.workspace.content import unpack
 from app.modules.workspace.repository import rows as rows
+from app.modules.workspace.schemas import JoinInput
+from app.modules.workspace.timing import serialize_dates
 from app.sandbox import runner
 
 
-def room_record(db, room_id, lock=False):
-    room = repo.room(db, room_id, lock)
+def room_record(db, room_id, lock=False, share=False):
+    room = repo.room(db, room_id, lock, share)
     if not room:
         raise HTTPException(404, "Không tìm thấy phòng.")
     return room
 
 
+def require_room_access(db, room_id, user, *, member_only=False):
+    room = room_record(db, room_id)
+    if user is not None and user.role == Role.STUDENT:
+        if not repo.member(db, room_id, user.user_id) and (
+            member_only or room["visibility"] != "public"
+        ):
+            raise HTTPException(403, "Hãy nhập mã phòng để tham gia trước.")
+    return room
+
+
 def list_rooms(db, room_id=None, user=None):
-    snapshot = repo.snapshot(db, room_id)
+    snapshot = repo.snapshot(db, room_id, user)
+    current = timing.now(db)
     teacher = user is None or user.role in (Role.ADMIN, Role.TEACHER)
     result = []
     for r in snapshot["rooms"]:
         description, _ = unpack(r["description"], "room.v1")
+        can_read = teacher or r["joined"]
         questions = [
             q
             for q in snapshot["questions"]
@@ -43,7 +59,7 @@ def list_rooms(db, room_id=None, user=None):
         result.append(
             dict(
                 id=str(r["room_id"]),
-                code=r["room_code"],
+                code=r["room_code"] if can_read else "",
                 name=r["title"],
                 description=description,
                 visibility=r["visibility"],
@@ -53,6 +69,10 @@ def list_rooms(db, room_id=None, user=None):
                 endsAt=r["end_time"],
                 createdAt=r["created_at"],
                 memberCount=snapshot["members"].get(r["room_id"], 0),
+                joined=r["joined"],
+                attemptCount=r["attempt_count"],
+                submissionCount=r["submission_count"],
+                questionCount=len(questions),
                 roomType="exam" if r["duration"] and r["duration"] > 0 else "practice",
                 design=dict(
                     mode="exam" if r["duration"] else "practice",
@@ -68,6 +88,7 @@ def list_rooms(db, room_id=None, user=None):
                         note=unpack(d["note"], "database.v1")[0],
                     )
                     for d in databases
+                    if can_read
                 ],
                 questions=[
                     dict(
@@ -80,6 +101,7 @@ def list_rooms(db, room_id=None, user=None):
                         unlock=bool(q["unlock"]),
                     )
                     for q in questions
+                    if can_read
                 ],
                 submissions=[
                     dict(
@@ -105,17 +127,19 @@ def list_rooms(db, room_id=None, user=None):
                         startedAt=a["start_at"],
                         submissionCount=a["submission_count"],
                         lastSubmittedAt=a["last_submitted_at"],
-                        status=a["status"],
+                        status=timing.state(r, a, current),
                         endedAt=a["end_at"],
+                        endsAt=timing.deadline(r, a),
                     )
                     for a in attempts
                 ],
             )
         )
-    return result
+    return serialize_dates(db, result)
 
 
 def get_room(db, room_id, user=None):
+    require_room_access(db, room_id, user)
     rooms = list_rooms(db, room_id, user)
     if not rooms:
         raise HTTPException(404, "Không tìm thấy phòng.")
@@ -130,6 +154,14 @@ def database_record(db, database_id):
 
 
 def save_room(db, data, room_id=None):
+    if repo.rows(
+        db,
+        """SELECT 1 FROM practice_rooms WHERE upper(btrim(room_code))=:code
+        AND (CAST(:id AS integer) IS NULL OR room_id<>:id)""",
+        code=data.code.strip().upper(),
+        id=room_id,
+    ):
+        raise HTTPException(409, "Mã phòng đã được sử dụng.")
     old_room = room_record(db, room_id, True) if room_id is not None else None
     selected_id = data.databases[0].id if data.databases else None
     if old_room and selected_id != old_room["database_id"] and repo.room_used(db, room_id):
@@ -182,14 +214,41 @@ def databases(db):
     ]
 
 
+def join_by_code(db, code, user_id):
+    matches = repo.rows(
+        db,
+        "SELECT room_id FROM practice_rooms WHERE upper(btrim(room_code))=:code",
+        code=code.strip().upper(),
+    )
+    if len(matches) != 1:
+        raise HTTPException(404, "Mã phòng không hợp lệ.")
+    return join_room(db, matches[0]["room_id"], JoinInput(userId=user_id, code=code))
+
+
 def join_room(db, room_id, data):
-    room = room_record(db, room_id, True)
-    if room["status"] != "open":
-        raise HTTPException(409, "Phòng chưa mở hoặc đã đóng.")
-    if room["visibility"] == "private" and data.code != room["room_code"]:
-        raise HTTPException(403, "Mã phòng không đúng.")
+    # Chỉ chặn hai request cùng tài khoản/phòng; các sinh viên khác vào song song.
+    repo.lock_join(db, room_id, data.userId)
+    room = room_record(db, room_id, share=True)
+    member = repo.member(db, room_id, data.userId)
+    if room["visibility"] != "public" and not member:
+        if data.code.strip().upper() != room["room_code"].strip().upper():
+            raise HTTPException(403, "Mã phòng không đúng.")
     if not repo.is_student(db, data.userId):
         raise HTTPException(400, "Cần tài khoản sinh viên hợp lệ.")
+    # Phòng thi giữ một lượt; phòng luyện tập cho lượt mới sau khi kết thúc lượt trước.
+    previous = repo.latest_attempt(db, room_id, data.userId, active_only=not bool(room["duration"]))
+    if previous:
+        repo.enroll(db, room_id, data.userId)
+        result = get_attempt(db, previous["attempt_id"], data.userId)
+        db.commit()
+        return {**result, "resumed": True}
+    current = timing.now(db)
+    if room["status"] != "open":
+        raise HTTPException(409, "Phòng chưa mở hoặc đã đóng.")
+    if room["start_time"] and current < room["start_time"]:
+        raise HTTPException(409, "Chưa đến giờ bắt đầu phòng thi.")
+    if room["end_time"] and current >= room["end_time"]:
+        raise HTTPException(409, "Phòng thi đã hết thời gian.")
     database_id = data.databaseId or room["database_id"]
     if not database_id:
         raise HTTPException(409, "Chọn DB mẫu để bắt đầu lượt làm.")
@@ -205,41 +264,55 @@ def join_room(db, room_id, data):
         runner.clone_template(template["database_name"], name)
         created = True
         repo.set_sandbox(db, attempt_id, name)
+        result = get_attempt(db, attempt_id, data.userId)
         db.commit()
     except BaseException:
         db.rollback()
         if created:
             runner.drop_attempt(name)
         raise
-    return get_attempt(db, attempt_id, data.userId)
+    return {**result, "resumed": False}
 
 
-def attempt_record(db, attempt_id, user_id, active=False):
-    attempt = repo.attempt(db, attempt_id, lock=True)
-    if not attempt or attempt["user_id"] != user_id:
+def attempt_record(db, attempt_id, user_id, active=False, lock=False):
+    a = repo.attempt(db, attempt_id)
+    if not a or a["user_id"] != user_id:
         raise HTTPException(404, "Không tìm thấy lượt làm bài của sinh viên.")
-    if active and attempt["status"] != "in_progress":
-        raise HTTPException(409, "Lượt làm đã kết thúc.")
-    return attempt
+    room = room_record(db, a["room_id"], share=active or lock)
+    if active or lock:
+        a = repo.attempt(db, attempt_id, lock=True)
+    if active:
+        if timing.state(room, a, timing.now(db)) != "in_progress":
+            raise HTTPException(409, "Lượt làm đã kết thúc hoặc hết thời gian.")
+        current = timing.now(db)
+        if room["status"] != "open" or (room["start_time"] and current < room["start_time"]):
+            raise HTTPException(409, "Phòng không mở để làm bài.")
+    return a
 
 
 def get_attempt(db, attempt_id, user_id):
     a = attempt_record(db, attempt_id, user_id)
-    return dict(
-        id=str(attempt_id),
-        roomId=str(a["room_id"]),
-        userId=str(user_id),
-        databaseId=str(a["database_id"]) if a["database_id"] else "",
-        status="active" if a["status"] == "in_progress" else "finished",
-        sandboxDbName=a["sandbox_db_name"],
+    room = room_record(db, a["room_id"])
+    state = timing.state(room, a, timing.now(db))
+    return serialize_dates(
+        db,
+        dict(
+            id=str(attempt_id),
+            roomId=str(a["room_id"]),
+            userId=str(user_id),
+            databaseId=str(a["database_id"]) if a["database_id"] else "",
+            status="active" if state == "in_progress" else "finished",
+            state=state,
+            sandboxDbName=a["sandbox_db_name"],
+            startedAt=a["start_at"],
+            endsAt=timing.deadline(room, a),
+            endedAt=a["end_at"],
+        ),
     )
 
 
 def check_question(db, attempt_id, data):
-    a = attempt_record(db, attempt_id, data.userId, True)
-    room = room_record(db, a["room_id"])
-    if room["status"] != "open":
-        raise HTTPException(409, "Phòng không còn mở.")
+    a = attempt_record(db, attempt_id, data.userId, active=True)
     q = repo.question(db, a["database_id"], data.questionId)
     if not q:
         raise HTTPException(400, "Câu hỏi không thuộc phòng của lượt làm bài.")
@@ -251,7 +324,7 @@ def check_question(db, attempt_id, data):
 def run_attempt(db, attempt_id, data):
     a = check_question(db, attempt_id, data)
     if not a["sandbox_db_name"]:
-        raise HTTPException(409, "Lượt cũ chưa có sandbox. Hãy bắt đầu lượt mới.")
+        raise HTTPException(409, "Lượt cũ chưa có sandbox. Liên hệ giảng viên để xử lý.")
     return runner.run_attempt(a["sandbox_db_name"], data.query)
 
 
@@ -260,19 +333,58 @@ def submit(db, attempt_id, data):
     submission_id = repo.submit(db, attempt_id, data)
     db.commit()
     return dict(
-        id=str(submission_id), roomId=str(a["room_id"]), message="Đã lưu bài nộp, chưa chấm điểm."
+        id=str(submission_id),
+        roomId=str(a["room_id"]),
+        userId=str(a["user_id"]),
+        message="Đã lưu câu trả lời, đang chờ chấm điểm.",
     )
 
 
 def finish_attempt(db, attempt_id, user_id):
-    a = attempt_record(db, attempt_id, user_id)
-    # Drop before commit so a failed cleanup can be retried; DROP IF EXISTS makes retries safe.
+    a = attempt_record(db, attempt_id, user_id, lock=True)
     if a["sandbox_db_name"]:
         runner.drop_attempt(a["sandbox_db_name"])
     if a["status"] == "in_progress":
-        repo.finish_attempt(db, attempt_id)
+        room = room_record(db, a["room_id"])
+        state = timing.state(room, a, timing.now(db))
+        repo.finish_attempt(db, attempt_id, "expired" if state == "expired" else "submitted")
+    result = get_attempt(db, attempt_id, user_id)
     db.commit()
-    return get_attempt(db, attempt_id, user_id)
+    return result
+
+
+def grade_submission(db, submission_id, score):
+    found = repo.rows(
+        db,
+        """SELECT s.attempt_id,a.room_id,a.user_id FROM submissions s
+        JOIN practice_attempts a USING(attempt_id) WHERE submission_id=:id""",
+        id=submission_id,
+    )
+    if not found:
+        raise HTTPException(404, "Không tìm thấy bài nộp.")
+    record = found[0]
+    room_record(db, record["room_id"], share=True)
+    repo.attempt(db, record["attempt_id"], lock=True)
+    submission = repo.rows(
+        db,
+        """SELECT s.*,q.points FROM submissions s
+        JOIN sql_questions q USING(question_id) WHERE submission_id=:id FOR UPDATE OF s""",
+        id=submission_id,
+    )[0]
+    maximum = submission["points"] or 0
+    if score > maximum:
+        raise HTTPException(400, f"Điểm phải từ 0 đến {maximum}.")
+    db.execute(
+        text("UPDATE submissions SET score=:score,is_correct=:correct WHERE submission_id=:id"),
+        dict(score=score, correct=score == maximum, id=submission_id),
+    )
+    db.commit()
+    return dict(
+        id=str(submission_id),
+        roomId=str(record["room_id"]),
+        userId=str(record["user_id"]),
+        score=score,
+    )
 
 
 def preview(db, data):

@@ -9,6 +9,7 @@ import { useWorkspace } from '@/hooks/useWorkspace'
 import { modeLabels } from './design'
 import { apiError, dateLabel, roomMode, workspaceApi } from './model'
 import { RoomBadge } from './components/RoomBadge'
+import { JoinRoomForm } from './components/JoinRoomForm'
 
 export function RoomsWorkspace() {
   const canManage = useSession()?.user.role !== 'student'
@@ -81,6 +82,7 @@ export function RoomsWorkspace() {
           </div>
         </div>
       </div>
+      {!canManage && <JoinRoomForm />}
       <div className="qx-stats">
         {[
           { label: 'TỔNG SỐ PHÒNG', value: categoryRooms.length, icon: 'room' },
@@ -97,7 +99,10 @@ export function RoomsWorkspace() {
           },
           {
             label: 'BÀI NỘP ĐÃ LƯU',
-            value: categoryRooms.reduce((n, r) => n + r.submissions.length, 0),
+            value: categoryRooms.reduce(
+              (n, r) => n + (r.submissionCount ?? r.submissions.length),
+              0,
+            ),
             icon: 'exam',
           },
         ].map((s) => (
@@ -182,33 +187,38 @@ export function RoomsWorkspace() {
             <article key={room.id} className={`qx-room-card ${room.status}`}>
               <div className="qx-card-top">
                 <RoomBadge room={room} />
-                <button
-                  className="qx-code-pill"
-                  title="Sao chép mã phòng"
-                  onClick={() => {
-                    void navigator.clipboard
-                      .writeText(room.code)
-                      .then(() => notify('Đã sao chép mã phòng.'))
-                      .catch(() => notify(room.code))
-                  }}
-                >
-                  {room.code}
-                  <Icon name="copy" size={12} />
-                </button>
+                {room.code && (
+                  <button
+                    className="qx-code-pill"
+                    title="Sao chép mã phòng"
+                    onClick={() => {
+                      void navigator.clipboard
+                        .writeText(room.code)
+                        .then(() => notify('Đã sao chép mã phòng.'))
+                        .catch(() => notify(room.code))
+                    }}
+                  >
+                    {room.code}
+                    <Icon name="copy" size={12} />
+                  </button>
+                )}
               </div>
               <div className="qx-card-tags">
                 <span>{room.visibility === 'private' ? 'Riêng tư' : 'Công khai'}</span>
                 <span className="qx-local-tag">{modeLabels[roomMode(room)]}</span>
                 <span>{room.duration ? `${room.duration} phút` : 'Không giới hạn thời lượng'}</span>
               </div>
-              <Link className="qx-card-title" to={`/workspace/rooms/${room.id}`}>
+              <Link
+                className="qx-card-title"
+                to={`/workspace/${canManage ? 'rooms' : 'student'}/${room.id}`}
+              >
                 {room.name}
               </Link>
               <p className="qx-card-description">{room.description || 'Chưa có mô tả.'}</p>
               <div className="qx-card-metrics">
                 <div>
                   <small>CÂU HỎI</small>
-                  <strong>{room.questions.length}</strong>
+                  <strong>{room.questionCount ?? room.questions.length}</strong>
                 </div>
                 <div>
                   <small>DATABASE</small>
@@ -216,7 +226,7 @@ export function RoomsWorkspace() {
                 </div>
                 <div>
                   <small>BÀI NỘP</small>
-                  <strong>{room.submissions.length}</strong>
+                  <strong>{room.submissionCount ?? room.submissions.length}</strong>
                 </div>
               </div>
               <div className="qx-card-db">
@@ -225,8 +235,11 @@ export function RoomsWorkspace() {
               </div>
               <div className="qx-card-date">Tạo lúc {dateLabel(room.createdAt)}</div>
               <div className="qx-card-actions">
-                <Link className="rm-btn soft sm" to={`/workspace/rooms/${room.id}`}>
-                  {canManage ? 'Quản lý phòng' : 'Xem phòng'}
+                <Link
+                  className="rm-btn soft sm"
+                  to={`/workspace/${canManage ? 'rooms' : 'student'}/${room.id}`}
+                >
+                  {canManage ? 'Quản lý phòng' : room.joined ? 'Mở bài làm' : 'Vào phòng'}
                   <Icon name="arrow" size={14} />
                 </Link>
                 {canManage && (
@@ -254,7 +267,11 @@ export function RoomsWorkspace() {
         {!filtered.length && (
           <div className="qx-panel qx-empty">
             <h3>Chưa có phòng phù hợp</h3>
-            <p>Tạo phòng mới hoặc thay đổi bộ lọc.</p>
+            <p>
+              {canManage
+                ? 'Tạo phòng mới hoặc thay đổi bộ lọc.'
+                : 'Nhập mã phòng ở trên hoặc thay đổi bộ lọc.'}
+            </p>
           </div>
         )}
       </section>

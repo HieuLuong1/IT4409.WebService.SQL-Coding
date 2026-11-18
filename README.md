@@ -1,12 +1,13 @@
 # Ứng dụng thi lập trình SQL có tích hợp AI
 
 **Frontend QueryX:** [hướng dẫn giao diện tạo phòng, database và câu hỏi](docs/queryx-frontend.md).
+**Phòng thi & thống kê:** [vào bằng mã, giới hạn WebSocket, điểm và hoạt động](docs/workspace-realtime.md).
 Dùng Supabase quản lý chung, PostgreSQL Docker để chạy SQL, backend và frontend; mở `/workspace`.
 Dữ liệu quản lý được lưu qua API vào các bảng hiện có. Không thay đổi cấu trúc SQL của nhóm.
 
 ## 1. Giới thiệu dự án
 
-Đây là hệ thống web giúp sinh viên ôn tập lý thuyết, luyện viết truy vấn SQL (PostgreSQL) và thi SQL. Bài làm được chấm tự động bằng cách so kết quả truy vấn với đáp án của giảng viên.
+Đây là hệ thống web giúp sinh viên ôn tập lý thuyết, luyện viết truy vấn SQL (PostgreSQL) và thi SQL. Giảng viên chấm điểm bài nộp và theo dõi thống kê; chấm SQL tự động là phần cần tích hợp tiếp.
 
 | Vai trò | Chức năng chính |
 |---|---|

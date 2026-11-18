@@ -1,22 +1,29 @@
 import type { Room } from '@/features/rooms/model'
 
+export interface RoomPresence {
+  roomId: string
+  onlineUserIds: string[]
+  connections: number
+  studentLimit: number
+}
+
 export type WorkspaceEvent = {
   roomId: string | null
   occurredAt: string
 } & (
   | { type: 'room_snapshot'; data: Room }
-  | { type: 'workspace_ready'; data: null }
+  | { type: 'presence_changed'; data: RoomPresence }
+  | { type: 'workspace_ready' | 'catalog_changed'; data: null }
   | {
-      type: 'room_created' | 'room_updated' | 'room_deleted'
-      data: null
-    }
-  | {
-      type: 'attempt_started'
-      data: { id: string; userId: string; roomId: string }
-    }
-  | {
-      type: 'submission_created'
-      data: { submissionId: string; attemptId: string; questionId: string; userId: string }
+      type:
+        | 'room_created'
+        | 'room_updated'
+        | 'room_deleted'
+        | 'attempt_started'
+        | 'submission_created'
+        | 'submission_graded'
+        | 'attempt_finished'
+      data: unknown
     }
   | { type: 'error'; data: { message: string } }
 )
