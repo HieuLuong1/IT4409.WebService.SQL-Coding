@@ -7,6 +7,8 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.modules.lectures import service
+from app.modules.lectures.drive import router as drive_router
+from app.modules.lectures.revision_sessions import router as sessions_router
 from app.modules.lectures.schemas import (
     ChapterDetail,
     ChapterQuiz,
@@ -53,3 +55,9 @@ def get_slide(slide_id: int, db: Db):
 def chapter_questions(chapter_id: int, db: Db, limit: Annotated[int, Query(ge=1, le=20)] = 5):
     """Màn 2 (trắc nghiệm): ngẫu nhiên `limit` câu hỏi của chương. Không lưu kết quả."""
     return execute(db, lambda: service.chapter_quiz(db, chapter_id, limit))
+
+
+# Slide lưu trên Google Drive: backend tải PDF hộ trình duyệt (xem drive.py)
+router.include_router(drive_router)
+# Log phiên ôn tập trắc nghiệm cho admin (bảng session_revisions, xem revision_sessions.py)
+router.include_router(sessions_router)
