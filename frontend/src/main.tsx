@@ -15,6 +15,7 @@ import { ChapterLessonsPage } from '@/features/review/ChapterLessonsPage'
 import { SlideViewerPage } from '@/features/review/SlideViewerPage'
 import { QuizChaptersPage } from '@/features/review/QuizChaptersPage'
 import { ChapterQuizPage } from '@/features/review/ChapterQuizPage'
+import { QuizSessionsPage } from '@/features/review/QuizSessionsPage'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { RequireAuth, RequireTeacher } from '@/features/auth/RequireAuth'
 import { StatisticsPage } from '@/features/statistics/StatisticsPage'
@@ -59,6 +60,7 @@ const router = createBrowserRouter([
       { path: 'lectures/slides/:slideId', element: <SlideViewerPage /> },
       { path: 'quiz', element: <QuizChaptersPage /> },
       { path: 'quiz/:chapterId', element: <ChapterQuizPage /> },
+      { path: 'quiz-sessions', element: <QuizSessionsPage /> },
     ],
   },
   { path: '*', element: <Navigate to="/workspace" replace /> },

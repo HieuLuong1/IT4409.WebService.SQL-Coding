@@ -1,8 +1,11 @@
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router'
 import { Icon } from '@/components/queryx/Icon'
 import { apiError } from '@/features/rooms/model'
 import { lectureApi, useLectures } from '@/features/review/api'
+import type { SlideSummary } from '@/features/review/api'
+import { SlidePresenter } from '@/features/review/components/SlidePresenter'
 import '@/features/review/review.css'
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -21,9 +24,18 @@ export function ChapterLessonsPage() {
     const summary = lecture?.chapters.find((c) => c.id === chapterId)
     const questionCount = summary?.questionCount ?? 0
     const first = data?.slides[0]
+    const [preview, setPreview] = useState<SlideSummary | null>(null)
 
     return (
         <div className="rl-page">
+            {preview && (
+                <SlidePresenter
+                    url={preview.url}
+                    title={preview.title}
+                    subtitle={data?.title}
+                    onClose={() => setPreview(null)}
+                />
+            )}
             <nav className="rm-crumbs" aria-label="Đường dẫn">
                 <span>Cổng học tập sinh viên</span>
                 <span className="sep">/</span>
@@ -131,9 +143,13 @@ export function ChapterLessonsPage() {
                                                 <span>
                                                     Bài {index + 1} / {data.slides.length}
                                                 </span>
-                                                <a href={slide.url} target="_blank" rel="noreferrer">
-                                                    Mở file slide
-                                                </a>
+                                                <button
+                                                    type="button"
+                                                    className="rl-link"
+                                                    onClick={() => setPreview(slide)}
+                                                >
+                                                    Xem nhanh slide
+                                                </button>
                                             </div>
                                         </div>
                                         <Link
