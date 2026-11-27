@@ -277,7 +277,7 @@ ON DELETE CASCADE;
 
 -- Cập nhật ngày 27/11
 alter table sql_questions
-drop column room_id;
+drop column if exists room_id;
 
 create table sql_question_in_rooms(
   question_id int,

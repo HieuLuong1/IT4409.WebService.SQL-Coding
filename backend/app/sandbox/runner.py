@@ -118,6 +118,35 @@ def drop(admin, name):
     admin.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(sql.Identifier(role)))
 
 
+def set_default_schema(cur, preferred):
+    """Resolve names inside this DB only; never guess among several custom schemas."""
+    records = cur.execute(
+        "SELECT nspname, nspname = ANY(current_schemas(false)) AS configured "
+        "FROM pg_namespace WHERE nspname !~ '^pg_' AND nspname <> 'information_schema' "
+        "AND has_schema_privilege(oid, 'USAGE') "
+        "ORDER BY array_position(current_schemas(false), nspname), nspname"
+    ).fetchall()
+    schemas = [name for name, _ in records]
+    custom = [name for name in schemas if name != "public"]
+    configured = [name for name, active in records if active and name != "public"]
+    if preferred in schemas:
+        schema = preferred
+    elif configured:
+        schema = configured[0]
+    elif len(custom) == 1:
+        schema = custom[0]
+    else:
+        schema = "public"
+    # Identifier quoting also supports teacher-created schemas containing spaces or quotes.
+    path = list(dict.fromkeys([schema, "public"]))
+    cur.execute(
+        sql.SQL("SET LOCAL search_path TO {}").format(
+            sql.SQL(", ").join(sql.Identifier(name) for name in path)
+        )
+    )
+    return schema
+
+
 def query_database(name, query, setup=""):
     role, password = credentials(name)
     with psycopg.connect(
@@ -127,8 +156,11 @@ def query_database(name, query, setup=""):
         timer.start()
         try:
             with conn.cursor() as cur:
+                set_default_schema(cur, name)
                 if setup.strip():
                     cur.execute(setup, prepare=False)
+                    # Initial DDL may have just created the database's teaching schema.
+                    set_default_schema(cur, name)
                 cur.execute(query, prepare=False)
                 while cur.nextset():
                     pass
@@ -254,6 +286,19 @@ def clone_template(template, target):
                 sql.SQL("REVOKE CONNECT ON DATABASE {} FROM PUBLIC").format(sql.Identifier(target))
             )
             transfer_objects(target, role)
+            # The clone has another DB name but must retain the template's main schema.
+            with psycopg.connect(**{**admin_options(), "dbname": target}) as conn:
+                with conn.cursor() as cur:
+                    schema = set_default_schema(cur, template)
+                    cur.execute(
+                        sql.SQL("ALTER ROLE {} IN DATABASE {} SET search_path TO {}").format(
+                            sql.Identifier(role),
+                            sql.Identifier(target),
+                            sql.SQL(", ").join(
+                                sql.Identifier(name) for name in dict.fromkeys([schema, "public"])
+                            ),
+                        )
+                    )
         except BaseException:
             drop(admin, target)
             raise

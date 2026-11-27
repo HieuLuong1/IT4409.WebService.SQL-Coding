@@ -395,6 +395,13 @@ def test_workspace_websocket_auth_and_filtered_snapshot(workspace_client, monkey
         yield db
 
     monkeypatch.setattr(realtime, "SessionLocal", test_session)
+    # Main now requires enrollment before a student can subscribe to a room.
+    with client.websocket_connect(f"/api/v1/workspace/rooms/{room['id']}/ws") as ws:
+        ws.send_json({"type": "auth", "token": auth(4)["Authorization"].split(" ", 1)[1]})
+        assert ws.receive_json()["type"] == "auth_ok"
+        assert ws.receive_json()["type"] == "error"
+    joined = client.post(f"/api/v1/workspace/rooms/{room['id']}/attempts", json={}, headers=auth(4))
+    assert joined.status_code == 201, joined.text
     with client.websocket_connect(f"/api/v1/workspace/rooms/{room['id']}/ws") as ws:
         ws.send_json({"type": "auth", "token": auth(4)["Authorization"].split(" ", 1)[1]})
         assert ws.receive_json()["type"] == "auth_ok"

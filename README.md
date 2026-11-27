@@ -116,6 +116,38 @@ Cần có Docker Desktop, uv, Node >= 22.12 và các file `.env` của nhóm. Th
 
 `./start.command --check` chỉ kiểm tra công cụ, cấu hình và cổng; `./start.command --no-browser` chạy mà không tự mở trình duyệt.
 
+### Dùng Mac làm host cho các máy cùng mạng
+
+Nhấp đúp **`host.command`**, hoặc chạy tại thư mục dự án:
+
+```bash
+./host.command
+```
+
+Lệnh dùng lại Docker và DB local hiện có, tự nhận IP LAN và in link dạng `http://192.168.1.121:5173` để gửi cho các máy cùng mạng. Mỗi lần bật đều nhận diện lại IP; có thể chỉ định bằng `./host.command --lan-ip 192.168.1.121` nếu máy có nhiều kết nối mạng.
+
+Giảng viên và sinh viên đăng nhập bình thường. Máy sinh viên chỉ cần trình duyệt. WebSocket và API đi qua cùng địa chỉ web; backend và PostgreSQL chỉ nghe trên localhost. Origin LAN được thêm cho phiên chạy, không ghi đè file `.env`.
+
+Giữ Terminal và nắp Mac mở; chế độ host dùng `caffeinate` để tránh ngủ khi không thao tác. Ctrl+C hoặc đóng Terminal dừng backend/frontend và bỏ giữ thức; Docker vẫn giữ dữ liệu. Nếu macOS hỏi quyền nhận kết nối cho Node, chọn Allow. Project vẫn cần Internet để backend truy cập Supabase.
+
+`./host.command --check` chỉ kiểm tra cấu hình. Để chuẩn bị cho một URL tunnel đã có, thêm `--origin https://ten-tunnel.example`: hostname cụ thể được cho phép ở Vite và backend, còn API vẫn dùng proxy trên máy host. Tùy chọn này không tự tạo hoặc bật tunnel.
+
+### Cho nhóm test từ xa bằng tunnel
+
+Cài công cụ một lần trên máy host: `brew install cloudflared`. Sau đó nhấp đúp **`tunnel.command`** hoặc chạy:
+
+```bash
+./tunnel.command
+```
+
+Lệnh bật Docker, backend, frontend và Cloudflare Quick Tunnel. Khi sẵn sàng, Terminal in `GỬI CHO NHÓM TEST: https://...trycloudflare.com`. Gửi link đó cho các thành viên; họ chỉ cần trình duyệt và tài khoản hệ thống, không cần cùng Wi-Fi hoặc cài Docker. Script tự thêm đúng hostname cho Vite và origin cho API/WebSocket trong phiên chạy, không sửa `.env`.
+
+Chế độ tunnel build frontend rồi phục vụ thư mục `dist` bằng Vite preview, không mở dev server/HMR. Backend chạy không reload. Link chia sẻ chặn đường dẫn file ẩn, mã nguồn và tài liệu API; PostgreSQL và backend vẫn chỉ nghe localhost. Đây là cấu hình demo có kiểm tra phân quyền, chưa phải cam kết an toàn hoặc chịu tải cho kỳ thi chính thức. Chỉ gửi link và tài khoản test cho người trong nhóm; thao tác lưu của giảng viên vẫn ghi vào dữ liệu dùng chung.
+
+Đây là link Internet công khai qua Cloudflare; các chức năng vẫn yêu cầu đăng nhập và phân quyền của ứng dụng. Dùng DB mẫu và Supabase hiện có trên host, không nạp lại dữ liệu. Giữ Terminal, mạng và nắp Mac mở. Ctrl+C dừng tunnel cùng backend/frontend; DB Docker được giữ lại. Link thay đổi mỗi lần bật. Không bật đồng thời với `start.command` hoặc `host.command` vì dùng chung cổng. Nếu cần cả LAN và tunnel, dùng `./tunnel.command --lan`.
+
+`./tunnel.command --check` chỉ kiểm tra cấu hình và công cụ, không mở tunnel. Quick Tunnel dành cho test, chưa thay thế cấu hình triển khai chính thức. Xem [tài liệu Cloudflare](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/).
+
 ### Bật từng phần
 
 ```bash
