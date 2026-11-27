@@ -6,12 +6,17 @@ import { apiError } from '@/features/rooms/model'
 import { lectureApi } from '@/features/review/api'
 import type { SlideDetail } from '@/features/review/api'
 import { QuestionCard } from '@/features/review/components/QuestionCard'
+import { SlidePresenter } from '@/features/review/components/SlidePresenter'
+import { slideFrameUrl, slideOpenUrl } from '@/features/review/pdf'
 import '@/features/review/review.css'
 
 const ZOOMS = [75, 100, 125, 150]
 
 /** Lấy tên file từ đường dẫn slide, ví dụ /slides/ch3.pdf -> ch3.pdf */
 function fileName(url: string) {
+    // Link Google không có tên file trong URL (đuôi là /view, /edit...)
+    if (url.includes('docs.google.com/presentation')) return 'Google Slides'
+    if (url.includes('drive.google.com') || url.includes('docs.google.com')) return 'Google Drive'
     const last = url.split('?')[0].split('/').pop() || url
     try {
         return decodeURIComponent(last)
@@ -43,6 +48,8 @@ function SlideViewer({ slide }: { slide: SlideDetail }) {
     const [pointer, setPointer] = useState(0)
     const [result, setResult] = useState<boolean | null>(null)
     const [zoom, setZoom] = useState(100)
+    // Vào bài là mở popup trình chiếu (kiểu Google Slides); đóng popup để xem dạng nhúng
+    const [presenting, setPresenting] = useState(true)
 
     // Danh sách bài của chương (cùng cache với màn 2) để vẽ cột thumbnail
     const chapter = useQuery({
@@ -71,7 +78,8 @@ function SlideViewer({ slide }: { slide: SlideDetail }) {
         }
     }
     function present() {
-        void stageRef.current?.requestFullscreen?.()
+        setPhase('slide')
+        setPresenting(true)
     }
     function zoomBy(step: number) {
         const i = ZOOMS.indexOf(zoom)
@@ -80,6 +88,25 @@ function SlideViewer({ slide }: { slide: SlideDetail }) {
 
     return (
         <div className="sv-page">
+            {presenting && (
+                <SlidePresenter
+                    url={slide.url}
+                    title={slide.title}
+                    subtitle={`${slide.chapterTitle} • Bài ${slide.index}/${slide.total}`}
+                    onClose={() => setPresenting(false)}
+                    finishLabel={
+                        slide.questions.length > 0
+                            ? 'Làm câu hỏi củng cố'
+                            : slide.nextSlideId
+                              ? 'Bài tiếp theo'
+                              : 'Hoàn thành chương'
+                    }
+                    onFinish={() => {
+                        setPresenting(false)
+                        onContinue()
+                    }}
+                />
+            )}
             <header className="sv-top">
                 <div className="sv-top-info">
                     <span className="sv-tag">PDF / SLIDE</span>
@@ -90,7 +117,7 @@ function SlideViewer({ slide }: { slide: SlideDetail }) {
                     </span>
                 </div>
                 <div className="sv-top-actions">
-                    <a className="sv-btn" href={slide.url} target="_blank" rel="noreferrer" download>
+                    <a className="sv-btn" href={slideOpenUrl(slide.url)} target="_blank" rel="noreferrer" download>
                         Tải tệp gốc
                     </a>
                     <button className="sv-btn red" type="button" onClick={present}>
@@ -169,12 +196,16 @@ function SlideViewer({ slide }: { slide: SlideDetail }) {
                     {phase === 'slide' ? (
                         <div className="sv-sheet">
                             <div className="sv-zoomer" style={{ width: `${zoom}%` }}>
-                                <iframe className="sv-frame" src={slide.url} title={slide.title} />
+                                <iframe className="sv-frame" src={slideFrameUrl(slide.url)} allowFullScreen title={slide.title} />
                             </div>
                             <p className="sv-help">
                                 Không xem được slide?{' '}
-                                <a href={slide.url} target="_blank" rel="noreferrer">
-                                    Mở ở tab mới
+                                <button type="button" className="sv-link" onClick={present}>
+                                    Mở trình chiếu
+                                </button>{' '}
+                                hoặc{' '}
+                                <a href={slideOpenUrl(slide.url)} target="_blank" rel="noreferrer">
+                                    mở ở tab mới
                                 </a>
                             </p>
                         </div>

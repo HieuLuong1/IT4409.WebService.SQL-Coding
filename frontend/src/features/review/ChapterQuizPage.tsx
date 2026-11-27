@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router'
 import { Icon } from '@/components/queryx/Icon'
 import { apiError } from '@/features/rooms/model'
-import { lectureApi } from '@/features/review/api'
+import { lectureApi, revisionSessionApi } from '@/features/review/api'
 import { QuestionCard } from '@/features/review/components/QuestionCard'
 import '@/features/review/review.css'
 
@@ -34,6 +34,27 @@ export function ChapterQuizPage() {
     const doneCount = results.filter((r) => r !== undefined).length
     const correctCount = results.filter(Boolean).length
     const running = total > 0 && !finished
+
+    // Log phiên ôn tập cho admin (bảng session_revisions): mỗi đợt câu hỏi = 1 phiên,
+    // lưu danh sách câu + giờ bắt đầu/kết thúc. Không lưu điểm hay đáp án đã chọn.
+    // Lỗi ghi log không được làm hỏng việc ôn tập nên bỏ qua.
+    const session = useRef<{ round: number; id: Promise<number | null> } | null>(null)
+    useEffect(() => {
+        if (!data || data.questions.length === 0 || session.current?.round === round) return
+        session.current = {
+            round,
+            id: revisionSessionApi
+                .start(chapterId, data.questions.map((q) => q.id))
+                .then((r) => r.id)
+                .catch(() => null),
+        }
+    }, [data, round, chapterId])
+    useEffect(() => {
+        if (!finished) return
+        void session.current?.id.then((id) => {
+            if (id) revisionSessionApi.end(id).catch(() => {})
+        })
+    }, [finished])
 
     // Đồng hồ tự do: chạy khi đang làm bài, dừng khi xem kết quả
     useEffect(() => {

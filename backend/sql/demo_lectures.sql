@@ -2,12 +2,6 @@
 -- KHÔNG sửa setup.sql / mockdata.sql. Chạy tay MỘT LẦN sau khi đã nạp hai file đó.
 -- Không ghi question_id nên sequence tự cấp (mockdata đã setval).
 
--- 1. Trỏ slide tới file PDF thật đặt trong frontend/public/slides/
-UPDATE slides SET url = '/slides/dbms_ch1_p1.pdf' WHERE slide_id = 1;
-UPDATE slides SET url = '/slides/dbms_ch1_p2.pdf' WHERE slide_id = 2;
-UPDATE slides SET url = '/slides/dbms_ch2_join.pdf' WHERE slide_id = 3;
-UPDATE slides SET url = '/slides/dbms_ch3_bcnf.pdf' WHERE slide_id = 4;
-
 -- 2. Thêm câu hỏi để đủ 5 câu cho chương 1 và 2, và có câu cho chương 3
 -- slide_checkpoint = slide_id của slide mà câu hỏi hiện ra sau khi học xong
 INSERT INTO theory_questions (chapter_id, content, options, correct_option, source, status, slide_checkpoint) VALUES

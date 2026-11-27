@@ -21,6 +21,7 @@ const navigation = [
   { to: '/workspace/statistics', label: 'Điểm & Hoạt động', icon: 'chart' },
   { to: '/workspace/lectures', label: 'Bài giảng', icon: 'play' },
   { to: '/workspace/quiz', label: 'Ôn tập trắc nghiệm', icon: 'check' },
+  { to: '/workspace/quiz-sessions', label: 'Log ôn tập', icon: 'clock' },
 ]
 
 export function QueryXLayout() {
@@ -207,7 +208,10 @@ export function QueryXLayout() {
           {navigation
             .filter(
               (item) =>
-                canManage || !['/workspace/resources', '/workspace/statistics'].includes(item.to),
+                (canManage ||
+                  !['/workspace/resources', '/workspace/statistics'].includes(item.to)) &&
+                // Log ôn tập chỉ dành cho quản trị viên
+                (item.to !== '/workspace/quiz-sessions' || session?.user.role === 'admin'),
             )
             .map((item) => (
               <NavLink

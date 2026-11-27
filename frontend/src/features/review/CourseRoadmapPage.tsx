@@ -19,11 +19,23 @@ const plain = (s: string) =>
 /** Bài giảng — màn 1: khung chương trình và lộ trình học. */
 export function CourseRoadmapPage() {
     const { data, isLoading, error } = useLectures()
+    // null = tab "Tất cả chương": gộp chương của mọi bài giảng trong một danh sách
     const [lectureId, setLectureId] = useState<number | null>(null)
     const [search, setSearch] = useState('')
 
-    const lecture = data?.find((l) => l.id === lectureId) ?? data?.[0]
-    const chapters = lecture?.chapters.filter((c) => plain(c.title).includes(plain(search.trim())))
+    const titles = new Map<number, string>()
+    data?.forEach((l) => l.chapters.forEach((c) => titles.set(c.id, l.title)))
+    const all: Lecture | undefined = data && {
+        id: 0,
+        title: 'Tất cả bài giảng',
+        description: `${data.length} bài giảng • học theo thứ tự từng chương`,
+        chapters: data.flatMap((l) => l.chapters),
+    }
+    const showAll = lectureId === null
+    const lecture = showAll ? all : (data?.find((l) => l.id === lectureId) ?? all)
+    const chapters = lecture?.chapters.filter((c) =>
+        plain(`${c.title} ${titles.get(c.id) ?? ''}`).includes(plain(search.trim())),
+    )
 
     return (
         <div className="rm-page">
@@ -49,6 +61,15 @@ export function CourseRoadmapPage() {
 
                     <div className="rm-toolbar">
                         <div className="rm-tabs" role="tablist" aria-label="Chọn bài giảng">
+                            <button
+                                type="button"
+                                role="tab"
+                                aria-selected={showAll}
+                                className={`rm-tab ${showAll ? 'active' : ''}`}
+                                onClick={() => setLectureId(null)}
+                            >
+                                Tất cả chương ({all?.chapters.length ?? 0})
+                            </button>
                             {data.map((l) => (
                                 <button
                                     key={l.id}
@@ -75,13 +96,17 @@ export function CourseRoadmapPage() {
                     </div>
 
                     {lecture.chapters.length === 0 ? (
-                        <div className="qx-panel qx-empty">Bài giảng này chưa có chương.</div>
+                        <div className="qx-panel qx-empty">Chưa có chương nào.</div>
                     ) : chapters?.length === 0 ? (
                         <div className="qx-panel qx-empty">Không có chương nào khớp “{search}”.</div>
                     ) : (
                         <div className="rm-list">
                             {chapters?.map((chapter) => (
-                                <ChapterCard key={chapter.id} chapter={chapter} />
+                                <ChapterCard
+                                    key={chapter.id}
+                                    chapter={chapter}
+                                    lectureTitle={showAll && data.length > 1 ? titles.get(chapter.id) : undefined}
+                                />
                             ))}
                         </div>
                     )}
@@ -156,7 +181,7 @@ function Hero({ lecture }: { lecture: Lecture }) {
     )
 }
 
-function ChapterCard({ chapter }: { chapter: ChapterSummary }) {
+function ChapterCard({ chapter, lectureTitle }: { chapter: ChapterSummary; lectureTitle?: string }) {
     const [open, setOpen] = useState(false)
     const empty = chapter.slideCount === 0
 
@@ -171,6 +196,7 @@ function ChapterCard({ chapter }: { chapter: ChapterSummary }) {
                                 {empty ? 'Chưa có bài học' : 'Sẵn sàng học'}
                             </span>
                             <span className="rm-mono">Chương {chapter.order}</span>
+                            {lectureTitle && <span className="rm-badge soft">{lectureTitle}</span>}
                         </div>
                         <h3>
                             Chương {chapter.order}: {chapter.title}
