@@ -27,12 +27,16 @@ def table_answer(value):
             return TableAnswer(columns, rows)
     if isinstance(value, list) and value and len(value) <= MAX_ROWS:
         first = value[0]
-        if isinstance(first, dict) and first and all(
-            isinstance(row, dict) and row.keys() == first.keys() for row in value
+        if (
+            isinstance(first, dict)
+            and first
+            and all(isinstance(row, dict) and row.keys() == first.keys() for row in value)
         ):
             # Older answers store each row as a JSON object with no column order.
             columns = list(first)
-            return TableAnswer(columns, [[row[column] for column in columns] for row in value], True)
+            return TableAnswer(
+                columns, [[row[column] for column in columns] for row in value], True
+            )
     return None
 
 

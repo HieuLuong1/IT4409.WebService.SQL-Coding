@@ -6,14 +6,13 @@ from fastapi import HTTPException
 from sqlalchemy import text
 
 from app.modules.users.models import Role
-from app.modules.workspace import repository as repo
 from app.modules.workspace import grading, timing
+from app.modules.workspace import repository as repo
 from app.modules.workspace.content import unpack
 from app.modules.workspace.repository import rows as rows
 from app.modules.workspace.schemas import JoinInput
 from app.modules.workspace.timing import serialize_dates
 from app.sandbox import catalog, runner
-
 
 ROOM_CLOSED_MESSAGE = "Phòng đã đóng."
 
@@ -341,7 +340,9 @@ def _attempt_sandbox(attempt):
     return attempt["sandbox_db_name"]
 
 
-def attempt_sample_data(db, attempt_id, user_id, schema, table, offset, limit, *, include_data=True):
+def attempt_sample_data(
+    db, attempt_id, user_id, schema, table, offset, limit, *, include_data=True
+):
     attempt = attempt_record(db, attempt_id, user_id, active=True)
     return catalog.attempt_sample_data(
         _attempt_sandbox(attempt), schema, table, offset, limit, include_data=include_data
