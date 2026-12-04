@@ -1,7 +1,7 @@
 from collections.abc import Callable
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -177,6 +177,35 @@ def run_attempt(attempt_id: int, data: SubmissionInput, db: Db, user: CurrentUse
 @router.get("/attempts/{attempt_id}")
 def get_attempt(attempt_id: int, db: Db, user: CurrentUser, user_id: int | None = None):
     return execute(db, lambda: service.get_attempt(db, attempt_id, effective_user(user, user_id)))
+
+
+@router.get("/attempts/{attempt_id}/sample-data")
+def attempt_sample_data(
+    attempt_id: int,
+    db: Db,
+    user: CurrentUser,
+    response: Response,
+    user_id: int | None = None,
+    schema: str = Query(default="public", min_length=1, max_length=63),
+    table: str | None = Query(default=None, min_length=1, max_length=63),
+    offset: int = Query(default=0, ge=0, le=1000000),
+    limit: int = Query(default=20, ge=1, le=100),
+    include_data: bool = True,
+):
+    response.headers["Cache-Control"] = "no-store"
+    return execute(
+        db,
+        lambda: service.attempt_sample_data(
+            db,
+            attempt_id,
+            effective_user(user, user_id),
+            schema,
+            table,
+            offset,
+            limit,
+            include_data=include_data,
+        ),
+    )
 
 
 @router.post("/attempts/{attempt_id}/finish")

@@ -30,6 +30,7 @@ export function RoomEditor({
   const scrollBody = useRef<HTMLDivElement>(null)
   const [draft, setDraft] = useState<Room>(() => ({
     ...structuredClone(initial),
+    status: initial.configuredStatus ?? initial.status,
     startsAt: localDateTime(initial.startsAt),
     endsAt: localDateTime(initial.endsAt),
   }))

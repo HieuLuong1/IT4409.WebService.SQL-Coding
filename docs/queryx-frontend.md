@@ -45,7 +45,7 @@ Mở http://localhost:5173/workspace. API docs: http://localhost:8000/api/docs. 
 - Có thời lượng là phòng thi; không có thời lượng là luyện tập. Phòng thi cần lịch bắt đầu/kết thúc và thời lượng khi cấu hình.
 - Sinh viên nhập mã tại **Vào phòng bằng mã** trên trang Phòng học. Backend xác minh tài khoản qua JWT và clone DB mẫu sang sandbox riêng. Vào lại hoặc tải lại trang tiếp tục lượt đã lưu. SQL chạy thành công được giữ cho các câu tiếp theo; SQL lỗi rollback lần chạy đó.
 - Nộp từng câu lưu SQL; nộp toàn bộ và kết thúc dọn sandbox. Server chặn chạy/nộp trễ hoặc sau khi kết thúc. Sinh viên không xem được SQL đáp án hoặc bài của người khác.
-- Giảng viên chấm điểm từng câu trong chi tiết phòng, theo dõi trực tuyến và xem **Điểm & Hoạt động**. Điểm lấy bài nộp mới nhất của mỗi câu; chưa chấm được tách khỏi điểm 0. Chưa tích hợp chấm SQL tự động hay tiến trình nền tự nộp/dọn tất cả lượt hết giờ.
+- Khi sinh viên nộp câu có bảng kết quả chuẩn, điểm hiện ngay cạnh trình soạn SQL. Giảng viên có thể chấm hoặc sửa điểm trong chi tiết phòng và xem **Điểm & Hoạt động**. Điểm lấy bài nộp mới nhất của mỗi câu và phân biệt câu chờ chấm với điểm 0.
 - Giới hạn WebSocket mặc định là 1.000 kết nối/process và 200 tài khoản trực tuyến/phòng; thao tác sandbox có giới hạn riêng (mặc định 2). Đây là cấu hình bảo vệ, không phải kết quả benchmark. Xem [giới hạn triển khai và cách đo sức tải](workspace-realtime.md).
 
 ## Lưu trữ
