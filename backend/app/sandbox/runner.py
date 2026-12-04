@@ -147,7 +147,7 @@ def set_default_schema(cur, preferred):
     return schema
 
 
-def query_database(name, query, setup=""):
+def query_database(name, query, setup="", *, read_only=False):
     role, password = credentials(name)
     with psycopg.connect(
         **{**admin_options(), "dbname": name, "user": role, "password": password}
@@ -156,19 +156,23 @@ def query_database(name, query, setup=""):
         timer.start()
         try:
             with conn.cursor() as cur:
+                if read_only:
+                    cur.execute("SET TRANSACTION READ ONLY")
                 set_default_schema(cur, name)
                 if setup.strip():
                     cur.execute(setup, prepare=False)
                     # Initial DDL may have just created the database's teaching schema.
                     set_default_schema(cur, name)
-                cur.execute(query, prepare=False)
+                # The grading request accepts one statement in a read-only transaction.
+                cur.execute(query, prepare=read_only)
                 while cur.nextset():
                     pass
                 columns = [d.name for d in cur.description] if cur.description else []
                 result = cur.fetchmany(MAX_ROWS + 1) if columns else []
+                rows = result[:MAX_ROWS]
                 return {
                     "columns": columns,
-                    "rows": json.loads(json.dumps(result[:MAX_ROWS], default=str)),
+                    "rows": rows if read_only else json.loads(json.dumps(rows, default=str)),
                     "truncated": len(result) > MAX_ROWS,
                     "message": "Truy vấn thành công."
                     if columns
@@ -311,13 +315,18 @@ def run_template(name, query):
         return query_database(name, query)
 
 
-def run_attempt(name, query):
+def run_attempt(name, query, *, read_only=False):
     with operation(name) as admin:
         if not exists(admin, name):
             raise HTTPException(
                 409, "Sandbox không còn trên Docker. Không tự khởi tạo lại để tránh mất tiến độ."
             )
-        return query_database(name, query)
+        try:
+            return query_database(name, query, read_only=read_only)
+        except psycopg.errors.ReadOnlySqlTransaction:
+            if not read_only:
+                raise
+            return None
 
 
 def drop_attempt(name):

@@ -2,7 +2,7 @@ import { DropdownSelect } from '@/components/queryx/DropdownSelect'
 import { useSession } from '@/features/auth/session'
 import { App as AntApp } from 'antd'
 import { SqlResult } from '@/features/databases/SqlResult'
-import type { SqlResultData } from '@/features/rooms/model'
+import type { SqlResultData, SubmissionReceipt } from '@/features/rooms/model'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { Icon } from '@/components/queryx/Icon'
@@ -16,9 +16,11 @@ import {
 } from '@/features/rooms/model'
 import type { Attempt, Student, PracticeDatabase } from '@/features/rooms/model'
 import { modeLabels } from '@/features/rooms/design'
+import { RoomClosed } from '@/features/rooms/components/RoomClosed'
 import { RoomMissing } from '@/features/rooms/components/RoomMissing'
 import { SubmissionList } from '@/features/rooms/components/SubmissionList'
 import { JoinRoomForm } from '@/features/rooms/components/JoinRoomForm'
+import { AttemptDatabase } from './AttemptDatabase'
 
 export function StudentWorkspace() {
   const { id } = useParams()
@@ -52,6 +54,9 @@ function StudentSession() {
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
+  const [lastSubmission, setLastSubmission] = useState<
+    (SubmissionReceipt & { attemptId: string; questionId: string }) | null
+  >(null)
   const [busy, setBusy] = useState(false)
   const [now, setNow] = useState(Date.now)
   const serverAttempt = ownAccount ? room?.attempts?.find((a) => a.userId === user) : undefined
@@ -118,6 +123,7 @@ function StudentSession() {
         <RoomMissing />
       </>
     )
+  const mode = roomMode(room)
   const design = designs[room.id]
   const question = room.questions.find((q) => q.id === selected) || room.questions[0]
   const query = question ? drafts[question.id] || '' : ''
@@ -129,6 +135,25 @@ function StudentSession() {
   const graded = [...latest.values()].filter((s) => s.score !== null)
   const score = graded.reduce((total, s) => total + Number(s.score), 0)
   const maxScore = room.questions.reduce((total, q) => total + Number(q.points), 0)
+  const feedback =
+    lastSubmission &&
+    lastSubmission.attemptId === attempt?.id &&
+    (lastSubmission.questionId === question?.id || room.status === 'closed')
+      ? lastSubmission
+      : null
+  const submissionNotice = feedback && (
+    <div className={`qx-alert ${feedback.correct ? 'success' : 'info'}`} role="status">
+      {feedback.score != null && (
+        <>
+          <strong>
+            {feedback.score}/{feedback.maxScore} điểm
+          </strong>
+          {' · '}
+        </>
+      )}
+      {feedback.message}
+    </div>
+  )
   async function join() {
     if (!room) return
     if (!user) return setError('Hãy chọn sinh viên.')
@@ -173,7 +198,7 @@ function StudentSession() {
       content:
         'Database thực hành của lượt này sẽ được dọn. Bài đã nộp vẫn được giữ trong lịch sử.',
       okText: 'Nộp toàn bộ',
-      cancelText: 'Tiếp tục làm',
+      cancelText: room?.status === 'closed' ? 'Quay lại' : 'Tiếp tục làm',
       onOk: async () => {
         setBusy(true)
         setError('')
@@ -188,7 +213,11 @@ function StudentSession() {
           await refresh().catch(() => {})
           setResult(null)
           setDrafts({})
-          setSuccess('Đã nộp toàn bộ và dọn database. Bài nộp vẫn được giữ.')
+          setSuccess(
+            completed.state === 'expired'
+              ? 'Đã hoàn tất lượt hết giờ. Bài nộp vẫn được giữ.'
+              : 'Đã nộp toàn bộ và dọn database. Bài nộp vẫn được giữ.',
+          )
         } catch (error) {
           setError(apiError(error))
           throw error
@@ -217,15 +246,30 @@ function StudentSession() {
     setBusy(true)
     setError('')
     setSuccess('')
+    setLastSubmission(null)
     try {
-      await workspaceApi.submit(attempt, question.id, query)
+      const receipt = await workspaceApi.submit(attempt, question.id, query)
+      setLastSubmission({ ...receipt, attemptId: attempt.id, questionId: question.id })
       await refresh().catch(() => {})
-      setSuccess('Đã lưu bài nộp vào PostgreSQL. Chưa chấm điểm.')
     } catch (error) {
       setError(apiError(error))
     } finally {
       setBusy(false)
     }
+  }
+  if (room.status === 'closed') {
+    return (
+      <RoomClosed>
+        {needsFinish && (
+          <button className="qx-btn" disabled={busy} onClick={finish}>
+            Hoàn tất lượt làm
+          </button>
+        )}
+        {error && <div className="qx-alert error" role="alert">{error}</div>}
+        {success && <div className="qx-alert success" role="status">{success}</div>}
+        {submissionNotice}
+      </RoomClosed>
+    )
   }
   const visibleSubmissions = room.submissions.filter(
     (s) => s.userId === (attempt?.userId || user) && s.questionId === question?.id,
@@ -267,11 +311,11 @@ function StudentSession() {
       </div>
       {
         <div className="qx-draft-notice">
-          <Icon name={roomMode(room) === 'exam' ? 'exam' : 'room'} size={18} />
+          <Icon name={mode === 'exam' ? 'exam' : 'room'} size={18} />
           <div>
-            <strong>{modeLabels[roomMode(room)]}</strong>
+            <strong>{modeLabels[mode]}</strong>
             {design?.topic && <p>Chủ đề: {design.topic}</p>}
-            {roomMode(room) === 'exam' ? (
+            {mode === 'exam' ? (
               <p>
                 Thời lượng: {room.duration ?? 'chưa đặt'} phút. Máy chủ kiểm tra hạn làm bài khi
                 chạy SQL và nộp câu trả lời.
@@ -329,7 +373,7 @@ function StudentSession() {
             </DropdownSelect>
           </label>
         </div>
-        {room.visibility === 'private' && (
+        {!ownAccount && room.visibility === 'private' && (
           <label className="qx-field-label">
             Mã vào phòng
             <input
@@ -372,7 +416,7 @@ function StudentSession() {
               {finished ? 'Hoàn tất & dọn lượt đã hết giờ' : 'Nộp toàn bộ & kết thúc'}
             </button>
           )}
-          {finished && !needsFinish && roomMode(room) === 'practice' && (
+          {finished && !needsFinish && mode === 'practice' && (
             <button
               className="qx-btn primary"
               disabled={busy || room.status !== 'open'}
@@ -428,8 +472,7 @@ function StudentSession() {
                 >
                   {room.questions.map((q) => (
                     <option key={q.id} value={q.id}>
-                      Câu {q.order}: {questionTitle(q)}
-                      {!q.unlock ? ' (Đang khóa)' : ''}
+                      Câu {q.order} ({q.points} điểm)
                     </option>
                   ))}
                 </DropdownSelect>
@@ -438,20 +481,26 @@ function StudentSession() {
                 <div className="qx-alert info">Giảng viên chưa mở khóa câu hỏi này.</div>
               )}
             </section>
-            <section className="qx-panel qx-schema-panel" style={{ padding: 18 }}>
-              <h3>Schema đã khai báo</h3>
-              {room.databases.map((d) => (
-                <div key={d.id}>
-                  <code>{d.databaseName}</code>
-                  <p className="qx-muted">{d.note}</p>
-                </div>
-              ))}
-              <p className="qx-muted">
-                Dùng SELECT để xem dữ liệu mẫu. Bảng và dữ liệu thay đổi được giữ trong cùng lượt
-                làm.
-              </p>
-            </section>
           </aside>
+          <section className="qx-panel qx-schema-panel">
+            <h3>Database mẫu</h3>
+            {room.databases.map((d) => (
+              <div key={d.id}>
+                <code>{d.databaseName}</code>
+                <p className="qx-muted">{d.note}</p>
+              </div>
+            ))}
+            {room.status === 'paused' && (
+              <div className="qx-alert info" role="status">
+                Phòng đang tạm dừng. Giảng viên cần mở lại phòng để bạn tiếp tục làm bài và xem dữ
+                liệu mẫu.
+              </div>
+            )}
+            {attempt && canWork && <AttemptDatabase key={attempt.id} attempt={attempt} />}
+            {!attempt && room.status === 'open' && (
+              <p className="qx-muted">Bắt đầu lượt làm để xem cấu trúc bảng và dữ liệu mẫu.</p>
+            )}
+          </section>
           <div>
             <section className="qx-panel qx-student-editor">
               <div className="qx-editor-toolbar">
@@ -506,15 +555,12 @@ function StudentSession() {
                   disabled={!canWork || !question.unlock || busy}
                   onClick={() => void submit()}
                 >
-                  {busy ? 'Đang lưu…' : 'Nộp bài'}
+                  {busy ? 'Đang xử lý…' : 'Nộp bài'}
                 </button>
               </div>
             </div>
+            {submissionNotice}
             <SqlResult result={result} />
-            <div className="qx-alert info">
-              Bài nộp mới được lưu ở trạng thái chưa chấm. Không so chuỗi SQL, không giả lập điểm
-              hoặc kết quả truy vấn.
-            </div>
             <section className="qx-panel">
               <h3>Lịch sử bài nộp của sinh viên</h3>
               <SubmissionList room={{ ...room, submissions: visibleSubmissions }} />

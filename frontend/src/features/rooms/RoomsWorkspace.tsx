@@ -3,11 +3,13 @@ import '@/features/review/review.css'
 import '@/features/content/catalog.css'
 import { useSession } from '@/features/auth/session'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { MouseEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Icon } from '@/components/queryx/Icon'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { modeLabels } from './design'
-import { apiError, dateLabel, roomMode, workspaceApi } from './model'
+import { apiError, dateLabel, roomClosedMessage, roomHasEnded, roomMode, workspaceApi } from './model'
+import type { Room } from './model'
 import { RoomBadge } from './components/RoomBadge'
 import { JoinRoomForm } from './components/JoinRoomForm'
 
@@ -56,6 +58,12 @@ export function RoomsWorkspace() {
         .toLowerCase()
         .includes((search || localSearch).toLowerCase()),
   )
+  function checkRoomLink(event: MouseEvent<HTMLAnchorElement>, room: Room) {
+    if (!canManage && (room.status === 'closed' || roomHasEnded(room, Date.now()))) {
+      event.preventDefault()
+      notify(roomClosedMessage)
+    }
+  }
   return (
     <div className="qz-page catalog-page rooms-page">
       <div className="qc-head workspace-heading">
@@ -211,6 +219,7 @@ export function RoomsWorkspace() {
               <Link
                 className="qx-card-title"
                 to={`/workspace/${canManage ? 'rooms' : 'student'}/${room.id}`}
+                onClick={(event) => checkRoomLink(event, room)}
               >
                 {room.name}
               </Link>
@@ -238,9 +247,16 @@ export function RoomsWorkspace() {
                 <Link
                   className="rm-btn soft sm"
                   to={`/workspace/${canManage ? 'rooms' : 'student'}/${room.id}`}
+                  onClick={(event) => checkRoomLink(event, room)}
                 >
-                  {canManage ? 'Quản lý phòng' : room.joined ? 'Mở bài làm' : 'Vào phòng'}
-                  <Icon name="arrow" size={14} />
+                  {canManage
+                    ? 'Quản lý phòng'
+                    : room.status === 'closed'
+                      ? 'Phòng đã đóng'
+                      : room.joined
+                        ? 'Mở bài làm'
+                        : 'Vào phòng'}
+                  <Icon name={!canManage && room.status === 'closed' ? 'lock' : 'arrow'} size={14} />
                 </Link>
                 {canManage && (
                   <button
