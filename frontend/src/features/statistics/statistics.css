@@ -193,8 +193,7 @@
 .qx-grade-form .qx-btn {
   padding: 7px 10px;
 }
-.qx-table:has(.qx-grade-form),
-.qx-table:has(th:nth-child(6)) {
+.qx-table:has(.qx-grade-form) {
   min-width: 1100px;
 }
 @media (max-width: 1000px) {
@@ -240,5 +239,58 @@
   }
   .qx-pagination {
     flex-wrap: wrap;
+  }
+}
+
+/* Consistent spacing between dashboard rows. */
+.qx-statistics-page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+}
+.qx-statistics-page > * {
+  min-width: 0;
+  margin-block: 0;
+}
+.qx-statistics-page > .qx-page-heading {
+  align-items: center;
+  padding-bottom: 0;
+}
+.qx-statistics-page .qx-analytics-grid {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+}
+.qx-statistics-page .qx-stat {
+  padding: 20px;
+  min-height: 112px;
+}
+.qx-statistics-page .qx-stat small {
+  margin-top: 4px;
+}
+.qx-statistics-page .qx-statistics-filter .qx-field-label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+}
+.qx-statistics-page .qx-design-summary {
+  gap: 20px 24px;
+  margin-bottom: 0;
+}
+.qx-statistics-page .qx-score-chart {
+  height: 170px;
+}
+@media (max-width: 1000px) {
+  .qx-statistics-page .qx-analytics-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 600px) {
+  .qx-statistics-page {
+    gap: 20px;
+  }
+  .qx-statistics-page .qx-stat {
+    padding: 16px;
   }
 }

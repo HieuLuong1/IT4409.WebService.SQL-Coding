@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useSearchParams } from 'react-router'
+import { Link, useParams } from 'react-router'
 import { Icon } from '@/components/queryx/Icon'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { apiError, dateLabel } from '@/features/rooms/model'
 import { statisticsApi } from './api'
-import { DropdownSelect } from '@/components/queryx/DropdownSelect'
 import './statistics.css'
 
 const activityLabels: Record<string, string> = {
@@ -60,8 +59,8 @@ function Pagination({
 
 export function StatisticsPage() {
   const { rooms, realtimeVersion = 0 } = useWorkspace()
-  const [params, setParams] = useSearchParams()
-  const roomId = params.get('room') || ''
+  const { id: roomId = '' } = useParams()
+  const room = rooms.find((item) => item.id === roomId)
   const [page, setPage] = useState(1)
   const [activityPage, setActivityPage] = useState(1)
   const client = useQueryClient()
@@ -70,11 +69,13 @@ export function StatisticsPage() {
     queryKey: ['workspace-statistics', 'scores', roomId, page],
     queryFn: () => statisticsApi.scores(roomId, page),
     refetchInterval: 30_000,
+    enabled: Boolean(roomId),
   })
   const activities = useQuery({
     queryKey: ['workspace-statistics', 'activities', roomId, activityPage],
     queryFn: () => statisticsApi.activities(roomId, activityPage),
     refetchInterval: 30_000,
+    enabled: Boolean(roomId),
   })
   const metrics = useQuery({
     queryKey: ['workspace-statistics', 'metrics'],
@@ -97,36 +98,20 @@ export function StatisticsPage() {
   const bars = scores.data?.distribution || []
   const maximum = Math.max(1, ...bars.map((bar) => bar.count))
   return (
-    <>
+    <div className="qx-statistics-page">
+      <Link className="qx-back" to={`/workspace/rooms/${roomId}?view=results`}>
+        ← Kết quả phòng
+      </Link>
       <div className="qx-page-heading">
         <div>
           <div className="qx-breadcrumb">
             <b>QUERYX</b>
-            <span>/</span>Thống kê hệ thống
+            <span>/</span>
+            {room?.name || 'Phòng thi'}
           </div>
-          <h1>Điểm & Hoạt động</h1>
-          <p>Kết quả bài làm, thí sinh trực tuyến và lịch sử tham gia phòng.</p>
+          <h1>Thống kê kết quả</h1>
         </div>
         <div className="qx-statistics-filter">
-          <label className="qx-field-label">
-            Phạm vi thống kê
-            <DropdownSelect
-              aria-label="Phạm vi thống kê"
-              value={roomId}
-              onChange={(value) => {
-                setPage(1)
-                setActivityPage(1)
-                setParams(value ? { room: value } : {})
-              }}
-            >
-              <option value="">Tất cả phòng</option>
-              {rooms.map((room) => (
-                <option key={room.id} value={room.id}>
-                  {room.name}
-                </option>
-              ))}
-            </DropdownSelect>
-          </label>
           <button
             className="qx-btn"
             disabled={scores.isFetching || activities.isFetching || metrics.isFetching}
@@ -152,7 +137,7 @@ export function StatisticsPage() {
           {
             label: 'ĐANG TRỰC TUYẾN',
             value: online,
-            note: 'Đếm theo tài khoản đang kết nối',
+            note: '',
             icon: 'activity',
           },
           {
@@ -172,7 +157,7 @@ export function StatisticsPage() {
             <div>
               <span>{item.label}</span>
               <strong>{item.value ?? '—'}</strong>
-              <small>{item.note}</small>
+              {item.note && <small>{item.note}</small>}
             </div>
             <span className="qx-stat-icon">
               <Icon name={item.icon} size={24} />
@@ -187,7 +172,12 @@ export function StatisticsPage() {
               <Icon name="chart" />
               Phân bố điểm
             </h2>
-            <span className="qx-muted">Quy đổi thang 10</span>
+            <span
+              className="qx-muted"
+              title="Chỉ tính lượt đã chấm đủ; mỗi câu lấy bài nộp mới nhất"
+            >
+              Thang 10 · Đã chấm đủ
+            </span>
           </div>
           <div
             className="qx-score-chart"
@@ -204,9 +194,6 @@ export function StatisticsPage() {
               </div>
             ))}
           </div>
-          <p className="qx-muted">
-            Chỉ tính lượt đã chấm đủ tất cả câu. Mỗi câu lấy bài nộp mới nhất.
-          </p>
           <div className="qx-score-summary">
             <span>
               Cao nhất <b>{scoreLabel(summary?.highest_score)} / 10</b>
@@ -221,44 +208,6 @@ export function StatisticsPage() {
               Hết giờ <b>{summary?.expired ?? 0}</b>
             </span>
           </div>
-        </section>
-        <section className="qx-panel qx-capacity-panel">
-          <h2>
-            <Icon name="activity" />
-            Kết nối thời gian thực
-          </h2>
-          <div className="qx-capacity-number">
-            <strong>{metrics.data?.connections ?? '—'}</strong>
-            <span>/ {metrics.data?.connectionLimit ?? '—'} kết nối cấu hình</span>
-          </div>
-          <dl className="qx-design-summary">
-            <div>
-              <dt>Giới hạn thí sinh trực tuyến / phòng</dt>
-              <dd>{metrics.data?.studentsPerRoomLimit ?? '—'}</dd>
-            </div>
-            <div>
-              <dt>Số kết nối cao nhất từ lúc khởi động</dt>
-              <dd>{metrics.data?.peakConnections ?? '—'}</dd>
-            </div>
-            <div>
-              <dt>Phòng đang mở</dt>
-              <dd>
-                {summary?.openRooms ?? '—'} / {summary?.rooms ?? '—'}
-              </dd>
-            </div>
-            <div>
-              <dt>Thao tác SQL tối đa đồng thời</dt>
-              <dd>{metrics.data?.sandboxConcurrentOperations ?? '—'}</dd>
-            </div>
-            <div>
-              <dt>Kết nối chậm được ngắt để đồng bộ lại</dt>
-              <dd>{metrics.data?.slowDisconnects ?? '—'}</dd>
-            </div>
-          </dl>
-          <p className="qx-muted">
-            Các số trên là giới hạn vận hành của một máy chủ backend. Sức tải thực tế chưa được đo
-            bằng benchmark.
-          </p>
         </section>
       </div>
       <section className="qx-panel qx-results-panel">
@@ -299,7 +248,11 @@ export function StatisticsPage() {
                       <small className="qx-cell-note">{entry.username}</small>
                     </td>
                     <td>
-                      <Link to={`/workspace/rooms/${entry.roomId}`}>{entry.roomName}</Link>
+                      <Link
+                        to={`/workspace/rooms/${entry.roomId}?view=answers&attempt=${entry.attemptId}`}
+                      >
+                        {entry.roomName}
+                      </Link>
                       <small className="qx-cell-note">
                         Lượt #{entry.attemptId} · {dateLabel(entry.startedAt)}
                       </small>
@@ -338,9 +291,8 @@ export function StatisticsPage() {
         <div className="qx-panel-heading">
           <h2>
             <Icon name="clock" />
-            Hoạt động trong hệ thống
+            Hoạt động trong phòng
           </h2>
-          <span className="qx-muted">Lịch sử đã lưu, mới nhất trước</span>
         </div>
         {activities.isPending ? (
           <div className="qx-empty compact" role="status">
@@ -384,6 +336,6 @@ export function StatisticsPage() {
           onChange={setActivityPage}
         />
       </section>
-    </>
+    </div>
   )
 }

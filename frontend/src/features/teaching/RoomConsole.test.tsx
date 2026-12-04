@@ -1,0 +1,131 @@
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
+import { MemoryRouter } from 'react-router'
+import { RoomConsole } from './RoomConsole'
+import { blankRoom } from '@/features/rooms/model'
+import type { Room } from '@/features/rooms/model'
+
+vi.mock('@/hooks/useWorkspace', () => ({ useWorkspace: () => ({ presence: {} }) }))
+afterEach(cleanup)
+function fixture(): Room {
+  return {
+    ...blankRoom(),
+    id: '1',
+    questions: [
+      {
+        id: 'q1',
+        content: 'Liệt kê khách hàng',
+        referenceSql: 'SELECT * FROM customers',
+        expectedResult: null,
+        points: 10,
+        order: 1,
+        unlock: true,
+      },
+    ],
+    attempts: ['1', '2'].map((id) => ({
+      id,
+      roomId: '1',
+      userId: id,
+      studentName: `Sinh viên ${id}`,
+      databaseId: '1',
+      startedAt: '2026-12-04T08:00:00Z',
+      submissionCount: 1,
+      lastSubmittedAt: null,
+      status: 'submitted',
+    })),
+    submissions: [
+      {
+        id: '1',
+        attemptId: '1',
+        userId: '1',
+        studentName: 'Sinh viên 1',
+        questionId: 'q1',
+        query: 'SELECT 1',
+        correct: true,
+        score: 10,
+        createdAt: '2026-12-04T08:01:00Z',
+      },
+      {
+        id: '2',
+        attemptId: '1',
+        userId: '1',
+        studentName: 'Sinh viên 1',
+        questionId: 'q1',
+        query: 'SELECT 2',
+        correct: null,
+        score: null,
+        createdAt: '2026-12-04T08:02:00Z',
+      },
+      {
+        id: '3',
+        attemptId: '2',
+        userId: '2',
+        studentName: 'Sinh viên 2',
+        questionId: 'q1',
+        query: 'SELECT 3',
+        correct: false,
+        score: 0,
+        createdAt: '2026-12-04T08:03:00Z',
+      },
+    ],
+  }
+}
+it('uses the latest submission and distinguishes ungraded work from a graded zero', () => {
+  render(
+    <MemoryRouter>
+      <RoomConsole room={fixture()} view="results" />
+    </MemoryRouter>,
+  )
+  const rows = screen.getAllByRole('row')
+  expect(within(rows[1]).getByText('Chưa chấm')).toBeInTheDocument()
+  expect(within(rows[2]).getByText('0/10')).toBeInTheDocument()
+  expect(within(rows[2]).getByText('Đã chấm đủ')).toBeInTheDocument()
+})
+it('opens the requested attempt and shows submitted SQL beside the reference answer', () => {
+  render(
+    <MemoryRouter initialEntries={['/?view=answers&attempt=2']}>
+      <RoomConsole room={fixture()} view="answers" />
+    </MemoryRouter>,
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết' }))
+  expect(screen.getByText('SELECT 3')).toBeInTheDocument()
+  expect(screen.getByText('SELECT * FROM customers')).toBeInTheDocument()
+  expect(screen.queryByText('SELECT 2')).not.toBeInTheDocument()
+})
+it('explains the pending integration when no attempt exists', () => {
+  render(
+    <MemoryRouter>
+      <RoomConsole room={{ ...fixture(), attempts: [], submissions: [] }} view="monitor" />
+    </MemoryRouter>,
+  )
+  expect(screen.getByText('Chưa có dữ liệu bài làm')).toBeInTheDocument()
+  expect(screen.queryByRole('table')).not.toBeInTheDocument()
+})
+
+it('shows all four detail sections and the exact captured execution result', () => {
+  const room = fixture()
+  room.questions[0].expectedResult = { columns: ['value'], rows: [[3]], truncated: false }
+  room.submissions[2].executionResult = {
+    columns: ['value'],
+    rows: [[3]],
+    truncated: false,
+    message: 'Truy vấn thành công.',
+  }
+  render(
+    <MemoryRouter initialEntries={['/?view=answers&attempt=2']}>
+      <RoomConsole room={room} view="answers" />
+    </MemoryRouter>,
+  )
+  expect(screen.getByText('10/10')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết' }))
+  const dialog = screen.getByRole('dialog')
+  for (const name of [
+    'Nội dung câu hỏi',
+    'Câu trả lời của sinh viên',
+    'SQL đáp án',
+    'Kết quả chạy của sinh viên',
+    'Kết quả đáp án',
+  ])
+    expect(within(dialog).getByRole('heading', { name })).toBeInTheDocument()
+  expect(within(dialog).getAllByText('value')).toHaveLength(2)
+})

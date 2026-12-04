@@ -152,6 +152,20 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 describe('QueryX PostgreSQL integration', () => {
+  it('keeps exam monitoring and results inside the existing room workflow', async () => {
+    renderWorkspace('/workspace/rooms/1?view=results')
+    await screen.findByRole('heading', { name: 'Kết quả thi' })
+    const sidebar = document.querySelector('.qx-sidebar') as HTMLElement
+    expect(
+      within(sidebar).queryByRole('link', { name: 'Điểm & Hoạt động' }),
+    ).not.toBeInTheDocument()
+    expect(within(sidebar).queryByRole('link', { name: 'Quản lý thi' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Thống kê phòng' })).toHaveAttribute(
+      'href',
+      '/workspace/rooms/1/statistics',
+    )
+  })
+
   it('tạo phòng chỉ chọn database, không soạn câu hỏi hoặc tạo DB tại phòng', async () => {
     renderWorkspace()
     await screen.findByRole('link', { name: 'Phòng PostgreSQL' })

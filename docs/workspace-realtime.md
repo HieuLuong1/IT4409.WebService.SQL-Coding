@@ -21,9 +21,9 @@ bị tuần tự hóa bằng khóa ghi độc quyền toàn phòng.
 - **Nộp toàn bộ & kết thúc** giữ lịch sử bài nộp và dọn sandbox theo cơ chế hiện tại.
   Chưa có tiến trình nền tự nộp/dọn tất cả sandbox khi hết giờ; bài trễ bị server từ chối.
 
-Giảng viên mở **Điểm & Hoạt động** (`/workspace/statistics`) để xem thống kê toàn hệ thống hoặc lọc
-một phòng. Chi tiết phòng có liên kết đến bảng thống kê của phòng, trạng thái trực tuyến và nút
-chấm/sửa điểm trong bảng bài nộp.
+Giảng viên vào **Phòng học → Phòng thi → Chi tiết phòng → Kết quả thi**, mở **Thống kê phòng**
+(`/workspace/rooms/:id/statistics`) để xem kết quả và hoạt động của đúng phòng. Chi tiết phòng có
+trạng thái trực tuyến và nút xem chi tiết trong bảng bài nộp. Thống kê không có mục riêng ở sidebar.
 
 ## Có thể phục vụ bao nhiêu thí sinh cùng lúc?
 
@@ -92,7 +92,7 @@ của process; nhiều worker cần bus sự kiện và kho hiện diện TTL d�
 
 ## Điểm và hoạt động
 
-- Giảng viên chấm điểm thủ công từ 0 tới điểm tối đa của câu; chưa tích hợp chấm SQL tự động.
+- Giao diện giảng viên chuẩn bị đối chiếu kết quả chạy với đáp án, chờ module sinh viên cung cấp kết quả đã lưu. Chưa tích hợp backend tự chấm/lưu điểm. API chấm thủ công hiện có vẫn được giữ, giao diện nhập điểm đã thay bằng xem chi tiết.
 - Thống kê lấy câu hỏi qua `database_id` của lượt làm theo cấu trúc mới của nhóm. Các phòng cùng
   database dùng chung ngân hàng câu hỏi, nhưng điểm/bài nộp vẫn gắn riêng theo lượt/phòng.
 - Mỗi cặp `attempt_id + question_id` chỉ tính bài nộp mới nhất theo `submitted_at, submission_id`.

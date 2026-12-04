@@ -59,6 +59,9 @@ export interface Submission {
   correct: boolean | null
   score: number | null
   createdAt: string
+  /** Server-captured result for this exact submitted SQL; never supplied by the browser. */
+  executionResult?: SqlResultData | null
+  executionError?: string | null
 }
 export interface RoomAttempt {
   id: string

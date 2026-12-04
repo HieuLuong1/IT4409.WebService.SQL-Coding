@@ -14,7 +14,7 @@ export function ExpectedResult({ value }: { value: unknown }) {
             message: result.columns.length
               ? 'Kết quả làm đáp án.'
               : 'Lệnh hoàn thành, không trả bảng kết quả.',
-            truncated: false,
+            truncated: 'truncated' in value && value.truncated === true,
           }}
         />
       )

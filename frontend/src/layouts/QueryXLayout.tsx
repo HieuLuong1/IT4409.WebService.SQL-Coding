@@ -18,7 +18,6 @@ type EditorState = { room: Room; step: number; mode?: RoomMode } | null
 const navigation = [
   { to: '/workspace', label: 'Phòng học', icon: 'grid', end: true },
   { to: '/workspace/resources', label: 'DB & Câu hỏi', icon: 'database' },
-  { to: '/workspace/statistics', label: 'Điểm & Hoạt động', icon: 'chart' },
   { to: '/workspace/lectures', label: 'Bài giảng', icon: 'play' },
   { to: '/workspace/quiz', label: 'Ôn tập trắc nghiệm', icon: 'check' },
   { to: '/workspace/quiz-sessions', label: 'Log ôn tập', icon: 'clock' },
@@ -42,11 +41,11 @@ export function QueryXLayout() {
   const standalone = location.pathname === '/workspace/resources'
   const pageSearch =
     standalone ||
-    location.pathname === '/workspace/statistics' ||
+    location.pathname.endsWith('/statistics') ||
     location.pathname.startsWith('/workspace/quiz') ||
     location.pathname.startsWith('/workspace/lectures')
   const student = session?.user.role === 'student'
-  const roomMatch = matchPath('/workspace/:page/:id', location.pathname)
+  const roomMatch = matchPath('/workspace/:page/:id/*', location.pathname)
   const activeRoomId =
     roomMatch && ['rooms', 'student'].includes(roomMatch.params.page || '')
       ? roomMatch.params.id
@@ -208,8 +207,7 @@ export function QueryXLayout() {
           {navigation
             .filter(
               (item) =>
-                (canManage ||
-                  !['/workspace/resources', '/workspace/statistics'].includes(item.to)) &&
+                (canManage || item.to !== '/workspace/resources') &&
                 // Log ôn tập chỉ dành cho quản trị viên
                 (item.to !== '/workspace/quiz-sessions' || session?.user.role === 'admin'),
             )
