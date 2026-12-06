@@ -274,3 +274,22 @@ ADD CONSTRAINT fk_sql_questions_database
 FOREIGN KEY (database_id)
 REFERENCES practice_databases(database_id)
 ON DELETE CASCADE;
+
+-- Cập nhật ngày 27/11
+alter table sql_questions
+drop column if exists room_id;
+
+create table sql_question_in_rooms(
+  question_id int,
+  room_id int,
+  origin_question text
+);
+
+alter table sql_question_in_rooms
+add constraint pk_qr primary key (question_id, room_id);
+
+alter table sql_question_in_rooms
+add constraint fk_qr_question foreign key (question_id) references sql_questions(question_id);
+
+alter table sql_question_in_rooms
+add constraint fk_qr_room foreign key (room_id) references practice_rooms(room_id);

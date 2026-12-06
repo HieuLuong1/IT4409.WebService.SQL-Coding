@@ -4,8 +4,9 @@ import { useWorkspace } from '@/hooks/useWorkspace'
 import { ExpectedResult } from '@/features/databases/ExpectedResult'
 import { useSession } from '@/features/auth/session'
 import { downloadDesign, modeLabels } from './design'
-import { dateLabel, roomMode } from './model'
+import { dateLabel, roomHasEnded, roomMode } from './model'
 import { RoomBadge } from './components/RoomBadge'
+import { RoomClosed } from './components/RoomClosed'
 import { RoomMissing } from './components/RoomMissing'
 import { SubmissionList } from './components/SubmissionList'
 import { RoomAttempts } from './components/RoomAttempts'
@@ -15,6 +16,7 @@ export function RoomDetail() {
   const { rooms, designs, editRoom, saveRoom, removeRoom, refresh } = useWorkspace()
   const room = rooms.find((r) => r.id === id)
   if (!room) return <RoomMissing />
+  if (!canManage && room.status === 'closed') return <RoomClosed />
   const design = designs[room.id]
   return (
     <div className="qx-room-detail-page">
@@ -74,9 +76,13 @@ export function RoomDetail() {
           <>
             <button
               className="qx-btn"
-              onClick={() =>
+              onClick={() => {
+                if (roomHasEnded(room, Date.now())) {
+                  editRoom(room)
+                  return
+                }
                 void saveRoom({ ...room, status: room.status === 'open' ? 'paused' : 'open' })
-              }
+              }}
             >
               {room.status === 'open' ? 'Tạm dừng phòng' : 'Mở phòng'}
             </button>

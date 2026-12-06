@@ -1,4 +1,5 @@
 import { saveSession, clearSession } from '@/features/auth/session'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { App as AntApp } from 'antd'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Navigate, Route, Routes } from 'react-router'
@@ -30,6 +31,7 @@ vi.mock('./model', async (importOriginal) => {
       submit: vi.fn(),
       run: vi.fn(),
       attempt: vi.fn(),
+      attemptSampleData: vi.fn(),
       finish: vi.fn(),
       preview: vi.fn(),
       questionPreview: vi.fn(),
@@ -77,25 +79,27 @@ const fixture: Room = {
 let stored: Room[] = []
 function renderWorkspace(path = '/workspace') {
   return render(
-    <AntApp>
-      <MemoryRouter initialEntries={[path]}>
-        <Routes>
-          <Route path="/workspace" element={<QueryXLayout />}>
-            <Route index element={<RoomsWorkspace />} />
-            <Route path="practice" element={<Navigate to="/workspace?type=practice" replace />} />
-            <Route path="exams" element={<Navigate to="/workspace?type=exam" replace />} />
-            <Route path="rooms/:id" element={<RoomDetail />} />
-            <Route path="student/:id" element={<StudentWorkspace />} />
-            <Route path="resources" element={<RoomContentWorkspace />} />
-            <Route path="databases" element={<Navigate to="/workspace/resources" replace />} />
-            <Route
-              path="questions"
-              element={<Navigate to="/workspace/resources?view=questions" replace />}
-            />
-          </Route>
-        </Routes>
-      </MemoryRouter>
-    </AntApp>,
+    <QueryClientProvider client={new QueryClient()}>
+      <AntApp>
+        <MemoryRouter initialEntries={[path]}>
+          <Routes>
+            <Route path="/workspace" element={<QueryXLayout />}>
+              <Route index element={<RoomsWorkspace />} />
+              <Route path="practice" element={<Navigate to="/workspace?type=practice" replace />} />
+              <Route path="exams" element={<Navigate to="/workspace?type=exam" replace />} />
+              <Route path="rooms/:id" element={<RoomDetail />} />
+              <Route path="student/:id" element={<StudentWorkspace />} />
+              <Route path="resources" element={<RoomContentWorkspace />} />
+              <Route path="databases" element={<Navigate to="/workspace/resources" replace />} />
+              <Route
+                path="questions"
+                element={<Navigate to="/workspace/resources?view=questions" replace />}
+              />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </AntApp>
+    </QueryClientProvider>,
   )
 }
 beforeEach(() => {
@@ -135,6 +139,13 @@ beforeEach(() => {
     { id: 4, name: 'Sinh viên thử', username: 'student' },
   ])
   vi.mocked(workspaceApi.join).mockResolvedValue({ id: '8', userId: '4', roomId: '1' })
+  vi.mocked(workspaceApi.attemptSampleData).mockResolvedValue({
+    tables: [],
+    tablesTruncated: false,
+    table: null,
+    structure: null,
+    page: null,
+  })
   vi.stubGlobal(
     'matchMedia',
     vi.fn().mockImplementation(() => ({
@@ -186,7 +197,7 @@ describe('QueryX PostgreSQL integration', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }))
     expect(await screen.findByRole('link', { name: 'Phòng PostgreSQL' })).toBeInTheDocument()
   })
-  it('tạo lượt làm rồi nộp SQL qua API, hiển thị trạng thái chưa chấm', async () => {
+  it('tạo lượt làm rồi nộp SQL qua API và hiển thị điểm trả về', async () => {
     vi.mocked(workspaceApi.submit).mockImplementation(async () => {
       stored[0].submissions.push({
         id: '9',
@@ -195,11 +206,17 @@ describe('QueryX PostgreSQL integration', () => {
         studentName: 'Sinh viên thử',
         questionId: '1',
         query: 'SELECT * FROM customers;',
-        correct: null,
-        score: null,
+        correct: true,
+        score: 2.5,
         createdAt: '2026-11-01T10:00:00',
       })
-      return { id: '9' }
+      return {
+        id: '9',
+        score: 2.5,
+        maxScore: 2.5,
+        correct: true,
+        message: 'Kết quả khớp đáp án.',
+      }
     })
     renderWorkspace('/workspace/student/1')
     const studentSelect = await screen.findByRole('combobox', { name: 'Sinh viên' })
@@ -215,7 +232,8 @@ describe('QueryX PostgreSQL integration', () => {
       target: { value: 'SELECT * FROM customers;' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Nộp bài' }))
-    expect(await screen.findByRole('cell', { name: 'Chưa chấm' })).toBeInTheDocument()
+    expect(await screen.findByText('2.5/2.5 điểm')).toBeInTheDocument()
+    expect(await screen.findByRole('cell', { name: /Đạt điểm tối đa/ })).toBeInTheDocument()
     expect(workspaceApi.submit).toHaveBeenCalledWith(
       { id: '8', userId: '4', roomId: '1' },
       '1',

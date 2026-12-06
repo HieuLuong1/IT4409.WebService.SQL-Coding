@@ -11,6 +11,11 @@ def now(db):
     ).scalar_one()
 
 
+def room_status(room, current):
+    end = room["end_time"]
+    return "closed" if end is not None and current >= end else room["status"]
+
+
 def deadline(room, attempt):
     end = room["end_time"]
     if room["duration"]:

@@ -12,7 +12,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Thiếu POSTGRES_PASSWORD trong .env}
       POSTGRES_DB: ${POSTGRES_DB:-sqlarena}
     ports:
-      - "${APP_DB_PORT:-5433}:5432"
+      - "127.0.0.1:${APP_DB_PORT:-5433}:5432"
     volumes:
       - app_db_data:/var/lib/postgresql/data
     healthcheck:
@@ -29,7 +29,7 @@ services:
       POSTGRES_DB: sqlarena_sandbox
       SANDBOX_RUNNER_PASSWORD: ${SANDBOX_RUNNER_PASSWORD:?Thiếu SANDBOX_RUNNER_PASSWORD trong .env}
     ports:
-      - "${SANDBOX_DB_PORT:-5434}:5432"
+      - "127.0.0.1:${SANDBOX_DB_PORT:-5434}:5432"
     volumes:
       - ./docker/sandbox-db/init:/docker-entrypoint-initdb.d:ro
       - sandbox_db_data:/var/lib/postgresql/data

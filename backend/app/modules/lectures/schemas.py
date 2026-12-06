@@ -7,6 +7,7 @@ class ChapterSummary(BaseModel):
     order: int
     slideCount: int
     questionCount: int
+    firstSlideId: int | None = None  # bấm vào chương là mở thẳng slide này
 
 
 class LectureOut(BaseModel):

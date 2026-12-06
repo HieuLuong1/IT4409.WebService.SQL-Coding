@@ -118,7 +118,36 @@ def drop(admin, name):
     admin.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(sql.Identifier(role)))
 
 
-def query_database(name, query, setup=""):
+def set_default_schema(cur, preferred):
+    """Resolve names inside this DB only; never guess among several custom schemas."""
+    records = cur.execute(
+        "SELECT nspname, nspname = ANY(current_schemas(false)) AS configured "
+        "FROM pg_namespace WHERE nspname !~ '^pg_' AND nspname <> 'information_schema' "
+        "AND has_schema_privilege(oid, 'USAGE') "
+        "ORDER BY array_position(current_schemas(false), nspname), nspname"
+    ).fetchall()
+    schemas = [name for name, _ in records]
+    custom = [name for name in schemas if name != "public"]
+    configured = [name for name, active in records if active and name != "public"]
+    if preferred in schemas:
+        schema = preferred
+    elif configured:
+        schema = configured[0]
+    elif len(custom) == 1:
+        schema = custom[0]
+    else:
+        schema = "public"
+    # Identifier quoting also supports teacher-created schemas containing spaces or quotes.
+    path = list(dict.fromkeys([schema, "public"]))
+    cur.execute(
+        sql.SQL("SET LOCAL search_path TO {}").format(
+            sql.SQL(", ").join(sql.Identifier(name) for name in path)
+        )
+    )
+    return schema
+
+
+def query_database(name, query, setup="", *, read_only=False):
     role, password = credentials(name)
     with psycopg.connect(
         **{**admin_options(), "dbname": name, "user": role, "password": password}
@@ -127,16 +156,23 @@ def query_database(name, query, setup=""):
         timer.start()
         try:
             with conn.cursor() as cur:
+                if read_only:
+                    cur.execute("SET TRANSACTION READ ONLY")
+                set_default_schema(cur, name)
                 if setup.strip():
                     cur.execute(setup, prepare=False)
-                cur.execute(query, prepare=False)
+                    # Initial DDL may have just created the database's teaching schema.
+                    set_default_schema(cur, name)
+                # The grading request accepts one statement in a read-only transaction.
+                cur.execute(query, prepare=read_only)
                 while cur.nextset():
                     pass
                 columns = [d.name for d in cur.description] if cur.description else []
                 result = cur.fetchmany(MAX_ROWS + 1) if columns else []
+                rows = result[:MAX_ROWS]
                 return {
                     "columns": columns,
-                    "rows": json.loads(json.dumps(result[:MAX_ROWS], default=str)),
+                    "rows": rows if read_only else json.loads(json.dumps(rows, default=str)),
                     "truncated": len(result) > MAX_ROWS,
                     "message": "Truy vấn thành công."
                     if columns
@@ -254,6 +290,19 @@ def clone_template(template, target):
                 sql.SQL("REVOKE CONNECT ON DATABASE {} FROM PUBLIC").format(sql.Identifier(target))
             )
             transfer_objects(target, role)
+            # The clone has another DB name but must retain the template's main schema.
+            with psycopg.connect(**{**admin_options(), "dbname": target}) as conn:
+                with conn.cursor() as cur:
+                    schema = set_default_schema(cur, template)
+                    cur.execute(
+                        sql.SQL("ALTER ROLE {} IN DATABASE {} SET search_path TO {}").format(
+                            sql.Identifier(role),
+                            sql.Identifier(target),
+                            sql.SQL(", ").join(
+                                sql.Identifier(name) for name in dict.fromkeys([schema, "public"])
+                            ),
+                        )
+                    )
         except BaseException:
             drop(admin, target)
             raise
@@ -266,13 +315,18 @@ def run_template(name, query):
         return query_database(name, query)
 
 
-def run_attempt(name, query):
+def run_attempt(name, query, *, read_only=False):
     with operation(name) as admin:
         if not exists(admin, name):
             raise HTTPException(
                 409, "Sandbox không còn trên Docker. Không tự khởi tạo lại để tránh mất tiến độ."
             )
-        return query_database(name, query)
+        try:
+            return query_database(name, query, read_only=read_only)
+        except psycopg.errors.ReadOnlySqlTransaction:
+            if not read_only:
+                raise
+            return None
 
 
 def drop_attempt(name):

@@ -6,9 +6,13 @@ Supabase giữ nguyên schema hiện tại và lưu thông tin quản lý. Serve
 
 Có thể dùng Mac đang làm việc để demo LAN. Máy phải luôn bật, Docker Desktop đang chạy, không sleep khi có người làm bài. Khi đưa vào thi thực tế, dùng server luôn hoạt động, có HTTPS và backup ngoài máy. Chưa có kết quả kiểm thử tải để cam kết số sinh viên đồng thời.
 
+Với Mac đã có dữ liệu local, chạy `./host.command` ở gốc dự án để dùng ngay dữ liệu đó. Script tự nhận IP, mở web cổng 5173 cho LAN, cấu hình origin WebSocket và giữ Mac thức trong phiên. Backend 8000 và PostgreSQL 5434 vẫn chỉ nghe localhost; máy sinh viên chỉ mở link web được in ra. Không chuyển volume hoặc tạo lại bộ dữ liệu. `./start.command` vẫn là chế độ chỉ dùng trên chính Mac.
+
 Bản server dùng project Compose `sql-arena-server` và volume riêng `sql-arena-server_sandbox_server_data`, tách với Docker local cũ `sql-arena`. DB trên volume local cũ **không tự chuyển** sang volume server. Hai DB `ecommerce_exam`, `hr_management` có bộ dữ liệu mẫu trong source. Thành viên có thể dựng trên Docker local theo [hướng dẫn seed](../backend/sql/samples/README.md); dữ liệu local không tự chuyển lên volume server.
 
 ## 2. Cấu hình
+
+Demo từ xa qua Internet: chạy `./tunnel.command` rồi gửi link HTTPS được in trong Terminal cho nhóm. Script dùng lại volume local, build frontend, cấu hình đúng origin cho WebSocket và tạo Cloudflare Quick Tunnel. Không cần mở cổng router hoặc công khai PostgreSQL. Giữ phiên chạy mở; Ctrl+C dừng tunnel và dịch vụ web, giữ nguyên dữ liệu. Xem phần tunnel trong [README](../README.md#cho-nhóm-test-từ-xa-bằng-tunnel).
 
 Từ thư mục gốc:
 
@@ -72,11 +76,12 @@ Nếu triển khai riêng backend, dùng mạng riêng/VPN giữa backend và Po
 - Với tên DB đã có trên Supabase nhưng chưa có vật lý: mở **Xem & chạy SQL**, nhập script CREATE/INSERT được nhóm cung cấp rồi chọn **Chuẩn bị DB chưa có trên Docker**. Cách này không ghi lại metadata.
 - Không bấm chuẩn bị với câu SELECT mặc định nếu muốn có bảng/dữ liệu; SELECT không dựng DB mẫu đầy đủ. Không tự đoán dữ liệu từ tên DB hoặc câu hỏi.
 - DB thực hành cần schema đúng với SQL đề bài, ví dụ câu hỏi dùng `ecommerce_exam.customers` thì script phải tạo schema và bảng đó bên trong DB.
+- Mỗi kết nối SQL tự đặt `search_path`: ưu tiên schema trùng tên DB mẫu, sau đó schema đã cấu hình cho role, hoặc schema riêng duy nhất của DB; `public` là schema dự phòng. Vì vậy có thể viết `SELECT * FROM customers` mà không cần thêm tên schema. Sandbox mới giữ schema chính của DB mẫu dù tên DB sandbox khác. Cấu hình áp dụng cho chạy trên DB mẫu, preview đáp án và lượt làm sinh viên; không sửa Supabase. Nếu DB có nhiều schema riêng và chưa có schema chính rõ ràng, giữ mặc định `public`, dùng tên đầy đủ hoặc `SET search_path` trong cùng lần chạy để chọn schema mong muốn. `CREATE TABLE` không ghi schema cũng dùng schema mặc định này.
 - Backend clone mẫu thành DB riêng cho lượt, dùng role giới hạn quyền. Các câu trong lượt dùng cùng sandbox để giữ CREATE/INSERT từ câu trước.
 - Kết thúc lượt dọn sandbox; DB mẫu được giữ. Câu trả lời được lưu trên Supabase. Với bài thi cần chấm sau, chỉ dọn sau khi module chấm đã lấy đủ dữ liệu.
 - Không có tác vụ tự quét/xóa mọi DB cũ. Sandbox bị bỏ dở cần chính sách hết hạn được nhóm thống nhất, tránh xóa lượt đang làm.
 
-Theo schema chung, DB của câu hỏi vẫn xác định qua phòng; không thêm liên kết mới vào Supabase.
+Theo schema hiện tại, câu hỏi thuộc DB qua `sql_questions.database_id`; phòng chọn DB qua `practice_rooms.database_id`. Các phòng dùng cùng DB hiển thị bộ câu hỏi theo thứ tự cố định của DB đó. Không thêm liên kết mới vào Supabase khi cấu hình host.
 
 ## 6. Backup và khôi phục DB mẫu
 

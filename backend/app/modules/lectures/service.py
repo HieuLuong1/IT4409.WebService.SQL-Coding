@@ -37,6 +37,8 @@ def list_lectures(db: Session) -> list[dict]:
         SELECT l.lecturer_id AS lecture_id, l.title AS lecture_title, l.description,
                c.chapter_id, c.title AS chapter_title, c.chapter_order,
                (SELECT count(*) FROM slides s WHERE s.chapter_id = c.chapter_id) AS slide_count,
+               (SELECT min(s.slide_id) FROM slides s WHERE s.chapter_id = c.chapter_id)
+                   AS first_slide_id,
                (SELECT count(*) FROM theory_questions q
                  WHERE q.chapter_id = c.chapter_id AND q.status = 'active') AS question_count
         FROM lectures l LEFT JOIN chapters c ON c.lecturer_id = l.lecturer_id
@@ -61,6 +63,7 @@ def list_lectures(db: Session) -> list[dict]:
                     "title": r["chapter_title"],
                     "order": r["chapter_order"],
                     "slideCount": r["slide_count"],
+                    "firstSlideId": r["first_slide_id"],
                     "questionCount": r["question_count"],
                 }
             )

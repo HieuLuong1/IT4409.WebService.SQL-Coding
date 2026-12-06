@@ -92,11 +92,14 @@ của process; nhiều worker cần bus sự kiện và kho hiện diện TTL d�
 
 ## Điểm và hoạt động
 
-- Giảng viên chấm điểm thủ công từ 0 tới điểm tối đa của câu; chưa tích hợp chấm SQL tự động.
+- Câu có bảng kết quả chuẩn được chấm khi nộp. Hệ thống chạy một truy vấn chỉ đọc trên database
+  của lượt làm và so khớp cột, giá trị và thứ tự hàng của kết quả chuẩn. Bài khớp nhận điểm tối
+  đa, bài sai nhận 0. Câu cần kiểm tra thay đổi dữ liệu hoặc thiếu bảng kết quả chuẩn chuyển
+  sang chấm thủ công. Giảng viên có thể sửa điểm đã chấm.
 - Thống kê lấy câu hỏi qua `database_id` của lượt làm theo cấu trúc mới của nhóm. Các phòng cùng
   database dùng chung ngân hàng câu hỏi, nhưng điểm/bài nộp vẫn gắn riêng theo lượt/phòng.
 - Mỗi cặp `attempt_id + question_id` chỉ tính bài nộp mới nhất theo `submitted_at, submission_id`.
-  Nộp lại tạo câu trả lời chưa chấm; điểm cũ không được cộng lần nữa hay giữ làm điểm mới.
+  Lần nộp lại được chấm theo cùng quy tắc và là lần dùng để tính điểm hiện tại.
 - `score = NULL` là chưa chấm. Điểm tạm tính chỉ cộng các câu đã chấm và có nhãn riêng. Không lấy
   `practice_attempts.total_score` mặc định 0 làm bằng chứng rằng một lượt đã được chấm.
 - Trung bình, cao nhất, xếp hạng, phân bố và tỉ lệ đạt từ 5/10 chỉ tính lượt đã chấm đủ các câu,

@@ -192,6 +192,8 @@ def test_template_storage_clone_ownership_and_submission(workspace_client):
         json={"questionId": int(room["questions"][0]["id"]), "query": "SELECT * FROM products"},
     )
     assert submitted.status_code == 201, submitted.text
+    assert submitted.json()["score"] == 0
+    assert submitted.json()["correct"] is False
     finished = client.post(f"/api/v1/workspace/attempts/{a['id']}/finish", headers=auth(4), json={})
     assert finished.status_code == 200, finished.text
     assert finished.json()["status"] == "finished"
@@ -312,14 +314,17 @@ def test_lock_and_immutable_submitted_question(workspace_client):
     room = create(client)
     a = join(client, room)
     url = f"/api/v1/workspace/attempts/{a['id']}/submissions"
-    assert (
-        client.post(
-            url,
-            headers=auth(4),
-            json={"questionId": int(room["questions"][0]["id"]), "query": "SELECT 1"},
-        ).status_code
-        == 201
+    submitted = client.post(
+        url,
+        headers=auth(4),
+        json={
+            "questionId": int(room["questions"][0]["id"]),
+            "query": "SELECT id::numeric AS id, name FROM products;",
+        },
     )
+    assert submitted.status_code == 201, submitted.text
+    assert submitted.json()["score"] == 2
+    assert submitted.json()["correct"] is True
     data = {k: room[k] for k in payload() if k in room}
     data["design"] = None
     data["questions"][0]["referenceSql"] = "SELECT 2"
@@ -395,6 +400,13 @@ def test_workspace_websocket_auth_and_filtered_snapshot(workspace_client, monkey
         yield db
 
     monkeypatch.setattr(realtime, "SessionLocal", test_session)
+    # Main now requires enrollment before a student can subscribe to a room.
+    with client.websocket_connect(f"/api/v1/workspace/rooms/{room['id']}/ws") as ws:
+        ws.send_json({"type": "auth", "token": auth(4)["Authorization"].split(" ", 1)[1]})
+        assert ws.receive_json()["type"] == "auth_ok"
+        assert ws.receive_json()["type"] == "error"
+    joined = client.post(f"/api/v1/workspace/rooms/{room['id']}/attempts", json={}, headers=auth(4))
+    assert joined.status_code == 201, joined.text
     with client.websocket_connect(f"/api/v1/workspace/rooms/{room['id']}/ws") as ws:
         ws.send_json({"type": "auth", "token": auth(4)["Authorization"].split(" ", 1)[1]})
         assert ws.receive_json()["type"] == "auth_ok"

@@ -253,21 +253,28 @@ def finish_attempt(db, attempt_id, status="submitted"):
     )
 
 
-def question(db, database_id, question_id):
+def question(db, database_id, question_id, *, share=False):
+    lock = " FOR SHARE" if share else ""
     records = rows(
         db,
-        "SELECT * FROM sql_questions WHERE question_id=:id AND database_id=:database",
+        "SELECT * FROM sql_questions WHERE question_id=:id AND database_id=:database" + lock,
         id=question_id,
         database=database_id,
     )
     return records[0] if records else None
 
 
-def submit(db, attempt_id, data):
+def submit(db, attempt_id, data, *, score, correct):
     return db.execute(
         text("""INSERT INTO submissions(attempt_id,question_id,submitted_sql,is_correct,score)
-        VALUES (:attempt,:question,:query,NULL,NULL) RETURNING submission_id"""),
-        {"attempt": attempt_id, "question": data.questionId, "query": data.query},
+        VALUES (:attempt,:question,:query,:correct,:score) RETURNING submission_id"""),
+        dict(
+            attempt=attempt_id,
+            question=data.questionId,
+            query=data.query,
+            correct=correct,
+            score=score,
+        ),
     ).scalar_one()
 
 
