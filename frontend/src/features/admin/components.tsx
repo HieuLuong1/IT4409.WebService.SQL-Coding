@@ -1,12 +1,9 @@
-import { Fragment } from 'react'
 import type { ReactNode } from 'react'
-import { App as AntApp, Modal } from 'antd'
-import { Link } from 'react-router'
+import { Popover } from 'antd'
 import { Icon } from '@/components/queryx/Icon'
 import { ROLE_LABELS } from '@/features/auth/session'
 import type { Role } from '@/features/auth/session'
-import type { AccountCreated, AdminRoom } from './api'
-import { PHASE_TONES, phaseText } from './rooms'
+import type { RealtimeInfo } from './api'
 
 export type Tone = 'red' | 'green' | 'blue' | 'amber' | 'grey'
 
@@ -19,196 +16,104 @@ export function RoleBadge({ role }: { role: Role | string | null }) {
   )
 }
 
-/** Nhãn nhỏ: "● ĐANG DIỄN RA", "84 Đạt chuẩn"… */
-export function Chip({
-  tone = 'grey',
-  dot,
-  mono,
-  children,
-}: {
-  tone?: Tone
-  dot?: boolean
-  mono?: boolean
-  children: ReactNode
-}) {
+/** Nhãn trạng thái nhỏ. */
+export function Chip({ tone = 'grey', children }: { tone?: Tone; children: ReactNode }) {
+  return <span className={`qx-chip ${tone}`}>{children}</span>
+}
+
+/** Nút "?" cạnh tiêu đề: rê chuột / bấm / Tab để xem hướng dẫn. */
+export function HelpTip({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <span className={`qx-chip ${tone} ${mono ? 'mono' : ''}`}>
-      {dot && <span className="qx-chip-dot" />}
-      {children}
-    </span>
+    <Popover
+      title={title}
+      content={<div className="qx-help-content">{children}</div>}
+      trigger={['hover', 'click', 'focus']}
+      placement="bottomLeft"
+    >
+      <button type="button" className="qx-help-tip" aria-label={`Hướng dẫn: ${title}`}>
+        ?
+      </button>
+    </Popover>
   )
 }
 
-/** Đầu trang theo Figma: breadcrumb, chip trạng thái, tiêu đề, mô tả, nút thao tác bên phải. */
+/** Đầu trang theo khung chung (.qx-page-heading): tiêu đề + nút "?", dòng mô tả, thao tác. */
 export function PageHeader({
-  crumbs,
-  chips,
   title,
+  help,
   description,
   actions,
 }: {
-  crumbs: { label: string; to?: string }[]
-  chips?: ReactNode
-  title: ReactNode
+  title: string
+  help?: ReactNode
   description?: ReactNode
   actions?: ReactNode
 }) {
   return (
-    <header className="qx-admin-header">
-      <nav className="qx-admin-breadcrumb" aria-label="Breadcrumb">
-        {crumbs.map((crumb, index) => (
-          <Fragment key={crumb.label}>
-            {index > 0 && <Icon name="chevron" size={12} />}
-            {crumb.to ? (
-              <Link to={crumb.to}>{crumb.label}</Link>
-            ) : (
-              <b aria-current="page">{crumb.label}</b>
-            )}
-          </Fragment>
-        ))}
-      </nav>
-      {chips && <div className="qx-admin-chips">{chips}</div>}
-      <div className="qx-admin-header-body">
-        <div>
-          <h1>{title}</h1>
-          {description && <p>{description}</p>}
-        </div>
-        {actions && <div className="qx-heading-actions">{actions}</div>}
+    <div className="qx-page-heading">
+      <div>
+        <h1 className="qx-admin-title">
+          {title}
+          {help && <HelpTip title={title}>{help}</HelpTip>}
+        </h1>
+        {description && <p>{description}</p>}
       </div>
-    </header>
-  )
-}
-
-/** Thẻ số liệu theo Figma: nhãn + icon, số lớn kèm đơn vị, dòng phụ, dải chân 2 cột. */
-export function StatCard({
-  label,
-  value,
-  unit,
-  hint,
-  icon,
-  tone = 'red',
-  footer,
-}: {
-  label: string
-  value: number | string
-  unit?: string
-  hint?: ReactNode
-  icon: string
-  tone?: Tone
-  footer?: [ReactNode, ReactNode]
-}) {
-  return (
-    <div className={`qx-admin-stat ${tone}`}>
-      <div className="qx-admin-stat-top">
-        <span>{label}</span>
-        <span className="qx-admin-stat-icon">
-          <Icon name={icon} size={17} />
-        </span>
-      </div>
-      <div className="qx-admin-stat-value">
-        <strong>{typeof value === 'number' ? value.toLocaleString('vi-VN') : value}</strong>
-        {unit && <span>{unit}</span>}
-      </div>
-      {hint && <small>{hint}</small>}
-      {footer && (
-        <div className="qx-admin-stat-footer">
-          <span>{footer[0]}</span>
-          <span>{footer[1]}</span>
-        </div>
-      )}
+      {actions && <div className="qx-admin-actions">{actions}</div>}
     </div>
   )
 }
 
-export function PhaseChip({ room }: { room: AdminRoom }) {
-  return (
-    <Chip tone={PHASE_TONES[room.phase]} dot mono>
-      {phaseText(room)}
-    </Chip>
-  )
-}
-
-/** Thanh tiến độ nhỏ (0–100). */
-export function Meter({ value, tone = 'red' }: { value: number; tone?: Tone }) {
-  const width = Math.max(0, Math.min(100, value))
-  return (
-    <span className={`qx-meter ${tone}`} role="presentation">
-      <span style={{ width: `${width}%` }} />
-    </span>
-  )
-}
-
-/** Mật khẩu tạm chỉ trả về một lần: hiển thị kèm nút sao chép và nhắc gửi cho người dùng. */
-export function PasswordModal({
-  account,
-  title,
-  onClose,
+/** Thẻ số liệu theo khung chung (.qx-stat). */
+export function StatCard({
+  label,
+  value,
+  hint,
+  icon,
 }: {
-  account: AccountCreated | null
-  title: string
-  onClose: () => void
+  label: string
+  value: number | string
+  hint?: ReactNode
+  icon: string
 }) {
-  const { message } = AntApp.useApp()
-  async function copy(text: string) {
-    try {
-      await navigator.clipboard.writeText(text)
-      void message.success('Đã sao chép.')
-    } catch {
-      void message.warning('Không sao chép được, hãy bôi đen và sao chép thủ công.')
-    }
-  }
   return (
-    <Modal
-      open={Boolean(account)}
-      title={title}
-      onCancel={onClose}
-      onOk={onClose}
-      okText="Tôi đã lưu mật khẩu"
-      cancelButtonProps={{ style: { display: 'none' } }}
-      centered
-      destroyOnHidden
-      maskClosable={false}
-    >
-      {account && (
-        <div className="qx-password-box">
-          <dl>
-            <dt>Tài khoản</dt>
-            <dd>
-              {account.username} · <RoleBadge role={account.role} />
-            </dd>
-            {account.full_name && (
-              <>
-                <dt>Họ tên</dt>
-                <dd>{account.full_name}</dd>
-              </>
-            )}
-          </dl>
-          {account.initial_password ? (
-            <>
-              <div className="qx-password-value">
-                <code>{account.initial_password}</code>
-                <button
-                  type="button"
-                  className="qx-btn"
-                  onClick={() =>
-                    void copy(
-                      `Tên đăng nhập: ${account.username}\nMật khẩu tạm: ${account.initial_password}`,
-                    )
-                  }
-                >
-                  <Icon name="copy" size={14} /> Sao chép
-                </button>
-              </div>
-              <p className="qx-alert info">
-                Mật khẩu tạm chỉ hiển thị <b>một lần</b>. Hãy gửi cho người dùng và nhắc họ đổi mật
-                khẩu sau khi đăng nhập.
-              </p>
-            </>
-          ) : (
-            <p className="qx-alert success">Tài khoản dùng mật khẩu do bạn đặt khi tạo.</p>
-          )}
+    <div className="qx-stat">
+      <div>
+        <span>{label}</span>
+        <strong>{typeof value === 'number' ? value.toLocaleString('vi-VN') : value}</strong>
+        {hint && <small>{hint}</small>}
+      </div>
+      <span className="qx-stat-icon">
+        <Icon name={icon} size={18} />
+      </span>
+    </div>
+  )
+}
+
+/** Số kết nối WebSocket của backend: hiện tại / đỉnh / giới hạn. */
+export function RealtimeSummary({
+  info,
+  loading,
+}: {
+  info: RealtimeInfo | undefined
+  loading?: boolean
+}) {
+  if (!info) return <p className="qx-empty compact">{loading ? 'Đang tải…' : '—'}</p>
+  const rows: [string, string][] = [
+    ['Kết nối đang mở', `${info.connections} / ${info.connection_limit}`],
+    ['Đỉnh từ lúc khởi động', String(info.peak_connections)],
+    ['Sinh viên trực tuyến', String(info.online_students)],
+    ['Phòng có người đang kết nối', String(info.active_rooms)],
+    ['Giới hạn sinh viên mỗi phòng', String(info.students_per_room_limit)],
+    ['Ngắt do mạng chậm', String(info.slow_disconnects)],
+  ]
+  return (
+    <dl className="qx-realtime-list">
+      {rows.map(([label, value]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>{value}</dd>
         </div>
-      )}
-    </Modal>
+      ))}
+    </dl>
   )
 }

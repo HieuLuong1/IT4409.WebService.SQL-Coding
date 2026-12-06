@@ -5,7 +5,7 @@ import { Navigate, useLocation, useNavigate } from 'react-router'
 import type { Location } from 'react-router'
 import { Icon } from '@/components/queryx/Icon'
 import { authApi, loginErrorMessage } from './api'
-import { homePath, ROLE_LABELS, saveSession, useSession } from './session'
+import { postLoginPath, ROLE_LABELS, saveSession, useSession } from './session'
 import type { Role } from './session'
 import './login.css'
 
@@ -92,7 +92,7 @@ export function LoginPage() {
 
   const from = (location.state as { from?: Location } | null)?.from
   const fromPath = from ? `${from.pathname}${from.search}${from.hash}` : null
-  if (session) return <Navigate to={fromPath ?? homePath(session.user.role)} replace />
+  if (session) return <Navigate to={postLoginPath(session.user.role, fromPath)} replace />
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -112,7 +112,7 @@ export function LoginPage() {
         },
         remember,
       )
-      navigate(fromPath ?? homePath(result.user.role), { replace: true })
+      navigate(postLoginPath(result.user.role, fromPath), { replace: true })
     } catch (err) {
       setError(loginErrorMessage(err))
       setPassword('')

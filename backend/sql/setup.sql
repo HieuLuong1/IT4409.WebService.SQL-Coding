@@ -293,3 +293,20 @@ add constraint fk_qr_question foreign key (question_id) references sql_questions
 
 alter table sql_question_in_rooms
 add constraint fk_qr_room foreign key (room_id) references practice_rooms(room_id);
+
+-- Cập nhật: email tài khoản (nơi nhận mật khẩu do hệ thống sinh; Admin không xem mật khẩu)
+ALTER TABLE users
+ADD COLUMN IF NOT EXISTS email VARCHAR(255);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_users_email
+ON users (LOWER(email));
+
+-- Đồng bộ email cho sinh viên đã có: tên đăng nhập theo quy tắc Teams HUST
+-- (vd. hieu.lq235711) -> hieu.lq235711@sis.hust.edu.vn. Chỉ điền khi email đang trống.
+UPDATE users u
+SET email = u.username || '@sis.hust.edu.vn'
+FROM roles r
+WHERE r.role_id = u.role_id
+  AND LOWER(r.role_name) = 'student'
+  AND u.email IS NULL
+  AND u.username ~ '^[a-z]+\.[a-z]*[0-9]{6}$';

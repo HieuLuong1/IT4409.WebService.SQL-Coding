@@ -6,6 +6,7 @@ export type Role = 'admin' | 'teacher' | 'student'
 export interface AuthUser {
   id: number
   username: string
+  email?: string | null
   role: Role | null
   full_name: string | null
   major: string | null
@@ -29,6 +30,20 @@ export const ROLE_LABELS: Record<Role, string> = {
 /** Trang mặc định sau khi đăng nhập của từng vai trò. */
 export function homePath(role: Role | null | undefined): string {
   return role === 'admin' ? '/admin' : '/workspace'
+}
+
+/** Trang chuyển tới sau khi đăng nhập. `fromPath` là trang đang mở lúc bị đẩy về /login —
+ *  có thể do NGƯỜI TRƯỚC để lại (vd. sinh viên đăng xuất ở /workspace/quiz). Chỉ quay lại
+ *  trang đó khi nó thuộc khu vực của vai trò vừa đăng nhập; nếu không, về trang mặc định. */
+export function postLoginPath(role: Role | null | undefined, fromPath: string | null): string {
+  const home = homePath(role)
+  if (
+    fromPath &&
+    (fromPath === home || fromPath.startsWith(`${home}/`) || fromPath.startsWith(`${home}?`))
+  ) {
+    return fromPath
+  }
+  return home
 }
 
 const KEY = 'queryx.session'

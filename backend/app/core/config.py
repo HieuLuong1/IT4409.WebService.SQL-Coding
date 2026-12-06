@@ -30,6 +30,20 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 480  # 8 giờ; không lưu phiên trong DB
     remember_me_expire_days: int = 7  # khi tick "Ghi nhớ đăng nhập"
 
+    # Gửi mật khẩu thẳng tới email người dùng (SMTP). Bắt buộc để tạo tài khoản / cấp lại mật khẩu.
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""  # vd. "QueryX <no-reply@soict.hust.edu.vn>"; trống thì dùng SMTP_USERNAME
+    smtp_starttls: bool = True
+    smtp_timeout_seconds: int = Field(default=10, ge=1, le=60)
+    frontend_url: str = "http://localhost:5173"  # đường dẫn đăng nhập ghi trong email
+
+    @property
+    def smtp_configured(self) -> bool:
+        return bool(self.smtp_host and (self.smtp_from or self.smtp_username))
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]

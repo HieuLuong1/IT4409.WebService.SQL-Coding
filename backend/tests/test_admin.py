@@ -3,7 +3,6 @@ from datetime import datetime, timedelta
 import pytest
 from sqlalchemy import text
 
-from app.modules.admin.service import room_phase
 from app.modules.users.models import Role
 
 API = "/api/v1"
@@ -22,7 +21,7 @@ ROOM_TABLES = [
         database_id INT)""",
     """CREATE TABLE practice_attempts (attempt_id INTEGER PRIMARY KEY, room_id INT, user_id INT,
         database_id INT, start_at TIMESTAMP, total_score NUMERIC, violation_count INT DEFAULT 0,
-        end_at TIMESTAMP, status VARCHAR(30))""",
+        end_at TIMESTAMP, status VARCHAR(30), sandbox_db_name VARCHAR(100))""",
     """CREATE TABLE submissions (submission_id INTEGER PRIMARY KEY, attempt_id INT,
         question_id INT, submitted_sql TEXT, is_correct BOOLEAN, submitted_at TIMESTAMP)""",
 ]
@@ -98,49 +97,6 @@ def rooms(session_factory, make_user):
     return {"sv1": sv1, "sv2": sv2}
 
 
-def test_room_phase():
-    now = datetime(2026, 1, 1, 12)
-    assert room_phase({"start_time": None, "end_time": None}, now) == "practice"
-    assert room_phase({"start_time": datetime(2026, 1, 1, 13)}, now) == "upcoming"
-    assert room_phase({"start_time": "2026-01-01 11:00:00", "end_time": None}, now) == "live"
-    assert room_phase({"start_time": None, "end_time": datetime(2026, 1, 1, 12)}, now) == "ended"
-    assert room_phase({"status": "Closed", "start_time": None}, now) == "closed"
-
-
-def test_rooms_overview(client, admin_headers, rooms):
-    body = client.get(f"{API}/admin/rooms", headers=admin_headers).json()
-    assert body["available"] is True
-    by_code = {room["code"]: room for room in body["items"]}
-    live = by_code["EXAM-LIVE"]
-    assert (live["kind"], live["phase"]) == ("exam", "live")
-    assert live["database_name"] == "shop_demo"
-    assert (live["question_count"], live["member_count"]) == (2, 2)
-    assert (live["attempts"], live["attempts_in_progress"], live["attempts_submitted"]) == (2, 1, 1)
-    assert (live["violation_attempts"], live["flagged_attempts"]) == (2, 1)
-    assert (live["submissions"], live["correct_submissions"]) == (3, 2)
-    assert by_code["EXAM-SOON"]["phase"] == "upcoming"
-    assert (by_code["LAB-01"]["kind"], by_code["LAB-01"]["phase"]) == ("practice", "practice")
-
-
-def test_rooms_unavailable_without_tables(client, admin_headers):
-    body = client.get(f"{API}/admin/rooms", headers=admin_headers).json()
-    assert body == {"available": False, "items": []}
-
-
-def test_violations_order_and_filters(client, admin_headers, rooms):
-    body = client.get(f"{API}/admin/violations", headers=admin_headers).json()
-    assert body["total"] == 2
-    assert [(i["username"], i["violation_count"]) for i in body["items"]] == [
-        ("sv01", 3),
-        ("sv02", 1),
-    ]
-    assert body["items"][0]["full_name"] == "Nguyễn An"
-    flagged = client.get(f"{API}/admin/violations?min_count=3", headers=admin_headers).json()
-    assert [i["attempt_id"] for i in flagged["items"]] == [1]
-    other_room = client.get(f"{API}/admin/violations?room_id=3", headers=admin_headers).json()
-    assert other_room["total"] == 0
-
-
 def test_user_activity(client, admin_headers, rooms):
     user_id = rooms["sv1"].user_id
     body = client.get(f"{API}/admin/users/{user_id}/activity", headers=admin_headers).json()
@@ -149,49 +105,58 @@ def test_user_activity(client, admin_headers, rooms):
     assert client.get(f"{API}/admin/users/999/activity", headers=admin_headers).status_code == 404
 
 
-@pytest.mark.parametrize("path", ["/admin/rooms", "/admin/violations"])
+@pytest.mark.parametrize(
+    "path",
+    ["/admin/realtime", "/admin/logs", "/admin/users/1/activity"],
+)
 def test_admin_endpoints_forbidden_for_teacher(client, make_user, login, path):
     make_user("gv01", Role.TEACHER)
     headers = bearer(login("gv01")["access_token"])
     assert client.get(f"{API}{path}", headers=headers).status_code == 403
 
 
-def test_stats_hourly_and_majors(client, admin_headers, rooms, make_user):
-    make_user("sv03", Role.STUDENT, major="KHMT")
+def test_stats_activity(client, admin_headers, rooms):
     body = client.get(f"{API}/users/stats", headers=admin_headers).json()
-    assert body["activity"]["rooms"] == 3
-    assert body["activity"]["flagged_attempts"] == 1
-    assert len(body["activity"]["hourly_submissions"]) == 24
-    assert sum(body["activity"]["hourly_submissions"]) == 3
-    majors = {m["major"]: m["count"] for m in body["students_by_major"]}
-    assert majors == {"Chưa khai báo ngành": 2, "KHMT": 1}
+    assert body["activity"] == {
+        "rooms": 3,
+        "open_rooms": 3,
+        "private_rooms": 0,
+        "attempts": 3,
+        "attempts_in_progress": 1,
+        "flagged_attempts": 1,
+        "submissions": 3,
+        "correct_submissions": 2,
+    }
 
 
-def test_bulk_create_enrolls_students_in_room(client, admin_headers, rooms, session_factory):
-    rows = [
-        {"username": "sv10", "role": "student", "full_name": "Lê C"},
-        {"username": "gv10", "role": "teacher", "full_name": "Phạm D"},
-    ]
-    response = client.post(
-        f"{API}/users/bulk?dry_run=false",
-        headers=admin_headers,
-        json={"users": rows, "room_id": 2},
+# --- Nhật ký hệ thống -------------------------------------------------------------------------
+
+
+def test_realtime_metrics(client, admin_headers):
+    body = client.get(f"{API}/admin/realtime", headers=admin_headers).json()
+    assert body["connections"] == 0
+    assert body["connection_limit"] > 0
+    assert body["students_per_room_limit"] > 0
+
+
+def test_system_logs_admin_can_filter(client, admin_headers, monkeypatch, tmp_path):
+    from app.modules.admin import logs as admin_logs
+
+    log_file = tmp_path / "queryx.log"
+    log_file.write_text(
+        '{"timestamp":"2026-11-27T08:00:00+00:00","level":"INFO",'
+        '"logger":"queryx.audit","message":"Admin created accounts",'
+        '"details":{"event":"admin.users_bulk_created","count":12}}\n'
+        '{"timestamp":"2026-11-27T08:01:00+00:00","level":"ERROR",'
+        '"logger":"queryx.test","message":"Database unavailable"}\n',
+        encoding="utf-8",
     )
-    assert response.status_code == 200, response.text
-    with session_factory() as db:
-        members = db.execute(
-            text(
-                "SELECT u.username FROM practice_room_members m JOIN users u USING (user_id)"
-                " WHERE m.room_id = 2"
-            )
-        ).scalars()
-        assert list(members) == ["sv10"]  # chỉ ghi danh sinh viên
+    monkeypatch.setattr(admin_logs, "LOG_FILE", log_file)
 
-
-def test_bulk_create_unknown_room(client, admin_headers, rooms):
-    rows = [{"username": "sv11", "role": "student", "full_name": "Lê E"}]
-    response = client.post(
-        f"{API}/users/bulk", headers=admin_headers, json={"users": rows, "room_id": 99}
-    )
-    assert response.status_code == 400
-    assert response.json()["detail"] == "Không tìm thấy phòng để ghi danh"
+    response = client.get(f"{API}/admin/logs?level=INFO&q=bulk", headers=admin_headers)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["available"] is True
+    assert body["total"] == 1
+    assert body["items"][0]["event"] == "admin.users_bulk_created"
+    assert body["items"][0]["details"]["count"] == 12

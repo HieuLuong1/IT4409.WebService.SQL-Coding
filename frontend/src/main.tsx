@@ -21,10 +21,7 @@ import { StatisticsPage } from '@/features/statistics/StatisticsPage'
 import { AdminLayout } from '@/features/admin/AdminLayout'
 import { AdminDashboard } from '@/features/admin/AdminDashboard'
 import { AccountsPage } from '@/features/admin/AccountsPage'
-import { BulkImportPage } from '@/features/admin/BulkImportPage'
-import { RolesPage } from '@/features/admin/RolesPage'
-import { SessionsPage } from '@/features/admin/SessionsPage'
-import { ViolationsPage } from '@/features/admin/ViolationsPage'
+import { SystemLogsPage } from '@/features/admin/SystemLogsPage'
 
 // Khai báo route ở đây; mỗi trang nằm trong src/features/<module>/
 const router = createBrowserRouter([
@@ -40,10 +37,7 @@ const router = createBrowserRouter([
     children: [
       { index: true, element: <AdminDashboard /> },
       { path: 'accounts', element: <AccountsPage /> },
-      { path: 'import', element: <BulkImportPage /> },
-      { path: 'roles', element: <RolesPage /> },
-      { path: 'sessions', element: <SessionsPage /> },
-      { path: 'violations', element: <ViolationsPage /> },
+      { path: 'logs', element: <SystemLogsPage /> },
     ],
   },
   {

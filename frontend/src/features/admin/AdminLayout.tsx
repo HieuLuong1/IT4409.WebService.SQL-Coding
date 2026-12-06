@@ -1,120 +1,55 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router'
 import { Icon } from '@/components/queryx/Icon'
-import { clearSession, ROLE_LABELS, useSession } from '@/features/auth/session'
-import { useAdminRooms, useAdminStats } from './queries'
+import { clearSession, initials, ROLE_LABELS, useSession } from '@/features/auth/session'
+import { useAdminStats } from './queries'
 import '@/layouts/queryx.css'
 import './admin.css'
 
-interface NavItem {
-  to: string
-  label: string
-  icon: string
-  end?: boolean
-}
-
-const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
-  {
-    title: 'TỔNG QUAN QUẢN TRỊ',
-    items: [{ to: '/admin', label: 'Dashboard toàn hệ thống', icon: 'grid', end: true }],
-  },
-  {
-    title: 'QUẢN LÝ NGƯỜI DÙNG & TÀI KHOẢN',
-    items: [
-      { to: '/admin/accounts', label: 'Tài khoản & Định danh', icon: 'users' },
-      { to: '/admin/import', label: 'Nhập tài khoản hàng loạt', icon: 'user-plus' },
-      { to: '/admin/roles', label: 'Vai trò & Quyền hạn', icon: 'shield' },
-    ],
-  },
-  {
-    title: 'ĐIỀU HÀNH ĐÀO TẠO & KHẢO THÍ',
-    items: [
-      { to: '/admin/sessions', label: 'Phiên thi & Phòng lab SQL', icon: 'activity' },
-      { to: '/admin/violations', label: 'Nhật ký vi phạm', icon: 'alert' },
-    ],
-  },
+/** Admin: cấp & quản lý tài khoản, theo dõi toàn bộ thông tin (README, đề bài mục 4c). */
+const NAVIGATION = [
+  { to: '/admin', label: 'Tổng quan', icon: 'grid', end: true },
+  { to: '/admin/accounts', label: 'Tài khoản', icon: 'users' },
+  { to: '/admin/logs', label: 'Nhật ký hệ thống', icon: 'list' },
 ]
 
+/** Khung trang quản trị: dùng chung bố cục và class với không gian giảng dạy (QueryXLayout). */
 export function AdminLayout() {
   const session = useSession()
   const navigate = useNavigate()
   const [mobileMenu, setMobileMenu] = useState(false)
-  const [search, setSearch] = useState('')
-  const searchInput = useRef<HTMLInputElement>(null)
   const stats = useAdminStats()
-  const rooms = useAdminRooms()
-  const flagged = stats.data?.activity?.flagged_attempts ?? 0
-  const openRooms = rooms.data?.items.filter((room) => ['live', 'practice'].includes(room.phase))
-  const live = rooms.data?.items.filter((room) => room.phase === 'live').length ?? 0
-  const connected = stats.isSuccess
-
-  // Ctrl+K / ⌘K: tìm tài khoản từ mọi trang quản trị
-  useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
-        event.preventDefault()
-        searchInput.current?.focus()
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
 
   return (
     <div className="qx-app qx-admin">
       <aside className={`qx-sidebar ${mobileMenu ? 'mobile-open' : ''}`}>
-        <Link to="/admin" className="qx-admin-brand" onClick={() => setMobileMenu(false)}>
-          <span className="qx-admin-brand-mark">
-            <Icon name="terminal" size={20} />
-          </span>
-          <span>
+        <Link to="/admin" className="qx-brand" onClick={() => setMobileMenu(false)}>
+          <span className="qx-brand-mark">Q</span>
+          <div>
             <strong>
               QueryX <small>ADMIN</small>
             </strong>
-            <span>SoICT · ĐH Bách khoa Hà Nội</span>
-          </span>
+            <span>HUST · SoICT Portal</span>
+          </div>
         </Link>
-        {NAV_GROUPS.map((group) => (
-          <div key={group.title} className="qx-admin-nav-group">
-            <div className="qx-nav-label">{group.title}</div>
-            <nav aria-label={group.title}>
-              {group.items.map((item) => (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  end={item.end}
-                  onClick={() => setMobileMenu(false)}
-                >
-                  <Icon name={item.icon} />
-                  {item.label}
-                  {item.to === '/admin/violations' && flagged > 0 && (
-                    <span className="qx-nav-count">{flagged}</span>
-                  )}
-                </NavLink>
-              ))}
-            </nav>
-          </div>
-        ))}
-        <div className="qx-admin-nav-group">
-          <div className="qx-nav-label">KHÔNG GIAN GIẢNG DẠY</div>
-          <nav aria-label="Không gian giảng dạy">
-            <NavLink to="/workspace" onClick={() => setMobileMenu(false)}>
-              <Icon name="book" />
-              Phòng, CSDL & câu hỏi
-            </NavLink>
-          </nav>
+        <div className="qx-portal">
+          <Icon name="shield" size={13} />
+          CỔNG QUẢN TRỊ
         </div>
-        <div className="qx-admin-cluster">
-          <div>
-            <span>CSDL QUERYX · POSTGRESQL</span>
-            <b>{rooms.data ? `${rooms.data.items.length} phòng` : '—'}</b>
-          </div>
-          <p>
-            <span className={`qx-dot ${connected ? 'green' : 'amber'}`} />
-            {connected
-              ? `${openRooms?.length ?? 0} phòng đang mở · ${live} ca thi đang diễn ra`
-              : 'Đang kết nối CSDL…'}
-          </p>
+        <div className="qx-nav-label">QUẢN TRỊ HỆ THỐNG</div>
+        <nav>
+          {NAVIGATION.map((item) => (
+            <NavLink key={item.to} to={item.to} end={item.end} onClick={() => setMobileMenu(false)}>
+              <Icon name={item.icon} />
+              {item.label}
+            </NavLink>
+          ))}
+        </nav>
+        <div className="qx-sidebar-bottom">
+          <span className={`qx-dot ${stats.isError ? 'amber' : 'green'}`} />
+          <strong>QUẢN TRỊ VIÊN</strong>
+          <p>Cấp tài khoản và theo dõi hệ thống</p>
+          <span>QueryX · SQL Learning Workspace</span>
         </div>
       </aside>
       {mobileMenu && (
@@ -125,7 +60,7 @@ export function AdminLayout() {
         />
       )}
       <div className="qx-main">
-        <header className="qx-topbar qx-admin-topbar">
+        <header className="qx-topbar">
           <button
             className="qx-icon-btn qx-mobile-toggle"
             aria-label="Mở menu"
@@ -133,57 +68,15 @@ export function AdminLayout() {
           >
             ☰
           </button>
-          <form
-            className="qx-admin-search"
-            role="search"
-            onSubmit={(event) => {
-              event.preventDefault()
-              const query = search.trim()
-              navigate(query ? `/admin/accounts?q=${encodeURIComponent(query)}` : '/admin/accounts')
-              setSearch('')
-              searchInput.current?.blur()
-            }}
-          >
-            <Icon name="search" size={16} />
-            <input
-              ref={searchInput}
-              aria-label="Tìm tài khoản"
-              placeholder="Tìm tài khoản…"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-            />
-            <kbd>Ctrl+K</kbd>
-          </form>
-          <div className={`qx-admin-status ${connected ? 'ok' : stats.isError ? 'down' : ''}`}>
-            <span className="qx-dot" />
-            <span>
-              PostgreSQL ·{' '}
-              <b>{connected ? 'Đã kết nối' : stats.isError ? 'Mất kết nối' : 'Đang kết nối'}</b>
-            </span>
-          </div>
-          <Link className="qx-admin-topbtn" to="/admin/violations">
-            <Icon name="file" size={16} />
-            Nhật ký vi phạm
-          </Link>
-          <Link
-            className="qx-admin-bell"
-            to="/admin/violations?flagged=1"
-            aria-label={
-              flagged ? `${flagged} lượt thi bị đánh dấu vi phạm` : 'Không có cảnh báo vi phạm'
-            }
-            title={flagged ? `${flagged} lượt thi bị đánh dấu vi phạm` : 'Không có cảnh báo'}
-          >
-            <Icon name="bell" size={18} />
-            {flagged > 0 && <span />}
-          </Link>
-          <div className="qx-profile qx-admin-profile">
+          <span className="qx-admin-spacer" />
+          <span className="qx-school">⌂ ĐHBK Hà Nội · SoICT</span>
+          <span className="qx-separator" />
+          <div className="qx-profile">
             <div>
               <strong>{session?.user.full_name ?? session?.user.username}</strong>
-              <small>{session?.user.role ? ROLE_LABELS[session.user.role] : ''} · SoICT</small>
+              <small>{session?.user.role ? ROLE_LABELS[session.user.role] : ''}</small>
             </div>
-            <span className="qx-admin-avatar" aria-hidden="true">
-              <Icon name="user" size={17} />
-            </span>
+            <span className="qx-avatar">{session ? initials(session.user) : 'AD'}</span>
             <button
               className="qx-icon-btn"
               aria-label="Đăng xuất"
@@ -197,15 +90,9 @@ export function AdminLayout() {
             </button>
           </div>
         </header>
-        <main className="qx-content qx-admin-content">
+        <main className="qx-content">
           <Outlet />
         </main>
-        <footer className="qx-page-footer">
-          <span>
-            QueryX <b>ADMIN</b> · Think. Query. Conquer.
-          </span>
-          <span>Tài khoản chỉ do Quản trị viên cấp, không có đăng ký công khai</span>
-        </footer>
       </div>
     </div>
   )
