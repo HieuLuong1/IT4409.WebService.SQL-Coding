@@ -1,6 +1,8 @@
 import pytest
+from pydantic import ValidationError
 
 from app.modules.users.models import Role, User
+from app.modules.users.schemas import BulkCreateRequest
 
 API = "/api/v1"
 
@@ -321,6 +323,14 @@ def test_bulk_create_teachers_skip_duplicate_email(client, admin_headers):
 )
 def test_bulk_create_rejects_admin_role_and_empty_list(client, admin_headers, payload):
     assert client.post(f"{API}/users/bulk", headers=admin_headers, json=payload).status_code == 422
+
+
+def test_bulk_limit_matches_gmail_daily_quota():
+    """Gmail cá nhân: 500 email / 24 giờ -> nhận đúng 500 dòng, 501 dòng bị từ chối."""
+    row = {"username": "20230001", "full_name": "Nguyễn Văn An"}
+    assert len(BulkCreateRequest(role=Role.STUDENT, users=[row] * 500).users) == 500
+    with pytest.raises(ValidationError):
+        BulkCreateRequest(role=Role.STUDENT, users=[row] * 501)
 
 
 def test_bulk_create_admin_only(client, make_user, login):

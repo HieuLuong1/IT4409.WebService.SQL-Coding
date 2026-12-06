@@ -121,7 +121,9 @@ export interface BulkCreateResult {
   errors: { row: number; username: string; errors: string[] }[]
 }
 
-export const MAX_BULK_ROWS = 200
+/** Khớp MAX_BULK_ROWS ở backend (app/modules/users/schemas.py): Gmail cá nhân gửi tối đa
+ *  500 email / 24 giờ, mỗi tài khoản cần 1 email mật khẩu. */
+export const MAX_BULK_ROWS = 500
 
 export const adminApi = {
   list: async (params: AccountQuery) =>
@@ -132,8 +134,8 @@ export const adminApi = {
   update: async (id: number, input: AccountUpdateInput) =>
     (await apiClient.patch<AccountUser>(`/users/${id}`, input)).data,
   bulkCreate: async (role: 'student' | 'teacher', users: BulkUserRow[]) =>
-    // Gửi email cho từng người trước khi lưu nên có thể mất vài phút với danh sách dài
-    (await apiClient.post<BulkCreateResult>('/users/bulk', { role, users }, { timeout: 300_000 }))
+    // Gửi email cho từng người trước khi lưu: 500 dòng có thể mất vài phút -> chờ tối đa 15 phút
+    (await apiClient.post<BulkCreateResult>('/users/bulk', { role, users }, { timeout: 900_000 }))
       .data,
   resetPassword: async (id: number) =>
     (await apiClient.post<AccountUser>(`/users/${id}/reset-password`, null, { timeout: 60_000 }))

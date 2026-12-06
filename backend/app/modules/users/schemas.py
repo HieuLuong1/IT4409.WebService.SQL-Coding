@@ -150,7 +150,10 @@ class UserStats(BaseModel):
 
 # --- Tạo tài khoản hàng loạt từ file Excel/CSV -----------------------------------------------
 
-MAX_BULK_ROWS = 200
+# Mỗi tài khoản = 1 email mật khẩu. Gmail cá nhân gửi tối đa 500 email / 24 giờ (cuốn chiếu),
+# nên 500 dòng là cả hạn mức một ngày trong một lần tải lên. Khớp MAX_BULK_ROWS ở frontend
+# (src/features/admin/api.ts).
+MAX_BULK_ROWS = 500
 
 
 class BulkUserRow(BaseModel):
