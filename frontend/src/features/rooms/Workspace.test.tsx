@@ -547,7 +547,8 @@ describe('QueryX PostgreSQL integration', () => {
     expect((await within(dialog).findAllByRole('cell', { name: '1' })).length).toBeGreaterThan(0)
     expect(workspaceApi.save).not.toHaveBeenCalled()
   })
-  it('sinh viên dùng đúng tài khoản đăng nhập và không chọn người khác', async () => {
+  it('hiển thị cố định sinh viên và database của phòng luyện tập', async () => {
+    stored[0] = { ...stored[0], duration: null, joined: false, questions: [] }
     saveSession(
       {
         token: 'test-token',
@@ -566,13 +567,15 @@ describe('QueryX PostgreSQL integration', () => {
       false,
     )
     renderWorkspace('/workspace/student/1')
-    await screen.findByText('Sinh viên đăng nhập')
+    expect(await screen.findByText('Sinh viên đăng nhập')).toBeVisible()
     expect(workspaceApi.students).not.toHaveBeenCalled()
-    expect(screen.getByRole('combobox', { name: 'Sinh viên' })).toBeDisabled()
+    expect(screen.queryByRole('combobox', { name: 'Sinh viên' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Database của lượt làm' })).not.toBeInTheDocument()
+    expect(screen.getByText('Database của lượt làm')).toHaveTextContent('ecommerce_exam')
     const startButton = await screen.findByRole('button', { name: 'Bắt đầu lượt làm bài' })
     await waitFor(() => expect(startButton).toBeEnabled())
     fireEvent.click(startButton)
-    await waitFor(() => expect(workspaceApi.join).toHaveBeenCalledWith('1', 4, '1', ''))
+    await waitFor(() => expect(workspaceApi.join).toHaveBeenCalledWith('1', 4, ''))
   })
   it('chọn một DB mẫu có sẵn thay vì khai báo nhiều database', async () => {
     renderWorkspace()
