@@ -72,7 +72,7 @@ Tại DB `demo_shop_hung` (tạo trước trong DB & Câu hỏi), tạo và lưu
 | 2 | Thêm hóa đơn số 1, tổng tiền 500000 | `INSERT INTO receipts VALUES (1, 500000);` |
 | 3 | Liệt kê hóa đơn | `SELECT * FROM receipts ORDER BY id;` |
 
-Tại câu 3, bấm **Chạy SQL và dùng kết quả làm đáp án**. Backend clone DB xem thử, chạy đáp án câu 1, 2 rồi câu 3. Giao diện hiện bảng gồm hai cột `id`, `amount`, một dòng `1`, `500000`. Bảng này được lấy làm đáp án khi lưu. Giáo viên không nhập/chỉnh JSON. Các đáp án DDL/DML không trả bảng sẽ hiển thị thông báo lệnh thành công.
+Tại câu 3, bấm **Chạy SQL và dùng kết quả làm đáp án**. Backend clone DB xem thử, chạy đáp án câu 1, 2 rồi câu 3. Giao diện hiện bảng gồm hai cột `id`, `amount`, một dòng `1`, `500000`. Bảng này được lấy làm đáp án khi lưu. Giáo viên không nhập/chỉnh JSON. Các đáp án DDL/DML không trả bảng sẽ hiển thị cấu trúc và số dòng sau chạy để hệ thống tự chấm bằng trạng thái database.
 
 Lưu câu hỏi. Tạo phòng và chọn DB `demo_shop_hung` đã chuẩn bị. Mở **DB & Câu hỏi → Xem & chạy SQL → Bảng & dữ liệu**, chọn bảng rồi bấm **Xem dữ liệu** để xem dữ liệu thật từ Docker. Có thể chạy CREATE/ALTER/INSERT/UPDATE tại đây; thao tác này sửa DB mẫu thật và chỉ ảnh hưởng các lượt tạo sau, không sửa sandbox đang làm.
 

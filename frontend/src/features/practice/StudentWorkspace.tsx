@@ -3,7 +3,7 @@ import { useSession } from '@/features/auth/session'
 import { App as AntApp } from 'antd'
 import { SqlResult } from '@/features/databases/SqlResult'
 import type { SqlResultData, SubmissionReceipt } from '@/features/rooms/model'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { Icon } from '@/components/queryx/Icon'
 import { useWorkspace } from '@/hooks/useWorkspace'
@@ -36,6 +36,7 @@ function StudentSession() {
   const { rooms, designs, refresh } = useWorkspace()
   const room = rooms.find((r) => r.id === id)
   const [result, setResult] = useState<SqlResultData | null>(null)
+  const executions = useRef(new Map<string, { query: string; result: SqlResultData }>())
   const [students, setStudents] = useState<Student[]>([])
   const [selectedUser, setUser] = useState('')
   const user = ownAccount ? String(session.user.id) : selectedUser
@@ -195,18 +196,28 @@ function StudentSession() {
       className: 'qx-confirm-modal',
       width: 440,
       title: 'Nộp toàn bộ & kết thúc?',
-      content:
-        'Database thực hành của lượt này sẽ được dọn. Bài đã nộp vẫn được giữ trong lịch sử.',
+      content: 'Các câu đã soạn sẽ được lưu và chấm điểm. Sau khi nộp, bạn không thể sửa bài.',
       okText: 'Nộp toàn bộ',
       cancelText: room?.status === 'closed' ? 'Quay lại' : 'Tiếp tục làm',
       onOk: async () => {
         setBusy(true)
         setError('')
         try {
+          if (canWork) {
+            for (const item of room?.questions || []) {
+              const draft = drafts[item.id]
+              const cached = readReceipt(attempt, item.id)
+              const sql = draft === undefined ? cached?.query : draft
+              if (sql?.trim()) await saveAnswer(attempt, item.id, sql)
+            }
+          }
           const completed = await workspaceApi.finish(attempt)
           setAttempt(completed)
           try {
             sessionStorage.removeItem(`queryx.attempt.${session?.user.id || 'demo'}.${id}`)
+            for (const item of room?.questions || [])
+              sessionStorage.removeItem(receiptKey(attempt, item.id))
+            executions.current.clear()
           } catch {
             /* optional cache */
           }
@@ -215,8 +226,8 @@ function StudentSession() {
           setDrafts({})
           setSuccess(
             completed.state === 'expired'
-              ? 'Đã hoàn tất lượt hết giờ. Bài nộp vẫn được giữ.'
-              : 'Đã nộp toàn bộ và dọn database. Bài nộp vẫn được giữ.',
+              ? 'Đã hoàn tất lượt hết giờ. Điểm và kết quả bài làm đã được cập nhật.'
+              : 'Đã nộp toàn bộ. Điểm và kết quả bài làm đã được cập nhật.',
           )
         } catch (error) {
           setError(apiError(error))
@@ -227,13 +238,50 @@ function StudentSession() {
       },
     })
   }
+  function receiptKey(current: Attempt, questionId: string) {
+    return `queryx.execution.${current.userId}.${current.id}.${questionId}`
+  }
+  async function executeQuery(current: Attempt, questionId: string, sql: string) {
+    const captured = await workspaceApi.run(current, questionId, sql)
+    if (!captured.executionToken) throw new Error('Backend chưa trả kết quả chạy có xác thực.')
+    const receipt = { query: sql.trim(), result: captured }
+    const key = receiptKey(current, questionId)
+    executions.current.set(key, receipt)
+    try {
+      sessionStorage.setItem(key, JSON.stringify(receipt))
+    } catch {
+      /* Cache in this tab remains available. */
+    }
+    setResult(captured)
+    return receipt
+  }
+  function readReceipt(current: Attempt, questionId: string) {
+    const key = receiptKey(current, questionId)
+    let receipt = executions.current.get(key)
+    if (!receipt) {
+      try {
+        const saved = sessionStorage.getItem(key)
+        if (saved) receipt = JSON.parse(saved)
+      } catch {
+        /* No cached result. */
+      }
+    }
+    return receipt
+  }
+  async function saveAnswer(current: Attempt, questionId: string, sql: string) {
+    let receipt = readReceipt(current, questionId)
+    if (!receipt || receipt.query !== sql.trim() || !receipt.result?.executionToken)
+      receipt = await executeQuery(current, questionId, sql)
+    return workspaceApi.submit(current, questionId, sql, receipt.result.executionToken!)
+  }
   async function runQuery() {
     if (!attempt || !question || !query.trim() || !canWork) return
     setBusy(true)
     setError('')
     setResult(null)
     try {
-      setResult(await workspaceApi.run(attempt, question.id, query))
+      const receipt = await executeQuery(attempt, question.id, query)
+      if (receipt.result.executionError) setError(receipt.result.executionError)
     } catch (error) {
       setError(apiError(error))
     } finally {
@@ -248,9 +296,10 @@ function StudentSession() {
     setSuccess('')
     setLastSubmission(null)
     try {
-      const receipt = await workspaceApi.submit(attempt, question.id, query)
-      setLastSubmission({ ...receipt, attemptId: attempt.id, questionId: question.id })
+      const submitted = await saveAnswer(attempt, question.id, query)
+      setLastSubmission({ ...submitted, attemptId: attempt.id, questionId: question.id })
       await refresh().catch(() => {})
+      setSuccess(submitted.message || 'Đã lưu câu trả lời. Chưa tính điểm.')
     } catch (error) {
       setError(apiError(error))
     } finally {
@@ -265,8 +314,16 @@ function StudentSession() {
             Hoàn tất lượt làm
           </button>
         )}
-        {error && <div className="qx-alert error" role="alert">{error}</div>}
-        {success && <div className="qx-alert success" role="status">{success}</div>}
+        {error && (
+          <div className="qx-alert error" role="alert">
+            {error}
+          </div>
+        )}
+        {success && (
+          <div className="qx-alert success" role="status">
+            {success}
+          </div>
+        )}
         {submissionNotice}
       </RoomClosed>
     )
@@ -555,7 +612,7 @@ function StudentSession() {
                   disabled={!canWork || !question.unlock || busy}
                   onClick={() => void submit()}
                 >
-                  {busy ? 'Đang xử lý…' : 'Nộp bài'}
+                  {busy ? 'Đang lưu…' : 'Lưu câu trả lời'}
                 </button>
               </div>
             </div>

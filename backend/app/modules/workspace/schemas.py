@@ -74,6 +74,10 @@ class RoomInput(Payload):
 
     @model_validator(mode="after")
     def validate_relations(self):
+        if self.duration is not None and (self.startsAt is None or self.endsAt is None):
+            raise ValueError("Phòng thi cần giờ bắt đầu, giờ kết thúc và thời lượng làm bài.")
+        if self.duration is None and (self.startsAt is not None or self.endsAt is not None):
+            raise ValueError("Phòng luyện tập không có lịch thi. Hãy xóa lịch hoặc đặt thời lượng.")
         if (
             self.startsAt
             and self.endsAt
@@ -103,11 +107,8 @@ class JoinByCodeInput(Payload):
     code: str = Field(min_length=1, max_length=50)
 
 
-class GradeInput(Payload):
-    score: Decimal = Field(ge=0, le=999.99, decimal_places=2)
-
-
 class SubmissionInput(Payload):
+    executionToken: str | None = Field(default=None, max_length=10000000)
     userId: int | None = None
     questionId: int = Field(gt=0)
     query: str = Field(min_length=1, max_length=20000)

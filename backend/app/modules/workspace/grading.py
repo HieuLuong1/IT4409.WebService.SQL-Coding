@@ -1,9 +1,170 @@
-"""Compare SQL result tables with answers stored in the question bank."""
+"""Grade saved results and sign execution receipts; never trust a browser-supplied table."""
 
+import hashlib
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
+import jwt
+from fastapi import HTTPException
+
+from app.core.config import settings
 from app.sandbox.runner import MAX_ROWS
+
+AUDIENCE = "sql-arena-execution"
+
+
+def sign_execution(attempt, data, scope, result, error=None):
+    now = datetime.now(UTC)
+    return jwt.encode(
+        {
+            "type": "sql_execution",
+            "aud": AUDIENCE,
+            "sub": str(attempt["user_id"]),
+            "attempt": str(attempt["attempt_id"]),
+            "question": str(data.questionId),
+            "query": hashlib.sha256(data.query.encode()).hexdigest(),
+            "scope": scope,
+            "result": result,
+            "error": error,
+            "iat": now,
+            "exp": now + timedelta(days=7),
+        },
+        settings.jwt_secret_key,
+        algorithm=settings.jwt_algorithm,
+    )
+
+
+def verify_execution(token, attempt, data, scope):
+    if not token:
+        raise HTTPException(409, "Hãy chạy SQL trước khi nộp bài để có kết quả xác thực.")
+    try:
+        payload = jwt.decode(
+            token,
+            settings.jwt_secret_key,
+            algorithms=[settings.jwt_algorithm],
+            audience=AUDIENCE,
+            options={"require": ["sub", "exp", "iat", "aud", "type"]},
+        )
+    except jwt.PyJWTError as exc:
+        raise HTTPException(
+            409, "Kết quả chạy không hợp lệ hoặc hết hạn. Hãy chạy SQL lại."
+        ) from exc
+    identity = (
+        payload.get("type"),
+        payload["sub"],
+        payload.get("attempt"),
+        payload.get("question"),
+        payload.get("query"),
+        payload.get("scope"),
+    )
+    expected = (
+        "sql_execution",
+        str(attempt["user_id"]),
+        str(attempt["attempt_id"]),
+        str(data.questionId),
+        hashlib.sha256(data.query.encode()).hexdigest(),
+        scope,
+    )
+    if identity != expected:
+        raise HTTPException(409, "Kết quả chạy không thuộc SQL, câu hỏi hoặc lượt làm này.")
+    return payload["result"], payload.get("error")
+
+
+def valid_state(value):
+    return (
+        isinstance(value, dict)
+        and value.get("version") == 1
+        and isinstance(value.get("digest"), str)
+        and len(value["digest"]) == 64
+        and all(c in "0123456789abcdef" for c in value["digest"])
+    )
+
+
+def valid_answer(value):
+    if isinstance(value, dict) and value.get("comparison") in ("state", "table_and_state"):
+        if not valid_state(value.get("databaseState")) or value.get("truncated"):
+            return False
+        return (
+            value.get("columns") == [] and value.get("rows") == []
+            if value["comparison"] == "state"
+            else table_answer(value) is not None
+        )
+    return table_answer(value) is not None
+
+
+def grade_result(expected, actual, maximum, error=None):
+    """Use the teacher's saved result/effects; never execute reference or submitted SQL here."""
+    if isinstance(expected, TableAnswer):
+        expected = {"columns": expected.columns, "rows": expected.rows}
+    if not valid_answer(expected):
+        raise HTTPException(
+            409,
+            "Đáp án chưa đủ dữ liệu tự chấm. "
+            "Giảng viên cần chạy lại SQL đáp án trước khi dùng câu hỏi.",
+        )
+    if error:
+        return Decimal(0), False, "SQL lỗi: 0 điểm."
+    if not isinstance(actual, dict):
+        raise HTTPException(409, "Thiếu kết quả chạy đã lưu. Hãy chạy và lưu lại câu trả lời.")
+    mode = expected.get("comparison", "table") if isinstance(expected, dict) else "table"
+    state_matches = True
+    if mode in ("state", "table_and_state"):
+        if not valid_state(actual.get("databaseState")):
+            raise HTTPException(
+                409, "Kết quả cũ chưa lưu trạng thái database. Hãy chạy và lưu lại câu trả lời."
+            )
+        state_matches = expected["databaseState"]["digest"] == actual["databaseState"]["digest"]
+    elif actual.get("databaseChanged"):
+        state_matches = False  # A read-only answer must not mutate the student's database.
+
+    table_matches = True
+    if mode != "state":
+        answer = table_answer(expected)
+        if (
+            answer is None
+            or not isinstance(actual.get("columns"), list)
+            or not isinstance(actual.get("rows"), list)
+        ):
+            raise HTTPException(409, "Thiếu bảng kết quả để tự chấm.")
+        columns, actual_rows = actual["columns"], actual["rows"]
+        reordered = answer.named_rows and columns != answer.columns
+        if (
+            answer.named_rows
+            and len(columns) == len(answer.columns)
+            and set(columns) == set(answer.columns)
+        ):
+            positions = [columns.index(column) for column in answer.columns]
+            actual_rows = [[row[i] for i in positions] for row in actual_rows]
+            columns = answer.columns
+        from app.sandbox.state import digest
+
+        expected_hash = expected.get("tableDigest") if isinstance(expected, dict) else None
+        expected_hash = expected_hash or digest(sorted(digest(row) for row in answer.rows))
+        actual_hash = actual.get("tableDigest") if not reordered else None
+        actual_hash = actual_hash or digest(sorted(digest(row) for row in actual_rows))
+        if answer.named_rows and actual.get("namedTableDigest"):
+            expected_hash = digest(
+                sorted(digest(dict(zip(answer.columns, row, strict=True))) for row in answer.rows)
+            )
+            actual_hash = actual["namedTableDigest"]
+        table_matches = (
+            not actual.get("truncated")
+            and columns == answer.columns
+            and expected_hash == actual_hash
+            and (
+                expected.get("rowCount", len(answer.rows))
+                if isinstance(expected, dict)
+                else len(answer.rows)
+            )
+            == actual.get("rowCount", len(actual_rows))
+        )
+    correct = bool(state_matches and table_matches)
+    return (
+        Decimal(str(maximum or 0)) if correct else Decimal(0),
+        correct,
+        "Kết quả khớp đáp án." if correct else "Kết quả chưa khớp đáp án.",
+    )
 
 
 @dataclass(frozen=True)
@@ -22,6 +183,21 @@ def table_answer(value):
             and all(isinstance(column, str) for column in columns)
             and isinstance(rows, list)
             and len(rows) <= MAX_ROWS
+            and (
+                "rowCount" not in value
+                or (
+                    type(value["rowCount"]) is int
+                    and len(rows) <= value["rowCount"] <= 100_000
+                    and (
+                        value["rowCount"] == len(rows)
+                        or (
+                            isinstance(value.get("tableDigest"), str)
+                            and len(value["tableDigest"]) == 64
+                            and all(c in "0123456789abcdef" for c in value["tableDigest"])
+                        )
+                    )
+                )
+            )
             and all(isinstance(row, list) and len(row) == len(columns) for row in rows)
         ):
             return TableAnswer(columns, rows)

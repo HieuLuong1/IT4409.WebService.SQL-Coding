@@ -167,8 +167,23 @@ export function QuestionEditor({
     setError('')
     try {
       const response = await workspaceApi.questionPreview(draft)
-      if (response.truncated) return setError('Kết quả vượt 500 dòng. Hãy thu hẹp truy vấn.')
-      setDraft({ ...draft, expectedResult: { columns: response.columns, rows: response.rows } })
+      if (response.truncated) return setError('Kết quả chưa đầy đủ. Hãy chạy lại SQL đáp án.')
+      setDraft({
+        ...draft,
+        expectedResult: {
+          columns: response.columns,
+          rows: response.rows,
+          rowCount: response.rowCount,
+          ...(response.databaseState
+            ? {
+                comparison: response.comparison,
+                databaseState: response.databaseState,
+                tableDigest: response.tableDigest,
+                templateDigest: response.templateDigest,
+              }
+            : {}),
+        },
+      })
     } catch (e) {
       setError(apiError(e))
     } finally {
@@ -187,6 +202,8 @@ export function QuestionEditor({
       return setError('Điểm từ 0 đến 999.99 và thứ tự phải là số nguyên dương.')
     if (!draft.content.trim() || !draft.referenceSql.trim())
       return setError('Hãy nhập nội dung câu hỏi và SQL đáp án.')
+    if (!draft.expectedResult)
+      return setError('Hãy chạy SQL đáp án để lấy kết quả tự chấm trước khi lưu.')
     setBusy(true)
     setError('')
     try {

@@ -23,12 +23,14 @@ function formatBytes(value: number | null) {
 export function DatabaseInspector({
   database,
   editable = false,
+  readOnly = false,
   initialTab = 'tables',
   questionsPanel,
   questionCount = 0,
 }: {
   database: PracticeDatabase
   editable?: boolean
+  readOnly?: boolean
   initialTab?: 'tables' | 'questions'
   questionsPanel?: ReactNode
   questionCount?: number
@@ -146,16 +148,6 @@ export function DatabaseInspector({
     <div className="qx-database-inspector db-manager">
       <div className="db-toolbar">
         <div className="db-manager-top">
-          <span className={`db-state ${inspection?.available ? 'ready' : ''}`}>
-            <Icon name="database" size={15} />
-            {loading
-              ? 'Đang kết nối…'
-              : inspection
-                ? inspection.available
-                  ? 'Sẵn sàng'
-                  : 'Chưa có DB trên máy chủ này'
-                : 'Chưa kết nối được'}
-          </span>
           <button
             className="qx-btn"
             disabled={disabled}
@@ -180,7 +172,7 @@ export function DatabaseInspector({
           {(
             [
               ['tables', 'Bảng & dữ liệu'],
-              ['sql', 'Chạy SQL'],
+              ...(!readOnly ? [['sql', 'Chạy SQL'] as const] : []),
               ['storage', 'Dung lượng'],
               ...(questionsPanel ? [['questions', `Câu hỏi (${questionCount})`] as const] : []),
             ] as const
@@ -220,13 +212,17 @@ export function DatabaseInspector({
             ) : !inspection.available ? (
               <div className="db-empty">
                 <p>Chưa có dữ liệu để khám phá.</p>
-                <button className="qx-btn" onClick={() => setTab('sql')}>
-                  Chuẩn bị database
-                </button>
+                {!readOnly && (
+                  <button className="qx-btn" onClick={() => setTab('sql')}>
+                    Chuẩn bị database
+                  </button>
+                )}
               </div>
             ) : !inspection.tables.length ? (
               <div className="db-empty">
-                Database đang rỗng. Chuyển sang Chạy SQL để tạo bảng và thêm dữ liệu.
+                {readOnly
+                  ? 'Database đang rỗng.'
+                  : 'Database đang rỗng. Chuyển sang Chạy SQL để tạo bảng và thêm dữ liệu.'}
               </div>
             ) : (
               <div className="db-explorer">

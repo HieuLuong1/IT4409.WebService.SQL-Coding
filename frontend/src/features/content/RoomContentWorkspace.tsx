@@ -110,6 +110,15 @@ export function RoomContentWorkspace() {
       databaseName: selected?.databaseName,
     })
   }
+  function copyQuestion(question: BankQuestion) {
+    const order =
+      Math.max(
+        0,
+        ...questions.filter((q) => q.databaseId === question.databaseId).map((q) => q.order),
+      ) + 1
+    setDatabaseLocked(true)
+    setQuestionEditor({ ...question, id: blankQuestion(order).id, order, expectedResult: null })
+  }
   function inspect(database: PracticeDatabase, tab: 'tables' | 'questions') {
     setInspectorTab(tab)
     setInspecting(database)
@@ -292,6 +301,7 @@ export function RoomContentWorkspace() {
           onEdit={editQuestion}
           onAnswer={setAnswer}
           onDelete={remove}
+          onCopy={copyQuestion}
         />
       )}
       {databaseEditor && (
@@ -351,6 +361,7 @@ export function RoomContentWorkspace() {
                     onEdit={editQuestion}
                     onAnswer={setAnswer}
                     onDelete={remove}
+                    onCopy={copyQuestion}
                   />
                 </div>
               }

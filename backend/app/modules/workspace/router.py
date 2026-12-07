@@ -16,7 +16,6 @@ from app.modules.workspace.schemas import (
     DatabaseCreate,
     DatabaseInput,
     DatabaseQuery,
-    GradeInput,
     JoinByCodeInput,
     JoinInput,
     PreviewInput,
@@ -79,6 +78,15 @@ def update_room(
     room = execute(db, lambda: service.save_room(db, data, room_id))
     background_tasks.add_task(publish_change, "room_updated", room_id)
     return room
+
+
+@router.post("/rooms/{room_id}/exam-definition/confirm")
+def confirm_exam_definition(
+    room_id: int, db: Db, user: TeacherUser, background_tasks: BackgroundTasks
+):
+    result = execute(db, lambda: service.confirm_exam_definition(db, room_id))
+    background_tasks.add_task(publish_change, "room_updated", room_id)
+    return result
 
 
 @router.delete("/rooms/{room_id}")
@@ -309,21 +317,6 @@ def join_by_code(
     return result
 
 
-@router.put("/submissions/{submission_id}/grade")
-def grade_submission(
-    submission_id: int,
-    data: GradeInput,
-    db: Db,
-    user: TeacherUser,
-    background_tasks: BackgroundTasks,
-):
-    result = execute(db, lambda: service.grade_submission(db, submission_id, data.score))
-    background_tasks.add_task(
-        publish_change, "submission_graded", int(result["roomId"]), result, int(result["userId"])
-    )
-    return result
-
-
 @router.get("/analytics")
 def statistics(
     db: Db,
@@ -331,8 +324,12 @@ def statistics(
     room_id: int | None = Query(default=None, gt=0),
     page: int = Query(default=1, ge=1, le=1000000),
     page_size: int = Query(default=25, ge=1, le=100),
+    search: str = Query(default="", max_length=200),
+    filter: str = Query(
+        default="all", pattern="^(all|in_progress|submitted|expired|graded|awaiting)$"
+    ),
 ):
-    return execute(db, lambda: analytics.statistics(db, room_id, page, page_size))
+    return execute(db, lambda: analytics.statistics(db, room_id, page, page_size, search, filter))
 
 
 @router.get("/activities")

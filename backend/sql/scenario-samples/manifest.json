@@ -1,0 +1,49 @@
+[
+  {
+    "name": "event_tickets",
+    "title": "Bán vé sự kiện",
+    "note": "Địa điểm, sự kiện và 1.200 vé; truy vấn dài, tổng hợp và chuỗi tạo bảng → ghi dữ liệu → cập nhật vé.",
+    "tables": 3,
+    "questions": 5,
+    "rooms": [
+      {
+        "code": "EXAM-EVENT-01",
+        "title": "Thi SQL: Bán vé sự kiện",
+        "duration": 60
+      }
+    ]
+  },
+  {
+    "name": "parcel_delivery",
+    "title": "Vận chuyển bưu kiện",
+    "note": "5 bảng; 1.800 kiện và 3.600 mốc vận chuyển; chuỗi cập nhật → truy vấn → xóa lịch sử → tạo view.",
+    "tables": 5,
+    "questions": 7,
+    "rooms": [
+      {
+        "code": "LAB-PARCEL-01",
+        "title": "Luyện tập SQL: Vận chuyển bưu kiện",
+        "duration": null
+      }
+    ]
+  },
+  {
+    "name": "digital_library",
+    "title": "Thư viện số",
+    "note": "7 bảng; 1.200 sách và 1.800 chi tiết mượn; tổng hợp, CREATE, INSERT, ALTER, UPDATE, DELETE và INDEX.",
+    "tables": 7,
+    "questions": 9,
+    "rooms": [
+      {
+        "code": "EXAM-LIBRARY-01",
+        "title": "Thi SQL: Thư viện số",
+        "duration": 90
+      },
+      {
+        "code": "LAB-LIBRARY-01",
+        "title": "Luyện tập SQL: Thư viện số",
+        "duration": null
+      }
+    ]
+  }
+]

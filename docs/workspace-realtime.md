@@ -21,9 +21,9 @@ bị tuần tự hóa bằng khóa ghi độc quyền toàn phòng.
 - **Nộp toàn bộ & kết thúc** giữ lịch sử bài nộp và dọn sandbox theo cơ chế hiện tại.
   Chưa có tiến trình nền tự nộp/dọn tất cả sandbox khi hết giờ; bài trễ bị server từ chối.
 
-Giảng viên mở **Điểm & Hoạt động** (`/workspace/statistics`) để xem thống kê toàn hệ thống hoặc lọc
-một phòng. Chi tiết phòng có liên kết đến bảng thống kê của phòng, trạng thái trực tuyến và nút
-chấm/sửa điểm trong bảng bài nộp.
+Giảng viên vào **Phòng học → Phòng thi → Chi tiết phòng → Kết quả thi**, mở **Thống kê phòng**
+(`/workspace/rooms/:id/statistics`) để xem kết quả và hoạt động của đúng phòng. Chi tiết phòng có
+trạng thái trực tuyến và nút xem chi tiết trong bảng bài nộp. Thống kê không có mục riêng ở sidebar.
 
 ## Có thể phục vụ bao nhiêu thí sinh cùng lúc?
 
@@ -92,14 +92,11 @@ của process; nhiều worker cần bus sự kiện và kho hiện diện TTL d�
 
 ## Điểm và hoạt động
 
-- Câu có bảng kết quả chuẩn được chấm khi nộp. Hệ thống chạy một truy vấn chỉ đọc trên database
-  của lượt làm và so khớp cột, giá trị và thứ tự hàng của kết quả chuẩn. Bài khớp nhận điểm tối
-  đa, bài sai nhận 0. Câu cần kiểm tra thay đổi dữ liệu hoặc thiếu bảng kết quả chuẩn chuyển
-  sang chấm thủ công. Giảng viên có thể sửa điểm đã chấm.
+- Backend lưu kết quả chạy đã xác thực khi sinh viên lưu câu trả lời, rồi tự chấm và lưu điểm vào cột hiện có khi nộp toàn bộ. Kết quả/lỗi SQL được lưu riêng trên host, không đổi schema database nhóm. SELECT được đối chiếu bảng kết quả; DDL/DML được đối chiếu ảnh chụp cấu trúc và dữ liệu ngay sau khi chạy. Không có chấm tay hoặc API sửa điểm.
 - Thống kê lấy câu hỏi qua `database_id` của lượt làm theo cấu trúc mới của nhóm. Các phòng cùng
   database dùng chung ngân hàng câu hỏi, nhưng điểm/bài nộp vẫn gắn riêng theo lượt/phòng.
 - Mỗi cặp `attempt_id + question_id` chỉ tính bài nộp mới nhất theo `submitted_at, submission_id`.
-  Lần nộp lại được chấm theo cùng quy tắc và là lần dùng để tính điểm hiện tại.
+  Nộp lại tạo câu trả lời chưa chấm; điểm cũ không được cộng lần nữa hay giữ làm điểm mới.
 - `score = NULL` là chưa chấm. Điểm tạm tính chỉ cộng các câu đã chấm và có nhãn riêng. Không lấy
   `practice_attempts.total_score` mặc định 0 làm bằng chứng rằng một lượt đã được chấm.
 - Trung bình, cao nhất, xếp hạng, phân bố và tỉ lệ đạt từ 5/10 chỉ tính lượt đã chấm đủ các câu,
@@ -115,7 +112,6 @@ Các đường dẫn dưới `/api/v1/workspace`:
 | API | Quyền |
 |---|---|
 | `POST /join` với `{"code":"QX-..."}` | Sinh viên đang đăng nhập |
-| `PUT /submissions/{id}/grade` với `{"score":2.5}` | Giảng viên/admin |
 | `GET /analytics?room_id=&page=1&page_size=25` | Giảng viên/admin |
 | `GET /activities?room_id=&page=1&page_size=25` | Giảng viên/admin |
 | `GET /realtime/metrics` | Giảng viên/admin |
@@ -123,3 +119,21 @@ Các đường dẫn dưới `/api/v1/workspace`:
 Các API database, ngân hàng câu hỏi, chạy SQL và kết thúc sandbox hiện có được giữ lại.
 Không tạo/sửa bảng, không chạy migration hoặc nạp lại schema/dữ liệu chung. TIMESTAMP cũ được hiểu
 là giờ DB; API trả offset, frontend gửi lịch kèm timezone và backend đổi về timezone DB trước khi lưu.
+
+## Cố định đề và tự chấm
+
+- Không thêm bảng/cột. Phòng thi chốt danh sách câu hỏi vào `sql_question_in_rooms` khi tạo lượt đầu tiên; thống kê và kiểm tra bài nộp dùng danh sách của phòng.
+- Nội dung, đáp án, điểm và thứ tự của câu đã gắn đề thi hoặc có bài nộp không được sửa/xóa. Có thể mở/khóa câu; muốn thay đổi đề thì tạo bản sao câu hỏi và dùng phòng thi mới.
+- Phòng thi cũ có lượt làm nhưng thiếu liên kết đề được đánh dấu cần đối chiếu. Giảng viên xác nhận rõ bộ đề hiện tại qua giao diện; không tự suy đoán hoặc backfill khi đọc dữ liệu. Điểm chưa xác nhận không vào thống kê/xếp hạng chính thức.
+- Điểm chỉ do hệ thống tính khi nộp toàn bộ, ghi vào `submissions.score`, `is_correct` và `practice_attempts.total_score`. Không có giao diện/API chấm tay. Câu bỏ trống sau hoàn tất hiển thị 0 điểm.
+- API bắt buộc lịch bắt đầu/kết thúc cho phòng có thời lượng; luyện tập không có lịch thi. Phòng có lượt làm không đổi DB hoặc loại phòng. `canChangeDatabase` là trường API tính toán, không phải cột mới.
+
+## Kết quả tự chấm SQL thay đổi database
+
+- Giảng viên bắt buộc chạy SQL đáp án trước khi lưu. `expected_result` hiện có lưu bảng kết quả và chữ ký trạng thái database, không thêm bảng/cột.
+- Preview chạy các đáp án trước làm baseline trên bản sao tạm, sau đó mới chạy câu hiện tại. SELECT so sánh tên cột và đa tập dòng; DDL/DML so sánh bảng, cột, ràng buộc, chỉ mục, view, hàm, sequence và dữ liệu sau chạy. Lệnh trả bảng đồng thời sửa DB phải khớp cả hai.
+- Dấu vân tay dữ liệu không phụ thuộc thứ tự vật lý và vẫn giữ số lượng dòng trùng; không dùng số dòng bị ảnh hưởng làm tiêu chí duy nhất. Số học 1 và 1.0 tương đương, chuỗi "1" khác số 1.
+- Kết quả và trạng thái sinh viên được chụp ngay trong transaction thực thi, ký bằng token và lưu vào kho execution hiện có. Nộp câu/nộp toàn bộ không chạy lại SQL của sinh viên hay đáp án. Các câu tiếp theo không sửa được bằng chứng đã lưu của câu trước.
+- Tối đa 200 bảng/view, 100.000 dòng/32 MB khi chụp; vượt giới hạn báo lỗi thay vì dùng ảnh chụp thiếu. Bảng tạm theo phiên chưa được hỗ trợ tự chấm. Bảng kết quả đáp án vượt 500 dòng không được lưu; kết quả sinh viên dư quá giới hạn của đáp án nhận 0.
+- Đáp án DDL/DML cũ chỉ lưu thông báo thành công cần chạy thử/lưu lại trước khi sử dụng; không tự suy đoán thay cho kết quả gốc. Kết quả sinh viên cũ thiếu ảnh chụp trạng thái phải chạy/lưu lại; không chấm tay.
+- Mỗi đáp án mới ghi cả fingerprint DB mẫu trước chuỗi câu hỏi. Khi bắt đầu lượt, bản clone phải khớp fingerprint này; DB mẫu thay đổi thì chặn bắt đầu và yêu cầu cập nhật đáp án. SQL quản lý DB mẫu bị chặn khi phòng thi còn sinh viên trong thời gian làm bài; xem cấu trúc/dữ liệu vẫn được phép.

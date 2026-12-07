@@ -67,6 +67,9 @@ export interface Submission {
   correct: boolean | null
   score: number | null
   createdAt: string
+  /** Server-captured result for this exact submitted SQL; never supplied by the browser. */
+  executionResult?: SqlResultData | null
+  executionError?: string | null
 }
 export interface SubmissionReceipt {
   id: string
@@ -88,7 +91,26 @@ export interface RoomAttempt {
   endedAt?: string | null
   endsAt?: string | null
 }
+export interface DatabaseState {
+  version: number
+  digest: string
+  tables: {
+    schema: string
+    name: string
+    kind: string
+    rowCount: number
+    columns: { name: string; type: string; nullable: boolean }[]
+  }[]
+}
 export interface SqlResultData {
+  rowCount?: number
+  comparison?: 'table' | 'state' | 'table_and_state'
+  tableDigest?: string
+  templateDigest?: string
+  databaseState?: DatabaseState
+  databaseChanged?: boolean
+  executionToken?: string
+  executionError?: string | null
   columns: string[]
   rows: unknown[][]
   truncated: boolean
@@ -102,6 +124,9 @@ export interface Room {
   description: string
   visibility: 'public' | 'private'
   status: string
+  canChangeDatabase?: boolean
+  examDefinitionNeedsReview?: boolean
+  examDefinitionFrozen?: boolean
   configuredStatus?: string
   duration: number | null
   startsAt: string | null
@@ -250,7 +275,7 @@ export const workspaceApi = {
   databaseData: async (id: string, schema: string, table: string, offset = 0) =>
     (
       await apiClient.get<DatabasePage>(`/workspace/databases/${id}/data`, {
-        params: { schema, table, offset, limit: 20 },
+        params: { schema, table, offset, limit: 10 },
       })
     ).data,
   databaseRun: async (id: string, query: string) =>
@@ -285,6 +310,7 @@ export const workspaceApi = {
           table: table?.name,
           offset,
           include_data: includeData,
+          limit: 10,
         },
         signal,
       })
@@ -323,8 +349,8 @@ export const workspaceApi = {
   room: async (id: string) => (await apiClient.get<Room>(`/workspace/rooms/${id}`)).data,
   joinByCode: async (code: string) =>
     (await apiClient.post<Attempt>('/workspace/join', { code: code.trim() })).data,
-  grade: async (submissionId: string, score: number) =>
-    (await apiClient.put(`/workspace/submissions/${submissionId}/grade`, { score })).data,
+  confirmExamDefinition: async (roomId: string) =>
+    (await apiClient.post<Room>(`/workspace/rooms/${roomId}/exam-definition/confirm`)).data,
   save: async (room: Room, design?: RoomDesign) =>
     room.id.startsWith('new-')
       ? (
@@ -351,12 +377,13 @@ export const workspaceApi = {
         code,
       })
     ).data,
-  submit: async (attempt: Attempt, questionId: string, query: string) =>
+  submit: async (attempt: Attempt, questionId: string, query: string, executionToken: string) =>
     (
       await apiClient.post<SubmissionReceipt>(`/workspace/attempts/${attempt.id}/submissions`, {
         userId: Number(attempt.userId),
         questionId: Number(questionId),
         query,
+        executionToken,
       })
     ).data,
 }
