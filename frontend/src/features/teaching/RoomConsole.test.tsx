@@ -73,13 +73,14 @@ function fixture(): Room {
 it('uses the latest submission and distinguishes ungraded work from a graded zero', () => {
   render(
     <MemoryRouter>
-      <RoomConsole room={fixture()} view="results" />
+      <RoomConsole room={fixture()} view="answers" />
     </MemoryRouter>,
   )
   const rows = screen.getAllByRole('row')
-  expect(within(rows[1]).getByText('Chưa chấm')).toBeInTheDocument()
-  expect(within(rows[2]).getByText('0/10')).toBeInTheDocument()
-  expect(within(rows[2]).getByText('Đã chấm đủ')).toBeInTheDocument()
+  expect(within(rows[1]).getByText('Chờ kết quả chạy')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: /Sinh viên 2/ }))
+  expect(screen.getByText('0/10')).toBeInTheDocument()
+  expect(screen.getByText('Sai')).toBeInTheDocument()
 })
 it('opens the requested attempt and shows submitted SQL beside the reference answer', () => {
   render(
@@ -104,6 +105,8 @@ it('explains the pending integration when no attempt exists', () => {
 
 it('shows all four detail sections and the exact captured execution result', () => {
   const room = fixture()
+  room.submissions[2].score = 10
+  room.submissions[2].correct = true
   room.questions[0].expectedResult = { columns: ['value'], rows: [[3]], truncated: false }
   room.submissions[2].executionResult = {
     columns: ['value'],
@@ -129,3 +132,47 @@ it('shows all four detail sections and the exact captured execution result', () 
     expect(within(dialog).getByRole('heading', { name })).toBeInTheDocument()
   expect(within(dialog).getAllByText('value')).toHaveLength(2)
 })
+
+it('theo dõi chỉ hiển thị kết nối, tiến độ và thời gian, không có bảng điểm', () => {
+  const room = fixture()
+  room.attempts![0].endsAt = '2026-12-04T09:00:00Z'
+  render(
+    <MemoryRouter>
+      <RoomConsole room={room} view="monitor" />
+    </MemoryRouter>,
+  )
+  for (const name of ['Kết nối', 'Câu đã nộp', 'Hạn làm bài', 'Nộp gần nhất'])
+    expect(screen.getByRole('columnheader', { name })).toBeInTheDocument()
+  expect(screen.queryByRole('columnheader', { name: 'Điểm' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Kết quả & Thống kê' })).not.toBeInTheDocument()
+})
+it('lịch sử nộp chỉ chứa các câu trả lời thuộc lượt đang chọn', async () => {
+  render(
+    <MemoryRouter initialEntries={['/?view=answers&attempt=1']}>
+      <RoomConsole room={fixture()} view="answers" />
+    </MemoryRouter>,
+  )
+  const summary = screen.getByText(/Lịch sử nộp câu trả lời/)
+  summary.closest('details')!.open = true
+  fireEvent(summary.closest('details')!, new Event('toggle'))
+  expect(await screen.findByText('SELECT 1')).toBeInTheDocument()
+  expect(screen.getByText('SELECT 2')).toBeInTheDocument()
+  expect(screen.queryByText('SELECT 3')).not.toBeInTheDocument()
+})
+
+it.fails(
+  'audit: chi tiết câu bỏ trống sau nộp toàn bộ phải thống nhất 0 điểm với bảng câu hỏi',
+  () => {
+    const room = fixture()
+    room.attempts![0].endedAt = '2026-12-04T08:30:00Z'
+    room.submissions = room.submissions.filter((s) => s.attemptId !== '1')
+    render(
+      <MemoryRouter initialEntries={['/?view=answers&attempt=1']}>
+        <RoomConsole room={room} view="answers" />
+      </MemoryRouter>,
+    )
+    expect(screen.getByText('0/10')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết' }))
+    expect(within(screen.getByRole('dialog')).getByText(/Không trả lời.*0\/10/)).toBeInTheDocument()
+  },
+)

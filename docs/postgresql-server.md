@@ -45,7 +45,7 @@ docker compose --env-file deploy/.env -f docker-compose.server.yml exec -T backe
 curl http://localhost:8000/api/health
 ```
 
-Backend không chạy `alembic`, setup.sql hay mockdata.sql. Health HTTP chỉ kiểm tra API đang chạy; lệnh `manage check` xác nhận kết nối PostgreSQL thực hành. PostgreSQL chỉ nằm trong mạng Docker nội bộ, không publish cổng 5432. Dữ liệu bài giảng upload có volume riêng; cần backup riêng nếu sử dụng.
+Backend không chạy `alembic`, setup.sql hay mockdata.sql. Health HTTP chỉ kiểm tra API đang chạy; lệnh `manage check` xác nhận kết nối PostgreSQL thực hành. PostgreSQL chỉ nằm trong mạng Docker nội bộ, không publish cổng 5432. Bài giảng upload và ảnh chụp kết quả SQL đã nộp nằm trong volume `lecture_uploads` (`/app/storage`); cần backup volume này cùng dữ liệu quản lý.
 
 Không chạy song song backend local và backend server cho cùng buổi thi. Dùng một backend chính để realtime và DB sandbox nhất quán. Frontend không được tiếp tục gửi API tới localhost của máy sinh viên.
 
@@ -102,7 +102,7 @@ Khôi phục vào **tên chưa tồn tại** để kiểm tra, không ghi đè m
 
 Script tạo DB và role bằng cơ chế của backend, restore trong một transaction với quyền sở hữu tương ứng. Restore vào DB đã tồn tại sẽ bị từ chối. Nếu restore lỗi, DB rỗng vừa tạo có thể còn lại; kiểm tra log, không tự xóa DB khác. Chỉ restore archive đáng tin do nhóm tạo. Restore không đăng ký tên mới lên Supabase.
 
-Kiểm tra bảng/dữ liệu của bản khôi phục trước khi dùng thật. Khi khôi phục sau mất server, khôi phục DB với đúng tên đã đăng ký trong Supabase. Các backup này không bao gồm Supabase, sandbox đang làm, bài giảng hay cấu hình secrets.
+Kiểm tra bảng/dữ liệu của bản khôi phục trước khi dùng thật. Khi khôi phục sau mất server, khôi phục DB với đúng tên đã đăng ký trong Supabase. Các backup này không bao gồm Supabase, sandbox đang làm, bài giảng, ảnh chụp kết quả SQL trong `storage/executions/` hay cấu hình secrets.
 
 **Giữ mật khẩu quản trị ổn định:** role sandbox hiện được tạo mật khẩu từ secret quản trị và tên DB. Đổi secret cần kế hoạch đổi cả role đang tồn tại; chỉ đổi biến môi trường không tự đổi mật khẩu PostgreSQL trên volume cũ.
 

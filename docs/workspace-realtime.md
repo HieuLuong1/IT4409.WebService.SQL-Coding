@@ -92,7 +92,7 @@ của process; nhiều worker cần bus sự kiện và kho hiện diện TTL d�
 
 ## Điểm và hoạt động
 
-- Giao diện giảng viên chuẩn bị đối chiếu kết quả chạy với đáp án, chờ module sinh viên cung cấp kết quả đã lưu. Chưa tích hợp backend tự chấm/lưu điểm. API chấm thủ công hiện có vẫn được giữ, giao diện nhập điểm đã thay bằng xem chi tiết.
+- Backend lưu kết quả chạy đã xác thực khi sinh viên lưu câu trả lời, rồi tự chấm và lưu điểm vào cột hiện có khi nộp toàn bộ. Kết quả/lỗi SQL được lưu riêng trên host, không đổi schema database nhóm. DDL/DML không trả bảng và kết quả bị cắt chưa được tự chấm. API chấm thủ công hiện có vẫn được giữ, giao diện nhập điểm đã thay bằng xem chi tiết.
 - Thống kê lấy câu hỏi qua `database_id` của lượt làm theo cấu trúc mới của nhóm. Các phòng cùng
   database dùng chung ngân hàng câu hỏi, nhưng điểm/bài nộp vẫn gắn riêng theo lượt/phòng.
 - Mỗi cặp `attempt_id + question_id` chỉ tính bài nộp mới nhất theo `submitted_at, submission_id`.

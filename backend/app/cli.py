@@ -38,14 +38,14 @@ def create_admin(args: argparse.Namespace) -> int:
     if password is None:
         return 1
     try:
-        data = UserCreate(username=username, role=Role.ADMIN, password=password)
+        data = UserCreate(username=username, role=Role.ADMIN)
     except ValidationError as exc:
         print(f"Dữ liệu không hợp lệ:\n{exc}", file=sys.stderr)
         return 1
 
     with SessionLocal() as db:
         try:
-            user, _ = service.create_user(db, data)
+            user = service.create_user(db, data, password=password)
         except HTTPException as exc:
             print(f"Không tạo được tài khoản: {exc.detail}", file=sys.stderr)
             return 1

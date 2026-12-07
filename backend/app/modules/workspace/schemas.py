@@ -108,6 +108,7 @@ class GradeInput(Payload):
 
 
 class SubmissionInput(Payload):
+    executionToken: str | None = Field(default=None, max_length=10000000)
     userId: int | None = None
     questionId: int = Field(gt=0)
     query: str = Field(min_length=1, max_length=20000)

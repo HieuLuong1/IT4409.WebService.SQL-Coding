@@ -1,19 +1,34 @@
 """Điểm khởi động. Chạy dev: uv run fastapi dev app/main.py"""
 
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.router import api_router
+from app.core.app_logging import configure_app_logging
 from app.core.config import settings
 from app.realtime.hub import hub
+
+logger = logging.getLogger("queryx.system")
+configure_app_logging()
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    yield
-    await hub.shutdown()
+    logger.info(
+        "QueryX backend started",
+        extra={"event": "system.backend_started", "environment": settings.environment},
+    )
+    try:
+        yield
+    finally:
+        await hub.shutdown()
+        logger.info(
+            "QueryX backend stopped",
+            extra={"event": "system.backend_stopped", "environment": settings.environment},
+        )
 
 
 app = FastAPI(

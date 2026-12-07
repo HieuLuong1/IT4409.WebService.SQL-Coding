@@ -1,4 +1,4 @@
-import type { Question, Submission, SqlResultData } from '@/features/rooms/model'
+import type { Question, Submission } from '@/features/rooms/model'
 
 export type Assessment = {
   score: number | null
@@ -6,49 +6,33 @@ export type Assessment = {
   label: string
   compared: boolean
 }
-export function assessAnswer(question: Question, answer?: Submission): Assessment {
+export function assessAnswer(
+  _question: Question,
+  answer?: Submission,
+  finalized = false,
+): Assessment {
   const pending = (label: string): Assessment => ({
     score: null,
     correct: null,
     label,
     compared: false,
   })
-  if (!answer) return pending('Chưa nộp')
-  if (answer.executionError) return { score: 0, correct: false, label: 'Lỗi SQL', compared: true }
-  const actual = answer.executionResult
-  const expected = question.expectedResult
-  if (
-    actual &&
-    expected &&
-    typeof expected === 'object' &&
-    !Array.isArray(expected) &&
-    'columns' in expected &&
-    'rows' in expected
-  ) {
-    const target = expected as SqlResultData
-    if (!Array.isArray(target.columns) || !Array.isArray(target.rows))
-      return pending('Chưa có đáp án hợp lệ')
-    if (actual.truncated || target.truncated) return pending('Kết quả chưa đầy đủ')
-    // Empty DDL/DML output cannot prove that database structures or data match.
-    if (!target.columns.length || !actual.columns.length)
-      return pending('Cần chấm trạng thái database')
-    const sameColumns = JSON.stringify(actual.columns) === JSON.stringify(target.columns)
-    const rows = (value: unknown[][]) => value.map((row) => JSON.stringify(row)).sort()
-    const correct =
-      sameColumns && JSON.stringify(rows(actual.rows)) === JSON.stringify(rows(target.rows))
-    return {
-      score: correct ? Number(question.points) : 0,
-      correct,
-      label: correct ? 'Đúng' : 'Sai',
-      compared: true,
-    }
-  }
+  if (!answer)
+    return finalized
+      ? { score: 0, correct: false, label: 'Không trả lời', compared: false }
+      : pending('Chưa nộp')
   if (answer.score != null)
     return {
       score: Number(answer.score),
       correct: answer.correct,
-      label: 'Đã chấm',
+      label: answer.executionError
+        ? 'Lỗi SQL'
+        : answer.correct === true
+          ? 'Đúng'
+          : answer.correct === false
+            ? 'Sai'
+            : 'Đã chấm',
       compared: false,
     }
-  return pending(actual ? 'Chưa có kết quả đáp án' : 'Chờ kết quả chạy')
+  return pending(answer.executionResult || answer.executionError ? 'Chưa chấm' : 'Chờ kết quả chạy')
 }

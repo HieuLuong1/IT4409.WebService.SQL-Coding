@@ -34,6 +34,14 @@ export interface DatabasePage extends SqlResultData {
   limit: number
   hasNext: boolean
 }
+export type DatabaseTableName = Pick<DatabaseTable, 'schema' | 'name'>
+export interface AttemptSampleData {
+  tables: DatabaseTableName[]
+  tablesTruncated: boolean
+  table: DatabaseTableName | null
+  structure: Pick<DatabaseTable, 'columns' | 'constraints'> | null
+  page: DatabasePage | null
+}
 export interface Question {
   databaseId?: string | null
   databaseName?: string | null
@@ -63,6 +71,13 @@ export interface Submission {
   executionResult?: SqlResultData | null
   executionError?: string | null
 }
+export interface SubmissionReceipt {
+  id: string
+  score: number | null
+  maxScore: number
+  correct: boolean | null
+  message: string
+}
 export interface RoomAttempt {
   id: string
   roomId: string
@@ -77,6 +92,8 @@ export interface RoomAttempt {
   endsAt?: string | null
 }
 export interface SqlResultData {
+  executionToken?: string
+  executionError?: string | null
   columns: string[]
   rows: unknown[][]
   truncated: boolean
@@ -90,6 +107,7 @@ export interface Room {
   description: string
   visibility: 'public' | 'private'
   status: string
+  configuredStatus?: string
   duration: number | null
   startsAt: string | null
   endsAt: string | null
@@ -127,6 +145,11 @@ export const statusLabels: Record<string, string> = {
   paused: 'Tạm dừng',
   closed: 'Đã đóng',
 }
+export const roomClosedMessage = 'Phòng đã đóng.'
+
+export const roomHasEnded = (room: Pick<Room, 'endsAt'>, now: number) =>
+  room.endsAt !== null && Date.parse(room.endsAt) <= now
+
 export const dateLabel = (date: string) =>
   new Date(date).toLocaleString('vi-VN', {
     hour: '2-digit',
@@ -245,6 +268,32 @@ export const workspaceApi = {
         params: { user_id: Number(attempt.userId) },
       })
     ).data,
+  attemptSampleData: async (
+    attempt: Pick<Attempt, 'id' | 'userId'>,
+    {
+      table,
+      offset = 0,
+      includeData = true,
+      signal,
+    }: {
+      table?: DatabaseTableName | null
+      offset?: number
+      includeData?: boolean
+      signal: AbortSignal
+    },
+  ) =>
+    (
+      await apiClient.get<AttemptSampleData>(`/workspace/attempts/${attempt.id}/sample-data`, {
+        params: {
+          user_id: Number(attempt.userId),
+          schema: table?.schema,
+          table: table?.name,
+          offset,
+          include_data: includeData,
+        },
+        signal,
+      })
+    ).data,
   finish: async (attempt: Attempt) =>
     (
       await apiClient.post<Attempt>(`/workspace/attempts/${attempt.id}/finish`, {
@@ -307,12 +356,13 @@ export const workspaceApi = {
         code,
       })
     ).data,
-  submit: async (attempt: Attempt, questionId: string, query: string) =>
+  submit: async (attempt: Attempt, questionId: string, query: string, executionToken: string) =>
     (
-      await apiClient.post(`/workspace/attempts/${attempt.id}/submissions`, {
+      await apiClient.post<SubmissionReceipt>(`/workspace/attempts/${attempt.id}/submissions`, {
         userId: Number(attempt.userId),
         questionId: Number(questionId),
         query,
+        executionToken,
       })
     ).data,
 }

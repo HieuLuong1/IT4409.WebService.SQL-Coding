@@ -58,6 +58,8 @@ class User(Base):
     user_id: Mapped[int] = mapped_column(primary_key=True)
     username: Mapped[str] = mapped_column(String(100), unique=True)
     password_hash: Mapped[str] = mapped_column(String(255))
+    # Cột thêm sau (xem cuối setup.sql); lưu chữ thường, duy nhất
+    email: Mapped[str | None] = mapped_column(String(255), unique=True)
     role_id: Mapped[int] = mapped_column(ForeignKey("roles.role_id", ondelete="RESTRICT"))
     created_at: Mapped[datetime | None] = mapped_column(DateTime, server_default=func.now())
 

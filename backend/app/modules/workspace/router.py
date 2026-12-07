@@ -1,7 +1,7 @@
 from collections.abc import Callable
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -179,6 +179,35 @@ def get_attempt(attempt_id: int, db: Db, user: CurrentUser, user_id: int | None 
     return execute(db, lambda: service.get_attempt(db, attempt_id, effective_user(user, user_id)))
 
 
+@router.get("/attempts/{attempt_id}/sample-data")
+def attempt_sample_data(
+    attempt_id: int,
+    db: Db,
+    user: CurrentUser,
+    response: Response,
+    user_id: int | None = None,
+    schema: str = Query(default="public", min_length=1, max_length=63),
+    table: str | None = Query(default=None, min_length=1, max_length=63),
+    offset: int = Query(default=0, ge=0, le=1000000),
+    limit: int = Query(default=20, ge=1, le=100),
+    include_data: bool = True,
+):
+    response.headers["Cache-Control"] = "no-store"
+    return execute(
+        db,
+        lambda: service.attempt_sample_data(
+            db,
+            attempt_id,
+            effective_user(user, user_id),
+            schema,
+            table,
+            offset,
+            limit,
+            include_data=include_data,
+        ),
+    )
+
+
 @router.post("/attempts/{attempt_id}/finish")
 def finish(
     attempt_id: int, data: JoinInput, db: Db, user: CurrentUser, background_tasks: BackgroundTasks
@@ -302,8 +331,12 @@ def statistics(
     room_id: int | None = Query(default=None, gt=0),
     page: int = Query(default=1, ge=1, le=1000000),
     page_size: int = Query(default=25, ge=1, le=100),
+    search: str = Query(default="", max_length=200),
+    filter: str = Query(
+        default="all", pattern="^(all|in_progress|submitted|expired|graded|awaiting)$"
+    ),
 ):
-    return execute(db, lambda: analytics.statistics(db, room_id, page, page_size))
+    return execute(db, lambda: analytics.statistics(db, room_id, page, page_size, search, filter))
 
 
 @router.get("/activities")

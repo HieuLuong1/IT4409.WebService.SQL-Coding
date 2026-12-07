@@ -45,7 +45,7 @@ Mở http://localhost:5173/workspace. API docs: http://localhost:8000/api/docs. 
 - Có thời lượng là phòng thi; không có thời lượng là luyện tập. Phòng thi cần lịch bắt đầu/kết thúc và thời lượng khi cấu hình.
 - Sinh viên nhập mã tại **Vào phòng bằng mã** trên trang Phòng học. Backend xác minh tài khoản qua JWT và clone DB mẫu sang sandbox riêng. Vào lại hoặc tải lại trang tiếp tục lượt đã lưu. SQL chạy thành công được giữ cho các câu tiếp theo; SQL lỗi rollback lần chạy đó.
 - Nộp từng câu lưu SQL; nộp toàn bộ và kết thúc dọn sandbox. Server chặn chạy/nộp trễ hoặc sau khi kết thúc. Sinh viên không xem được SQL đáp án hoặc bài của người khác.
-- Giảng viên theo dõi trực tuyến, đối chiếu bài làm với đáp án và xem **Thống kê kết quả** trong từng phòng. Điểm lấy bài nộp mới nhất của mỗi câu; chưa chấm được tách khỏi điểm 0. Giao diện đã chuẩn bị đối chiếu kết quả; backend chưa lưu kết quả chạy/tự chấm. Chưa có tiến trình nền tự nộp/dọn tất cả lượt hết giờ.
+- Giảng viên theo dõi trực tuyến, đối chiếu bài làm với đáp án và xem **Thống kê kết quả** trong từng phòng. Điểm lấy bài nộp mới nhất của mỗi câu; chưa chấm được tách khỏi điểm 0. Backend xác thực và lưu kết quả chạy khi lưu câu trả lời; điểm được tính khi nộp toàn bộ bài. Chưa có tiến trình nền tự nộp/dọn tất cả lượt hết giờ.
 - Giới hạn WebSocket mặc định là 1.000 kết nối/process và 200 tài khoản trực tuyến/phòng; thao tác sandbox có giới hạn riêng (mặc định 2). Đây là cấu hình bảo vệ, không phải kết quả benchmark. Xem [giới hạn triển khai và cách đo sức tải](workspace-realtime.md).
 
 ## Lưu trữ
@@ -100,26 +100,22 @@ Theo mục 3 của `WebService.pdf`, thống kê và xem bài làm nằm trong q
 4. **Kết quả thi** (`?view=results`): chỉ tính bản nộp mới nhất của mỗi câu trong lượt, phân biệt chưa chấm và điểm 0; ghi rõ điểm tạm tính nếu chưa chấm đủ. Mở **Thống kê phòng** (`/workspace/rooms/:id/statistics`) để xem phân bố điểm, bảng điểm và hoạt động của đúng phòng. Từ bảng điểm mở đúng lượt bài làm sinh viên.
 5. **Bài làm & đáp án** (`?view=answers&attempt=:attemptId`): chọn lượt để xem bảng từng câu, điểm và trạng thái. Nút **Xem chi tiết** mở nội dung câu hỏi, SQL sinh viên, kết quả chạy, SQL đáp án và kết quả đáp án. Chỉ đọc bài đã nộp, không thực thi lại SQL.
 
-Các tab này dành cho giảng viên/admin. Chưa có lượt làm sẽ hiện trạng thái chờ dữ liệu; không tạo dữ liệu sinh viên giả. Module sinh viên có thể tiếp tục tích hợp vào `Room.attempts`, `Room.submissions` và sự kiện phòng hiện có. Dữ liệu đang soạn, vi phạm, danh sách chưa vào thi và kết quả chạy SQL cần hợp đồng API riêng khi nhóm triển khai; giao diện chưa suy đoán các thông tin đó.
+Các tab này dành cho giảng viên/admin. Chưa có lượt làm sẽ hiện trạng thái chờ dữ liệu; không tạo dữ liệu sinh viên giả. Module sinh viên có thể tiếp tục tích hợp vào `Room.attempts`, `Room.submissions` và sự kiện phòng hiện có. Dữ liệu đang soạn, vi phạm và danh sách chưa vào thi vẫn cần hợp đồng API riêng; giao diện không suy đoán các thông tin đó.
 
-### Kết quả chạy dành cho giao diện đối chiếu
+### Tự chấm từ kết quả chạy đã xác thực
 
-Theo phạm vi đã thống nhất, lần cập nhật này chỉ chuẩn bị frontend, không đổi schema hoặc backend. Module sinh viên cần bổ sung vào mỗi `Submission`:
+Không đổi schema, DB mẫu hoặc đáp án gốc của nhóm. Backend chỉ ghi bài nộp và điểm vào các cột sẵn có của `submissions`/`practice_attempts`; ảnh chụp kết quả chạy nằm riêng tại `backend/storage/executions/` (Docker server: volume `/app/storage`).
 
-```ts
-executionResult?: {
-  columns: string[]
-  rows: unknown[][]
-  truncated: boolean
-  message: string
-} | null
-executionError?: string | null
-```
+1. `POST /attempts/:id/run` thực thi SQL trên sandbox, trả bảng kết quả, `executionError` nếu SQL lỗi và `executionToken` có chữ ký backend. Kết quả không chứa đáp án giảng viên.
+2. Frontend giữ kết quả và token theo lượt/câu/SQL, kể cả trong sessionStorage để tiếp tục sau reload. Khi nộp mà chưa có kết quả đúng SQL hiện tại, frontend chạy một lần trước; nếu đã chạy thì không thực thi lại INSERT/CREATE.
+3. `POST /attempts/:id/submissions` gửi `questionId`, `query`, `executionToken`. Backend kiểm tra chữ ký, tài khoản, lượt, câu, nội dung SQL, database/schema và hạn làm; không nhận bảng kết quả hoặc điểm do trình duyệt tự khai báo.
+4. Backend lấy `expected_result` hiện có của câu hỏi, đối chiếu phía server và lưu `score`/`is_correct`. SQL đã nộp được giữ nguyên. `total_score` được cập nhật từ bản nộp mới nhất của mỗi câu; thống kê cũng dùng các bản mới nhất này.
+5. Backend lưu ảnh chụp kết quả/lỗi riêng trên host; API chi tiết phòng trả `executionResult` và `executionError` cho từng bài nộp. Dọn sandbox không xóa ảnh chụp. Xem chi tiết không chạy lại SQL.
 
-Kết quả phải do server ghi nhận cho đúng SQL/bài nộp, giữ được sau khi dọn sandbox. Không nhận kết quả do trình duyệt tự khai báo. Không chạy lại SQL khi giảng viên mở chi tiết.
+Quy tắc: cùng tên/thứ tự cột, cùng giá trị và kiểu của ô, giữ số lần xuất hiện mỗi dòng; không xét thứ tự dòng. JSON số 1 và 1.0 được coi như nhau, khác với chuỗi "1". Khớp được toàn bộ điểm câu; khác hoặc SQL lỗi được 0. Thiếu đáp án, dữ liệu bị cắt, hoặc DDL/DML không trả bảng sẽ lưu bài/kết quả nhưng để điểm NULL, kèm thông báo chưa thể tự chấm. Câu cần thứ tự dòng hoặc kiểm tra trạng thái DB vẫn cần quy tắc riêng.
 
-`assessAnswer` đối chiếu với `Question.expectedResult`: cùng tên/thứ tự cột, cùng giá trị và kiểu của ô, cùng số lần xuất hiện mỗi dòng; không xét thứ tự dòng. Khớp được toàn bộ điểm câu, khác được 0. Đây là quy tắc hiển thị frontend chuẩn bị cho tích hợp; điểm này chưa được ghi lên database hoặc thống kê backend. Các bài cũ đã có `score` vẫn hiển thị điểm đã lưu khi chưa có kết quả chạy.
+Giao diện ưu tiên điểm server đã lưu, thống nhất với thống kê. API chấm thủ công hiện có vẫn được giữ; giao diện nhập điểm đã thay bằng **Xem chi tiết**.
 
-Thiếu kết quả, thiếu đáp án, kết quả bị cắt hoặc DDL/DML không trả bảng sẽ giữ trạng thái chờ/không đủ dữ liệu, không kết luận đúng chỉ vì lệnh chạy thành công. Câu cần thứ tự dòng hoặc kiểm tra trạng thái DB cần thống nhất quy tắc chấm với module sinh viên. Khi backend tự chấm được tích hợp, cần lưu điểm xác thực phía server để thống kê dùng chung một nguồn dữ liệu.
+Cần giữ ổn định `JWT_SECRET_KEY` để token kết quả vẫn hợp lệ sau khi backend khởi động lại. Token kết quả có hạn 7 ngày; backend vẫn kiểm tra lịch phòng/thời lượng khi nộp. Đổi SQL phải chạy lại để lấy token mới. Token sai/hết hạn không tự chạy lại SQL vì có thể tạo tác dụng phụ.
 
-Giao diện nhập/sửa điểm thủ công đã được thay bằng nút **Xem chi tiết**; API chấm thủ công hiện có được giữ nguyên.
+**Backup `backend/storage/executions/` hoặc volume `/app/storage` cùng database quản lý.** Nếu đổi host mà không chuyển thư mục này, điểm/SQL bài nộp vẫn còn trong DB quản lý, nhưng không xem được ảnh chụp kết quả chạy cũ. Bài nộp trước khi có tính năng này cũng không có ảnh chụp; không tự thực thi lại để bù dữ liệu.

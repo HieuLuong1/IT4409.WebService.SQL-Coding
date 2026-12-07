@@ -22,15 +22,19 @@ WITH question_totals AS (
     WHERE (CAST(:room AS integer) IS NULL OR a.room_id=:room) GROUP BY s.attempt_id
 ), entries AS (
     SELECT a.attempt_id,a.room_id,a.user_id,a.start_at,a.end_at,a.violation_count,
-      r.title AS room_name,u.username,COALESCE(st.fullname,u.username) AS student_name,
+      r.title AS room_name,COALESCE(r.duration,0)>0 AS is_exam,u.username,
+      COALESCE(st.fullname,u.username) AS student_name,
       COALESCE(q.question_count,0) AS question_count,COALESCE(q.max_score,0) AS max_score,
-      COALESCE(s.answered,0) AS answered,COALESCE(s.graded,0) AS graded,s.score,
+      COALESCE(s.answered,0) AS answered,COALESCE(s.graded,0) AS graded,
+      CASE WHEN a.end_at IS NOT NULL AND a.status IN ('submitted','expired')
+        AND COALESCE(s.answered,0)=0 THEN 0 ELSE s.score END AS score,
       COALESCE(sc.total,0) AS submission_count,sc.last_at,
       CASE WHEN a.status='in_progress' AND
         ((r.end_time IS NOT NULL AND LOCALTIMESTAMP>=r.end_time) OR
          (r.duration IS NOT NULL AND LOCALTIMESTAMP>=a.start_at+r.duration*INTERVAL '1 minute'))
         THEN 'expired' ELSE a.status END AS status,
-      CASE WHEN COALESCE(q.question_count,0)>0 AND s.graded=q.question_count THEN 'graded'
+      CASE WHEN a.end_at IS NOT NULL AND a.status IN ('submitted','expired')
+          AND COALESCE(s.graded,0)=COALESCE(s.answered,0) THEN 'graded'
         WHEN COALESCE(s.graded,0)>0 THEN 'partial'
         WHEN COALESCE(s.answered,0)>0 THEN 'pending' ELSE 'empty' END AS grade_status
     FROM practice_attempts a JOIN practice_rooms r USING(room_id)
@@ -43,7 +47,7 @@ WITH question_totals AS (
 """
 
 
-def statistics(db, room_id=None, page=1, page_size=25):
+def statistics(db, room_id=None, page=1, page_size=25, search="", filter="all"):
     params = {"room": room_id}
     summary = rows(
         db,
@@ -56,11 +60,12 @@ def statistics(db, room_id=None, page=1, page_size=25):
           count(*) FILTER(WHERE status='expired') AS expired,
           count(*) FILTER(WHERE grade_status='graded') AS fully_graded,
           count(*) FILTER(WHERE grade_status IN ('pending','partial')) AS awaiting_grading,
-          round(avg(score/NULLIF(max_score,0)*10) FILTER(WHERE grade_status='graded'),2)
+          round(avg(score/NULLIF(max_score,0)*10) FILTER(WHERE is_exam AND grade_status='graded'),2)
             AS average_score,
-          round(max(score/NULLIF(max_score,0)*10) FILTER(WHERE grade_status='graded'),2)
+          round(max(score/NULLIF(max_score,0)*10) FILTER(WHERE is_exam AND grade_status='graded'),2)
             AS highest_score,
-          count(*) FILTER(WHERE grade_status='graded' AND max_score>0 AND score/max_score>=0.5)
+          count(*) FILTER(WHERE is_exam AND grade_status='graded' AND max_score>0
+            AND score/max_score>=0.5)
             AS passed
         FROM entries
     """,
@@ -72,16 +77,29 @@ def statistics(db, room_id=None, page=1, page_size=25):
         FROM practice_rooms WHERE (CAST(:room AS integer) IS NULL OR room_id=:room)""",
         **params,
     )[0]
+    selection = """
+        WHERE (:search='' OR strpos(lower(student_name),lower(:search))>0
+          OR strpos(lower(username),lower(:search))>0 OR CAST(attempt_id AS text)=:search)
+        AND (:filter='all' OR status=:filter OR (:filter='graded' AND grade_status='graded')
+          OR (:filter='awaiting' AND grade_status IN ('pending','partial')))
+    """
+    selected_params = {**params, "search": search.strip(), "filter": filter}
+    total = rows(
+        db, ENTRIES + "SELECT count(*) AS total FROM entries " + selection, **selected_params
+    )[0]["total"]
     entries = rows(
         db,
         ENTRIES
         + """
-        SELECT *,CASE WHEN grade_status='graded' AND max_score>0 THEN
-          dense_rank() OVER(ORDER BY CASE WHEN grade_status='graded'
+        , ranked AS (SELECT *,CASE WHEN is_exam AND grade_status='graded' AND max_score>0 THEN
+          dense_rank() OVER(PARTITION BY room_id ORDER BY
+            CASE WHEN is_exam AND grade_status='graded'
             THEN score/NULLIF(max_score,0) END DESC NULLS LAST) END AS rank
-        FROM entries ORDER BY start_at DESC,attempt_id DESC LIMIT :limit OFFSET :offset
-    """,
-        **params,
+        FROM entries) SELECT * FROM ranked
+    """
+        + selection
+        + " ORDER BY start_at DESC,attempt_id DESC LIMIT :limit OFFSET :offset",
+        **selected_params,
         limit=page_size,
         offset=(page - 1) * page_size,
     )
@@ -90,7 +108,8 @@ def statistics(db, room_id=None, page=1, page_size=25):
         ENTRIES
         + """
         SELECT least(4,floor(score/NULLIF(max_score,0)*5)::int) AS bucket,count(*) AS count
-        FROM entries WHERE grade_status='graded' AND max_score>0 GROUP BY bucket ORDER BY bucket
+        FROM entries WHERE is_exam AND grade_status='graded' AND max_score>0
+        GROUP BY bucket ORDER BY bucket
     """,
         **params,
     )
@@ -120,6 +139,9 @@ def statistics(db, room_id=None, page=1, page_size=25):
                     if e["score"] is not None and e["max_score"]
                     else None,
                     "gradeStatus": e["grade_status"],
+                    "completed": e["end_at"] is not None
+                    and e["status"] in ("submitted", "expired"),
+                    "unansweredQuestions": max(0, e["question_count"] - e["answered"]),
                     "questionCount": e["question_count"],
                     "answeredQuestions": e["answered"],
                     "gradedQuestions": e["graded"],
@@ -132,7 +154,7 @@ def statistics(db, room_id=None, page=1, page_size=25):
             ],
             "page": page,
             "pageSize": page_size,
-            "total": summary["attempts"],
+            "total": total,
         },
     )
 

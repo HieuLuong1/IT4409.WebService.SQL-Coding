@@ -22,13 +22,18 @@ const student = {
   created_at: '2026-02-01T14:15:00',
 }
 
-function renderLogin() {
+function renderLogin(fromPath?: string) {
+  const entry = fromPath
+    ? { pathname: '/login', state: { from: { pathname: fromPath, search: '', hash: '' } } }
+    : '/login'
   return render(
     <AntApp>
-      <MemoryRouter initialEntries={['/login']}>
+      <MemoryRouter initialEntries={[entry]}>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/workspace" element={<p>Trang workspace</p>} />
+          <Route path="/workspace/quiz" element={<p>Trang ôn tập</p>} />
+          <Route path="/admin" element={<p>Trang quản trị</p>} />
         </Routes>
       </MemoryRouter>
     </AntApp>,
@@ -66,6 +71,33 @@ test('đăng nhập thành công lưu phiên và chuyển tới workspace', asyn
   })
   expect(getSession()?.token).toBe('token-123')
   expect(localStorage.getItem('queryx.session')).toContain('token-123')
+})
+
+test('admin đăng nhập sau khi sinh viên đăng xuất ở /workspace/quiz thì vào trang quản trị', async () => {
+  vi.mocked(authApi.login).mockResolvedValue({
+    access_token: 'token-admin',
+    token_type: 'bearer',
+    expires_in: 3600,
+    user: { ...student, id: 1, username: 'ngan.admin', role: 'admin' },
+  })
+  renderLogin('/workspace/quiz')
+  fireEvent.click(screen.getByRole('radio', { name: /Quản trị/ }))
+  fillAndSubmit('ngan.admin', 'Hust@2024')
+
+  expect(await screen.findByText('Trang quản trị')).toBeInTheDocument()
+})
+
+test('phiên hết hạn thì đăng nhập lại quay về đúng trang đang mở của vai trò đó', async () => {
+  vi.mocked(authApi.login).mockResolvedValue({
+    access_token: 'token-123',
+    token_type: 'bearer',
+    expires_in: 3600,
+    user: student,
+  })
+  renderLogin('/workspace/quiz')
+  fillAndSubmit('hieu.lq235711', 'Hust@2024')
+
+  expect(await screen.findByText('Trang ôn tập')).toBeInTheDocument()
 })
 
 test('chọn tab vai trò đổi nhãn và gửi đúng vai trò', async () => {

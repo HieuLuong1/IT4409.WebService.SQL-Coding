@@ -1,3 +1,4 @@
+import { SubmissionList } from '@/features/rooms/components/SubmissionList'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Empty, Input, Select, Tag } from 'antd'
@@ -8,12 +9,13 @@ import { AnswerDetail } from './AnswerDetail'
 import { assessAnswer } from './grading'
 import './teaching.css'
 
-export function RoomConsole({ room, view }: { room: Room; view: string }) {
+export function RoomConsole({ room, view }: { room: Room; view: 'monitor' | 'answers' }) {
   const { presence } = useWorkspace()
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('all')
   const [params] = useSearchParams()
   const [selectedId, setSelectedId] = useState(params.get('attempt') || '')
+  const [historyAttemptId, setHistoryAttemptId] = useState('')
   const [questionId, setQuestionId] = useState<string | null>(null)
   const attempts = room.attempts || []
   const online = presence?.[room.id]
@@ -31,7 +33,9 @@ export function RoomConsole({ room, view }: { room: Room; view: string }) {
   }
   const complete = (attempt: RoomAttempt) =>
     room.questions.length > 0 &&
-    room.questions.every((q) => assessAnswer(q, latest(attempt).get(q.id)).score != null)
+    room.questions.every(
+      (q) => assessAnswer(q, latest(attempt).get(q.id), Boolean(attempt.endedAt)).score != null,
+    )
   const visible = attempts.filter(
     (a) =>
       `${a.studentName} ${a.userId} ${a.id}`.toLowerCase().includes(search.toLowerCase()) &&
@@ -40,43 +44,43 @@ export function RoomConsole({ room, view }: { room: Room; view: string }) {
           ? a.status === 'submitted'
           : filter === 'graded'
             ? complete(a)
-            : a.status !== 'submitted' && a.status !== 'expired')),
+            : filter === 'expired'
+              ? a.status === 'expired'
+              : filter === 'awaiting'
+                ? !complete(a) && latest(a).size > 0
+                : a.status !== 'submitted' && a.status !== 'expired')),
   )
   const selected = visible.find((a) => a.id === selectedId) || visible[0]
   const questions = [...room.questions].sort((a, b) => a.order - b.order)
   const question = questions.find((q) => q.id === questionId) || null
   const answer = selected && question ? latest(selected).get(question.id) : undefined
-  const max = room.questions.reduce((total, q) => total + Number(q.points), 0)
   return (
     <section className="teacher-page">
-      <div className="teacher-metrics">
-        {[
-          ['Lượt làm', attempts.length],
-          ['Đang trực tuyến', online ? online.onlineUserIds.length : '—'],
-          ['Đã nộp toàn bộ', attempts.filter((a) => a.status === 'submitted').length],
-          ['Đã chấm đủ', attempts.filter(complete).length],
-        ].map(([label, value]) => (
-          <div className="qx-panel" key={label}>
-            <span>{label}</span>
-            <strong>{value}</strong>
-          </div>
-        ))}
-      </div>
-      <section className="qx-panel">
-        <div className="teacher-heading">
-          <div>
-            <h2>
-              {view === 'monitor'
-                ? 'Theo dõi sinh viên'
-                : view === 'results'
-                  ? 'Kết quả thi'
-                  : 'Bài làm & đáp án sinh viên'}
-            </h2>
-          </div>
-          <Link className="qx-btn" to={`/workspace/rooms/${room.id}/statistics`}>
-            Thống kê phòng
-          </Link>
+      {view === 'monitor' && (
+        <div className="teacher-metrics">
+          {[
+            ['Lượt làm', attempts.length],
+            ['Đang trực tuyến', online ? online.onlineUserIds.length : '—'],
+            ['Đã nộp toàn bộ', attempts.filter((a) => a.status === 'submitted').length],
+            [
+              'Đang làm',
+              attempts.filter((a) => a.status !== 'submitted' && a.status !== 'expired').length,
+            ],
+            ['Hết giờ', attempts.filter((a) => a.status === 'expired').length],
+          ].map(([label, value]) => (
+            <div className="qx-panel" key={label}>
+              <span>{label}</span>
+              <strong>{value}</strong>
+            </div>
+          ))}
         </div>
+      )}
+      <section className="qx-panel">
+        {view === 'monitor' && (
+          <div className="teacher-heading">
+            <h2>Theo dõi sinh viên</h2>
+          </div>
+        )}
         <div className="teacher-filters">
           <Input
             aria-label="Tìm sinh viên trong phòng"
@@ -92,7 +96,13 @@ export function RoomConsole({ room, view }: { room: Room; view: string }) {
               { value: 'all', label: 'Tất cả lượt làm' },
               { value: 'active', label: 'Đang làm / chưa kết thúc' },
               { value: 'submitted', label: 'Đã nộp toàn bộ' },
-              { value: 'graded', label: 'Đã chấm đủ' },
+              { value: 'expired', label: 'Hết giờ' },
+              ...(view === 'answers'
+                ? [
+                    { value: 'graded', label: 'Đã chấm đủ' },
+                    { value: 'awaiting', label: 'Chờ chấm / chấm một phần' },
+                  ]
+                : []),
             ]}
           />
         </div>
@@ -133,7 +143,7 @@ export function RoomConsole({ room, view }: { room: Room; view: string }) {
                   <tbody>
                     {questions.map((q) => {
                       const item = selected ? latest(selected).get(q.id) : undefined
-                      const assessment = assessAnswer(q, item)
+                      const assessment = assessAnswer(q, item, Boolean(selected?.endedAt))
                       return (
                         <tr key={q.id}>
                           <td>
@@ -168,6 +178,27 @@ export function RoomConsole({ room, view }: { room: Room; view: string }) {
                 </table>
               </div>
               {!questions.length && <Empty description="Chưa có câu hỏi" />}
+              <details
+                className="teacher-submission-history"
+                key={selected?.id}
+                onToggle={(event) =>
+                  setHistoryAttemptId(event.currentTarget.open ? selected?.id || '' : '')
+                }
+              >
+                <summary>
+                  Lịch sử nộp câu trả lời ·{' '}
+                  {room.submissions.filter((s) => s.attemptId === selected?.id).length} lần nộp
+                </summary>
+                {historyAttemptId === selected?.id && (
+                  <SubmissionList
+                    room={{
+                      ...room,
+                      submissions: room.submissions.filter((s) => s.attemptId === selected?.id),
+                    }}
+                    canReview
+                  />
+                )}
+              </details>
               <AnswerDetail
                 question={question}
                 answer={answer}
@@ -182,10 +213,16 @@ export function RoomConsole({ room, view }: { room: Room; view: string }) {
               <thead>
                 <tr>
                   <th>Sinh viên / lượt làm</th>
-                  <th>{view === 'monitor' ? 'Kết nối' : 'Chấm điểm'}</th>
+                  <th>Kết nối</th>
                   <th>Trạng thái</th>
                   <th>Câu đã nộp</th>
-                  <th>{view === 'monitor' ? 'Bắt đầu' : 'Điểm'}</th>
+                  <th>Bắt đầu</th>
+                  {view === 'monitor' && (
+                    <>
+                      <th>Hạn làm bài</th>
+                      <th>Nộp gần nhất</th>
+                    </>
+                  )}
                   <th>Bài làm</th>
                 </tr>
               </thead>
@@ -193,13 +230,6 @@ export function RoomConsole({ room, view }: { room: Room; view: string }) {
                 {visible.map((a) => {
                   const answers = latest(a)
                   const count = questions.filter((q) => answers.has(q.id)).length
-                  const graded = questions.filter(
-                    (q) => assessAnswer(q, answers.get(q.id)).score != null,
-                  ).length
-                  const score = questions.reduce(
-                    (sum, q) => sum + Number(assessAnswer(q, answers.get(q.id)).score ?? 0),
-                    0,
-                  )
                   return (
                     <tr key={a.id}>
                       <td>
@@ -207,19 +237,13 @@ export function RoomConsole({ room, view }: { room: Room; view: string }) {
                         <small className="teacher-muted">Lượt #{a.id}</small>
                       </td>
                       <td>
-                        {view === 'monitor' ? (
-                          <Tag
-                            color={online?.onlineUserIds.includes(a.userId) ? 'green' : undefined}
-                          >
-                            {!online
-                              ? 'Chưa đồng bộ'
-                              : online.onlineUserIds.includes(a.userId)
-                                ? 'Trực tuyến'
-                                : 'Ngoại tuyến'}
-                          </Tag>
-                        ) : (
-                          `${graded}/${questions.length} câu`
-                        )}
+                        <Tag color={online?.onlineUserIds.includes(a.userId) ? 'green' : undefined}>
+                          {!online
+                            ? 'Chưa đồng bộ'
+                            : online.onlineUserIds.includes(a.userId)
+                              ? 'Trực tuyến'
+                              : 'Ngoại tuyến'}
+                        </Tag>
                       </td>
                       <td>
                         {a.status === 'submitted'
@@ -231,20 +255,20 @@ export function RoomConsole({ room, view }: { room: Room; view: string }) {
                       <td>
                         {count}/{questions.length}
                       </td>
-                      <td className="teacher-nowrap">
-                        {view === 'monitor' ? (
-                          dateLabel(a.startedAt)
-                        ) : graded ? (
-                          <>
-                            {score}/{max}
-                            <small className="teacher-muted">
-                              {complete(a) ? 'Đã chấm đủ' : 'Điểm tạm tính'}
-                            </small>
-                          </>
-                        ) : (
-                          'Chưa chấm'
-                        )}
-                      </td>
+                      <td className="teacher-nowrap">{dateLabel(a.startedAt)}</td>
+                      {view === 'monitor' && (
+                        <>
+                          <td>
+                            {a.endsAt ? dateLabel(a.endsAt) : 'Không giới hạn'}
+                            {a.endedAt && (
+                              <small className="teacher-muted">
+                                Kết thúc: {dateLabel(a.endedAt)}
+                              </small>
+                            )}
+                          </td>
+                          <td>{a.lastSubmittedAt ? dateLabel(a.lastSubmittedAt) : 'Chưa nộp'}</td>
+                        </>
+                      )}
                       <td>
                         <Link to={`/workspace/rooms/${room.id}?view=answers&attempt=${a.id}`}>
                           Xem bài làm

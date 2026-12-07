@@ -253,22 +253,66 @@ def finish_attempt(db, attempt_id, status="submitted"):
     )
 
 
-def question(db, database_id, question_id):
+def question(db, database_id, question_id, *, share=False):
+    lock = " FOR SHARE" if share else ""
     records = rows(
         db,
-        "SELECT * FROM sql_questions WHERE question_id=:id AND database_id=:database",
+        "SELECT * FROM sql_questions WHERE question_id=:id AND database_id=:database" + lock,
         id=question_id,
         database=database_id,
     )
     return records[0] if records else None
 
 
-def submit(db, attempt_id, data):
-    return db.execute(
-        text("""INSERT INTO submissions(attempt_id,question_id,submitted_sql,is_correct,score)
-        VALUES (:attempt,:question,:query,NULL,NULL) RETURNING submission_id"""),
-        {"attempt": attempt_id, "question": data.questionId, "query": data.query},
-    ).scalar_one()
+def submit(db, attempt_id, data, score, correct):
+    return dict(
+        db.execute(
+            text("""INSERT INTO submissions
+        (attempt_id,question_id,submitted_sql,is_correct,score)
+        VALUES (:attempt,:question,:query,:correct,:score)
+        RETURNING submission_id,submitted_at"""),
+            {
+                "attempt": attempt_id,
+                "question": data.questionId,
+                "query": data.query,
+                "correct": correct,
+                "score": score,
+            },
+        )
+        .mappings()
+        .one()
+    )
+
+
+def latest_answers(db, attempt_id):
+    return rows(
+        db,
+        """SELECT DISTINCT ON (s.question_id) s.*,q.expected_result,q.points,
+        q.reference_sql,q.database_id,q.question_order
+        FROM submissions s JOIN practice_attempts a USING(attempt_id)
+        JOIN sql_questions q ON q.question_id=s.question_id AND q.database_id=a.database_id
+        WHERE s.attempt_id=:attempt
+        ORDER BY s.question_id,s.submitted_at DESC,s.submission_id DESC""",
+        attempt=attempt_id,
+    )
+
+
+def set_answer_grade(db, submission_id, score, correct):
+    db.execute(
+        text("UPDATE submissions SET score=:score,is_correct=:correct WHERE submission_id=:id"),
+        {"id": submission_id, "score": score, "correct": correct},
+    )
+
+
+def update_total_score(db, attempt_id):
+    db.execute(
+        text("""UPDATE practice_attempts SET total_score=(
+        SELECT COALESCE(sum(score),0) FROM (
+            SELECT DISTINCT ON (question_id) score FROM submissions
+            WHERE attempt_id=:attempt ORDER BY question_id,submitted_at DESC,submission_id DESC
+        ) latest) WHERE attempt_id=:attempt"""),
+        {"attempt": attempt_id},
+    )
 
 
 def scope(db):

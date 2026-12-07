@@ -21,64 +21,40 @@ const answer: Submission = {
   correct: null,
   createdAt: '2026-12-04T00:00:00Z',
 }
-it('awards full points for matching rows regardless of row order', () => {
+it('does not infer points from a preview result before final submission', () => {
   expect(
     assessAnswer(question, {
       ...answer,
-      executionResult: { columns: ['value'], rows: [[2], [1], [2]], truncated: false, message: '' },
+      executionResult: { columns: ['value'], rows: [[1], [2], [2]], truncated: false, message: '' },
     }),
-  ).toMatchObject({ score: 5, correct: true })
+  ).toMatchObject({ score: null, correct: null })
 })
-it('preserves duplicates and nulls when comparing values', () => {
-  expect(
-    assessAnswer(question, {
-      ...answer,
-      executionResult: { columns: ['value'], rows: [[1], [2]], truncated: false, message: '' },
-    }),
-  ).toMatchObject({ score: 0, correct: false })
-  expect(
-    assessAnswer(question, {
-      ...answer,
-      executionResult: {
-        columns: ['value'],
-        rows: [[1], [2], [null]],
-        truncated: false,
-        message: '',
-      },
-    }),
-  ).toMatchObject({ score: 0, correct: false })
+it('does not grade SQL errors before final submission', () => {
+  expect(assessAnswer(question, { ...answer, executionError: 'SQL error' })).toMatchObject({
+    score: null,
+    correct: null,
+  })
 })
-it('does not grade missing results, truncated results or empty DDL output as correct', () => {
-  expect(assessAnswer(question, answer).score).toBeNull()
-  expect(
-    assessAnswer(question, {
-      ...answer,
-      executionResult: { columns: ['value'], rows: [[1]], truncated: true, message: '' },
-    }).score,
-  ).toBeNull()
-  expect(
-    assessAnswer(
-      { ...question, expectedResult: { columns: [], rows: [] } },
-      { ...answer, executionResult: { columns: [], rows: [], truncated: false, message: '' } },
-    ).score,
-  ).toBeNull()
+it('shows only the final score stored by the server, including zero', () => {
+  expect(assessAnswer(question, { ...answer, score: 5, correct: true })).toMatchObject({
+    score: 5,
+    correct: true,
+  })
+  expect(assessAnswer(question, { ...answer, score: 0, correct: false })).toMatchObject({
+    score: 0,
+    correct: false,
+  })
 })
-it('does not equate column names or cell types that differ', () => {
-  expect(
-    assessAnswer(question, {
-      ...answer,
-      executionResult: { columns: ['other'], rows: [[1], [2], [2]], truncated: false, message: '' },
-    }).score,
-  ).toBe(0)
-  expect(
-    assessAnswer(question, {
-      ...answer,
-      executionResult: {
-        columns: ['value'],
-        rows: [['1'], [2], [2]],
-        truncated: false,
-        message: '',
-      },
-    }).score,
-  ).toBe(0)
+it('distinguishes missing answers and missing run results', () => {
+  expect(assessAnswer(question)).toMatchObject({ score: null, label: 'Chưa nộp' })
+  expect(assessAnswer(question, answer)).toMatchObject({ score: null, label: 'Chờ kết quả chạy' })
+})
+
+it('câu không trả lời chỉ nhận 0 sau khi đã nộp toàn bộ', () => {
+  const question = { id: 'q', points: 5 } as Parameters<typeof assessAnswer>[0]
+  expect(assessAnswer(question).score).toBeNull()
+  expect(assessAnswer(question, undefined, true)).toMatchObject({
+    score: 0,
+    label: 'Không trả lời',
+  })
 })

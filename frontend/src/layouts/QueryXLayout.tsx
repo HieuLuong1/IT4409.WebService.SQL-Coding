@@ -6,7 +6,7 @@ import { workspaceSocketPath } from '@/api/workspace-realtime'
 import type { RoomPresence, WorkspaceEvent } from '@/api/workspace-realtime'
 import { Icon } from '@/components/queryx/Icon'
 import { RoomEditor } from '@/features/rooms/RoomEditor'
-import { apiError, blankRoom, workspaceApi, roomMode } from '@/features/rooms/model'
+import { apiError, blankRoom, roomHasEnded, roomMode, workspaceApi } from '@/features/rooms/model'
 import type { Room } from '@/features/rooms/model'
 import type { Workspace } from '@/hooks/useWorkspace'
 import { blankDesign } from '@/features/rooms/design'
@@ -51,7 +51,8 @@ export function QueryXLayout() {
       ? roomMatch.params.id
       : undefined
   const socketRoomId =
-    activeRoomId && (canManage || rooms.some((r) => r.id === activeRoomId && r.joined))
+    activeRoomId &&
+    (canManage || rooms.some((r) => r.id === activeRoomId && r.joined && r.status !== 'closed'))
       ? activeRoomId
       : undefined
   const activeRoomRef = useRef(activeRoomId)
@@ -109,6 +110,28 @@ export function QueryXLayout() {
     activeRoomRef.current = activeRoomId
     void refresh().catch(() => {})
   }, [activeRoomId, refresh])
+  useEffect(() => {
+    let nextDeadline = Infinity
+    for (const room of rooms) {
+      if (room.status === 'closed' || !room.endsAt) continue
+      const deadline = Date.parse(room.endsAt)
+      if (deadline < nextDeadline) nextDeadline = deadline
+    }
+    if (!Number.isFinite(nextDeadline)) return
+
+    const delay = Math.min(Math.max(0, nextDeadline - Date.now()), 2_147_483_647)
+    const timer = window.setTimeout(() => {
+      const now = Date.now()
+      setRooms((previous) =>
+        previous.map((room) =>
+          room.status !== 'closed' && roomHasEnded(room, now)
+            ? { ...room, status: 'closed', configuredStatus: room.configuredStatus ?? room.status }
+            : room,
+        ),
+      )
+    }, delay)
+    return () => window.clearTimeout(timer)
+  }, [rooms])
   const connection = useRealtimeChannel<WorkspaceEvent>(
     workspaceSocketPath(socketRoomId),
     (event) => {
@@ -233,6 +256,17 @@ export function QueryXLayout() {
               </NavLink>
             ))}
         </nav>
+        {session?.user.role === 'admin' && (
+          <>
+            <div className="qx-nav-label">QUẢN TRỊ HỆ THỐNG</div>
+            <nav>
+              <NavLink to="/admin" onClick={() => setMobileMenu(false)}>
+                <Icon name="shield" />
+                Cổng quản trị
+              </NavLink>
+            </nav>
+          </>
+        )}
         <div className="qx-sidebar-bottom">
           <span className={`qx-dot ${error ? 'amber' : 'green'}`} />
           <strong>KHÔNG GIAN THỰC HÀNH</strong>

@@ -55,7 +55,15 @@
   max-width: 400px;
 }
 .teacher-filters .ant-select {
-  min-width: 210px;
+  width: 300px;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  flex-shrink: 0;
+}
+.teacher-filters .ant-select .ant-select-content {
+  padding-block: 6px;
+  line-height: 1.5;
 }
 .teacher-actions {
   display: flex;
@@ -184,6 +192,9 @@
   .teacher-filters .ant-input {
     max-width: none;
   }
+  .teacher-filters .ant-select {
+    width: 100%;
+  }
   .teacher-metrics {
     grid-template-columns: 1fr 1fr;
   }
@@ -306,4 +317,297 @@
 }
 .teacher-submissions-table td:last-child .qx-btn {
   white-space: nowrap;
+}
+
+.room-info-header {
+  padding: 24px 28px 0;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 18px;
+}
+.room-info-header .qx-page-heading {
+  margin: 0 0 20px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  border-radius: 0;
+}
+.room-info-summary {
+  padding: 20px 0;
+  border-top: 1px solid #e5e7eb;
+}
+.room-info-summary h2 {
+  margin: 0 0 16px;
+  font-size: 20px;
+}
+.room-info-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin: 0;
+}
+.room-info-grid > div {
+  min-width: 0;
+  padding: 18px 20px;
+  background: #f8f9fb;
+  border: 1px solid #e4e7ec;
+  border-radius: 12px;
+}
+.room-info-grid dt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #616976;
+  font-size: 14px;
+  margin-bottom: 10px;
+}
+.room-info-grid dd {
+  margin: 0;
+  color: #20242c;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.room-info-grid > .room-info-schedule {
+  grid-column: 1 / -1;
+  background: #fff8f6;
+  border-color: #eedad5;
+}
+.room-schedule-range {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+}
+.room-schedule-range > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.room-schedule-range > div > span {
+  color: #72707a;
+  font-size: 13px;
+  font-weight: 400;
+}
+.room-schedule-range strong {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.room-schedule-arrow {
+  color: #b91c1c;
+  font-size: 24px;
+  font-weight: 400;
+}
+.room-info-header .teacher-room-tabs {
+  margin: 0;
+}
+.teacher-checklist {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.teacher-checklist > div {
+  background: #f8f9fb;
+  border-color: #e4e7ec;
+  border-radius: 12px;
+  padding: 18px 20px;
+}
+.teacher-checklist strong {
+  font-size: 16px;
+}
+.teacher-checklist span {
+  font-size: 14px;
+  line-height: 1.6;
+}
+@media (max-width: 1100px) {
+  .room-info-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .room-info-header {
+    padding: 20px 16px 0;
+  }
+  .room-info-grid,
+  .teacher-checklist {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .room-info-grid > div {
+    padding: 16px;
+  }
+  .room-schedule-range {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .room-schedule-arrow {
+    display: none;
+  }
+  .room-info-header .teacher-room-tabs {
+    flex-wrap: wrap;
+  }
+}
+
+.room-header-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  flex-shrink: 0;
+  max-width: 100%;
+}
+.room-info-header .qx-page-heading > div:first-child {
+  min-width: 0;
+}
+@media (max-width: 1100px) {
+  .room-info-header .qx-page-heading {
+    flex-wrap: wrap;
+    gap: 20px;
+  }
+  .room-header-actions {
+    justify-content: flex-start;
+  }
+}
+
+.qx-room-database-summary {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 20px;
+  margin-top: 16px;
+  border: 1px solid #e4e7ec;
+  border-radius: 12px;
+  background: #f8f9fb;
+}
+.qx-room-database-summary p {
+  margin: 0;
+  line-height: 1.6;
+}
+.room-database-questions {
+  display: grid;
+  gap: 16px;
+}
+.room-database-questions .qx-sql-block {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.room-database-questions {
+  padding: 8px 4px 16px;
+  gap: 24px;
+}
+.room-database-question {
+  min-width: 0;
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid #dce1e8;
+  border-radius: 14px;
+  box-shadow: 0 2px 5px rgb(32 36 44 / 4%);
+}
+.room-question-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 24px;
+  background: #f3f5f8;
+  border-bottom: 1px solid #dce1e8;
+  border-left: 4px solid #b91c1c;
+}
+.room-question-heading h3 {
+  margin: 0;
+  font-size: 19px;
+}
+.room-question-heading > span {
+  padding: 4px 12px;
+  border: 1px solid #ead3d3;
+  border-radius: 20px;
+  background: #fff;
+  color: #a51d25;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.room-question-content {
+  padding: 22px 24px;
+}
+.room-question-content > span {
+  color: #697180;
+  font-size: 13px;
+  font-weight: 600;
+}
+.room-question-content p {
+  margin: 8px 0 0;
+  font-size: 16px;
+  line-height: 1.8;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.room-question-answer {
+  border-top: 1px solid #e4e7ec;
+  padding: 0 24px;
+}
+.room-question-answer summary {
+  padding: 16px 0;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  color: #a51d25;
+}
+.room-question-answer[open] {
+  padding-bottom: 20px;
+}
+.room-question-answer .qx-sql-block {
+  margin-top: 4px;
+}
+@media (max-width: 600px) {
+  .room-question-heading {
+    padding: 14px 16px;
+  }
+  .room-question-content {
+    padding: 18px 16px;
+  }
+  .room-question-answer {
+    padding-inline: 16px;
+  }
+}
+
+.room-database-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+.room-database-name svg {
+  flex-shrink: 0;
+  color: #b91c1c;
+}
+.room-database-count {
+  padding: 4px 12px;
+  border-radius: 16px;
+  background: #fff;
+  border: 1px solid #e4e7ec;
+  color: #596170;
+  font-size: 14px;
+}
+
+.teacher-submission-history {
+  margin-top: 24px;
+  border: 1px solid #e4e7ec;
+  border-radius: 12px;
+  padding: 0 16px;
+  min-width: 0;
+}
+.teacher-submission-history > summary {
+  padding: 16px 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+.teacher-submission-history[open] {
+  padding-bottom: 16px;
+}
+.teacher-attempts-table {
+  min-width: 1200px;
 }

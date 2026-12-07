@@ -1,3 +1,8 @@
+import { RoomClosed } from './components/RoomClosed'
+import { useState } from 'react'
+import { QuestionEditor } from '@/features/content/ResourceEditors'
+import type { Question } from './model'
+import { StatisticsPage } from '@/features/statistics/StatisticsPage'
 import { RoomConsole } from '@/features/teaching/RoomConsole'
 import '@/features/teaching/teaching.css'
 import { Link, useParams, useSearchParams } from 'react-router'
@@ -5,167 +10,166 @@ import { Icon } from '@/components/queryx/Icon'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { ExpectedResult } from '@/features/databases/ExpectedResult'
 import { useSession } from '@/features/auth/session'
-import { downloadDesign, modeLabels } from './design'
-import { dateLabel, roomMode } from './model'
+import { modeLabels } from './design'
+import { blankQuestion, dateLabel, roomMode } from './model'
 import { RoomBadge } from './components/RoomBadge'
 import { RoomMissing } from './components/RoomMissing'
 import { SubmissionList } from './components/SubmissionList'
 import { RoomAttempts } from './components/RoomAttempts'
 export function RoomDetail() {
+  const [editingQuestion, setEditingQuestion] = useState<Question | null>(null)
   const { id } = useParams()
   const [params] = useSearchParams()
-  const requestedView = params.get('view') || 'overview'
+  const requestedView =
+    params.get('view') === 'statistics' ? 'results' : params.get('view') || 'overview'
   const view = ['monitor', 'results', 'answers'].includes(requestedView)
     ? requestedView
     : 'overview'
   const canManage = useSession()?.user.role !== 'student'
-  const { rooms, designs, editRoom, saveRoom, removeRoom } = useWorkspace()
+  const { rooms, designs, editRoom, saveRoom, removeRoom, notify, refresh } = useWorkspace()
   const room = rooms.find((r) => r.id === id)
   if (!room) return <RoomMissing />
+  if (!canManage && room.status === 'closed') return <RoomClosed />
   const design = designs[room.id]
+  const isExam = roomMode(room) === 'exam'
+  const schedule = !isExam
+    ? 'Luyện tập'
+    : room.startsAt || room.endsAt
+      ? `${room.startsAt ? dateLabel(room.startsAt) : 'Chưa đặt bắt đầu'} → ${room.endsAt ? dateLabel(room.endsAt) : 'Chưa đặt kết thúc'}`
+      : 'Chưa đặt lịch'
+  function toggleRoom() {
+    if (!room) return
+    if (room.status !== 'open') {
+      const now = Date.now()
+      const notStarted = Boolean(room.startsAt && now < new Date(room.startsAt).getTime())
+      const ended = Boolean(room.endsAt && now >= new Date(room.endsAt).getTime())
+      if (notStarted || ended) {
+        notify(
+          ended
+            ? 'Phòng đã hết thời gian theo lịch. Hãy cập nhật lịch trước khi mở lại; mở phòng không gia hạn thời gian làm bài.'
+            : 'Chưa đến giờ bắt đầu phòng. Hãy cập nhật lịch nếu muốn mở phòng ngay.',
+        )
+        editRoom(room)
+        return
+      }
+    }
+    void saveRoom({ ...room, status: room.status === 'open' ? 'paused' : 'open' })
+  }
   return (
     <div className="qx-room-detail-page">
       <Link className="qx-back" to="/workspace">
         <Icon name="back" size={15} />
         Danh sách phòng
       </Link>
-      <div className="qx-page-heading workspace-heading">
-        <div>
-          <div className="qx-breadcrumb">
-            <b>{room.code}</b>
-            <span>/</span>
-            {room.visibility === 'private' ? 'Phòng riêng tư' : 'Phòng công khai'}
-          </div>
-          <h1>{room.name}</h1>
-          <p>{room.description || 'Chưa có mô tả.'}</p>
-        </div>
-        {canManage && (
-          <button className="qx-btn" onClick={() => editRoom(room)}>
-            <Icon name="edit" size={16} />
-            Chỉnh sửa phòng
-          </button>
-        )}
-      </div>
-      {canManage && (
-        <nav className="teacher-room-tabs" aria-label="Quản lý phòng thi">
-          {[
-            ['overview', 'Chuẩn bị phòng'],
-            ['monitor', 'Theo dõi sinh viên'],
-            ['results', 'Kết quả thi'],
-            ['answers', 'Bài làm & đáp án'],
-          ].map(([key, label]) => (
-            <Link
-              key={key}
-              className={view === key ? 'active' : ''}
-              aria-current={view === key ? 'page' : undefined}
-              to={`/workspace/rooms/${room.id}${key === 'overview' ? '' : `?view=${key}`}`}
-            >
-              {label}
-            </Link>
-          ))}
-        </nav>
-      )}
-      {canManage && view !== 'overview' ? (
-        <RoomConsole key={`${view}-${params.get('attempt') || ''}`} room={room} view={view} />
-      ) : (
-        <>
-          {canManage && (
-            <section className="qx-panel">
-              <div className="qx-panel-heading">
-                <h2>Kiểm tra trước buổi thi</h2>
-              </div>
-              <div className="teacher-checklist">
-                {[
-                  [
-                    room.databases.length > 0,
-                    'Database mẫu',
-                    room.databases[0]?.databaseName || 'Chưa chọn DB',
-                  ],
-                  [room.questions.length > 0, 'Bộ câu hỏi', `${room.questions.length} câu hỏi`],
-                  [
-                    room.questions.length > 0 && room.questions.every((q) => q.referenceSql.trim()),
-                    'SQL đáp án',
-                    'SQL tham chiếu',
-                  ],
-                  [
-                    roomMode(room) !== 'exam' ||
-                      Boolean(
-                        room.startsAt &&
-                        room.endsAt &&
-                        new Date(room.endsAt) > new Date(room.startsAt),
-                      ),
-                    'Lịch phòng',
-                    roomMode(room) === 'exam' ? 'Bắt đầu / kết thúc' : 'Phòng luyện tập',
-                  ],
-                ].map(([ready, label, hint]) => (
-                  <div key={String(label)}>
-                    <strong>
-                      {ready ? '✓' : '○'} {label}
-                    </strong>
-                    <span>{hint}</span>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
-          <section className="qx-panel qx-room-design-summary">
-            <div className="qx-panel-heading">
-              <h2>Thông tin phòng</h2>
-              <button
-                className="qx-btn"
-                onClick={() => downloadDesign(room.code, { room, design: design || null })}
-              >
-                Xuất bản thiết kế
-              </button>
+      <header className="room-info-header">
+        <div className="qx-page-heading workspace-heading">
+          <div>
+            <div className="qx-breadcrumb">
+              <b>{room.code}</b>
+              <span>/</span>
+              {room.visibility === 'private' ? 'Phòng riêng tư' : 'Phòng công khai'}
             </div>
-            <dl className="qx-design-summary">
-              <div>
-                <dt>Loại phòng</dt>
-                <dd>{modeLabels[roomMode(room)]}</dd>
-              </div>
-              <div>
-                <dt>Chủ đề</dt>
-                <dd>{design?.topic || 'Chưa khai báo'}</dd>
-              </div>
-              <div>
-                <dt>Thời gian tạo trên máy chủ</dt>
-                <dd>{dateLabel(room.createdAt)}</dd>
-              </div>
-            </dl>
-          </section>
-          <div className="qx-detail-toolbar">
+            <h1>{room.name}</h1>
+            <p>{room.description || 'Chưa có mô tả.'}</p>
+          </div>
+          <div className="room-header-actions">
             <RoomBadge room={room} />
-            <span>
-              <Icon name="clock" size={15} />
-              {room.duration ? `${room.duration} phút` : 'Luyện tập không giới hạn thời lượng'}
-            </span>
-            {canManage && (
+            {canManage ? (
               <>
-                <button
-                  className="qx-btn"
-                  onClick={() =>
-                    void saveRoom({ ...room, status: room.status === 'open' ? 'paused' : 'open' })
-                  }
-                >
+                <button className="qx-btn" onClick={toggleRoom}>
                   {room.status === 'open' ? 'Tạm dừng phòng' : 'Mở phòng'}
                 </button>
+                <button className="qx-btn" onClick={() => editRoom(room)}>
+                  <Icon name="edit" size={16} />
+                  Chỉnh sửa phòng
+                </button>
               </>
-            )}
-            {canManage && (
-              <Link className="qx-btn" to={`/workspace/rooms/${room.id}/statistics`}>
-                <Icon name="chart" size={15} />
-                Thống kê kết quả
+            ) : (
+              <Link className="qx-btn primary" to={`/workspace/student/${room.id}`}>
+                <Icon name="play" size={16} /> Làm bài
               </Link>
             )}
-            <Link className="qx-btn primary" to={`/workspace/student/${room.id}`}>
-              <Icon name="play" size={15} />
-              {canManage ? 'Xem luồng sinh viên' : 'Làm bài'}
-            </Link>
           </div>
-          <div className="qx-alert info">
-            Lịch cấu hình: {room.startsAt ? dateLabel(room.startsAt) : 'Chưa đặt bắt đầu'} →{' '}
-            {room.endsAt ? dateLabel(room.endsAt) : 'Chưa đặt kết thúc'}.
-          </div>
+        </div>
+        <section className="room-info-summary" aria-label="Thông tin phòng">
+          <h2>Thông tin phòng</h2>
+          <dl className="room-info-grid">
+            <div>
+              <dt>Loại phòng</dt>
+              <dd>{modeLabels[roomMode(room)]}</dd>
+            </div>
+            <div>
+              <dt>Chủ đề</dt>
+              <dd>{design?.topic || 'Chưa khai báo'}</dd>
+            </div>
+            <div>
+              <dt>Thời lượng</dt>
+              <dd>
+                {isExam ? (room.duration ? `${room.duration} phút` : 'Chưa đặt') : 'Không giới hạn'}
+              </dd>
+            </div>
+            <div>
+              <dt>Ngày tạo</dt>
+              <dd>{dateLabel(room.createdAt)}</dd>
+            </div>
+            {isExam && (
+              <div className="room-info-schedule">
+                <dt>
+                  <Icon name="clock" size={16} /> Lịch phòng
+                </dt>
+                <dd>
+                  {isExam && (room.startsAt || room.endsAt) ? (
+                    <div className="room-schedule-range">
+                      <div>
+                        <span>Bắt đầu</span>
+                        <strong>{room.startsAt ? dateLabel(room.startsAt) : 'Chưa đặt'}</strong>
+                      </div>
+                      <span className="room-schedule-arrow" aria-hidden="true">
+                        →
+                      </span>
+                      <div>
+                        <span>Kết thúc</span>
+                        <strong>{room.endsAt ? dateLabel(room.endsAt) : 'Chưa đặt'}</strong>
+                      </div>
+                    </div>
+                  ) : (
+                    schedule
+                  )}
+                </dd>
+              </div>
+            )}
+          </dl>
+        </section>
+        {canManage && (
+          <nav className="teacher-room-tabs" aria-label="Quản lý phòng thi">
+            {[
+              ['overview', 'Database'],
+              ['monitor', 'Theo dõi sinh viên'],
+              ['results', 'Kết quả & Thống kê'],
+              ['answers', 'Bài làm & đáp án'],
+            ].map(([key, label]) => (
+              <Link
+                key={key}
+                className={view === key ? 'active' : ''}
+                aria-current={view === key ? 'page' : undefined}
+                to={`/workspace/rooms/${room.id}${key === 'overview' ? '' : `?view=${key}`}`}
+              >
+                {label}
+              </Link>
+            ))}
+          </nav>
+        )}
+      </header>
+      {canManage && view === 'results' ? (
+        <StatisticsPage embedded />
+      ) : canManage && view !== 'overview' ? (
+        <RoomConsole
+          key={`${view}-${params.get('attempt') || ''}`}
+          room={room}
+          view={view === 'monitor' ? 'monitor' : 'answers'}
+        />
+      ) : (
+        <>
           <div className="qx-detail-grid">
             <section className="qx-panel">
               <div className="qx-section-line">
@@ -185,11 +189,6 @@ export function RoomDetail() {
                   <p className="qx-muted" style={{ whiteSpace: 'pre-wrap' }}>
                     {d.note || 'Chưa có ghi chú.'}
                   </p>
-                  {canManage && (
-                    <Link className="qx-link" to={'/workspace/resources'}>
-                      Quản lý DB & câu hỏi →
-                    </Link>
-                  )}
                 </div>
               ))}
               {!room.databases.length && (
@@ -202,50 +201,71 @@ export function RoomDetail() {
                   <Icon name="book" />
                   Câu hỏi <small>{room.questions.length}</small>
                 </h2>
-                {canManage && (
-                  <Link
+                {canManage && room.databases[0] && (
+                  <button
                     className="qx-btn primary"
-                    to={`/workspace/resources?view=questions${room.databases[0] ? `&database=${room.databases[0].id}` : ''}`}
+                    onClick={() =>
+                      setEditingQuestion({
+                        ...blankQuestion(Math.max(0, ...room.questions.map((q) => q.order)) + 1),
+                        databaseId: room.databases[0].id,
+                      })
+                    }
                   >
-                    Quản lý câu hỏi
-                  </Link>
+                    <Icon name="plus" size={16} /> Thêm câu hỏi
+                  </button>
                 )}
               </div>
               <div className="qx-detail-questions">
-                {room.questions.map((q) => (
-                  <div key={q.id}>
-                    <div className="qx-section-line">
-                      <span className="qx-code-pill">CÂU {q.order}</span>
-                      <span className="qx-difficulty">
-                        {q.points} điểm · {q.unlock ? 'Đã mở' : 'Đang khóa'}
-                      </span>
+                {[...room.questions]
+                  .sort((a, b) => a.order - b.order)
+                  .map((q) => (
+                    <div key={q.id}>
+                      <div className="qx-section-line">
+                        <span className="qx-code-pill">CÂU {q.order}</span>
+                        <span className="qx-difficulty">
+                          {q.points} điểm · {q.unlock ? 'Đã mở' : 'Đang khóa'}
+                        </span>
+                      </div>
+                      <p>{q.content}</p>
+                      {canManage && (
+                        <button
+                          className="qx-btn"
+                          onClick={() =>
+                            setEditingQuestion({ ...q, databaseId: room.databases[0]?.id })
+                          }
+                        >
+                          Chỉnh sửa câu hỏi
+                        </button>
+                      )}
+                      {canManage && (
+                        <details>
+                          <summary>Đáp án và kết quả mong đợi</summary>
+                          <pre className="qx-sql-block dark">
+                            {q.referenceSql || '-- Chưa có SQL đáp án'}
+                          </pre>
+                          <ExpectedResult value={q.expectedResult} />
+                        </details>
+                      )}
                     </div>
-                    <p>{q.content}</p>
-                    {canManage && (
-                      <details>
-                        <summary>Đáp án và kết quả mong đợi</summary>
-                        <pre className="qx-sql-block dark">
-                          {q.referenceSql || '-- Chưa có SQL đáp án'}
-                        </pre>
-                        <ExpectedResult value={q.expectedResult} />
-                      </details>
-                    )}
-                  </div>
-                ))}
+                  ))}
               </div>
             </section>
           </div>
-          <RoomAttempts room={room} />
-          <section className="qx-panel qx-submissions">
-            <div className="qx-panel-heading">
-              <h2>
-                <Icon name="exam" />
-                Bài nộp đã lưu <small>{room.submissions.length}</small>
-              </h2>
-              <span className="qx-muted">Lịch sử bài làm trong phòng</span>
-            </div>
-            <SubmissionList room={room} canReview={canManage} />
-          </section>
+          {!canManage && (
+            <>
+              <RoomAttempts room={room} />
+              <section className="qx-panel qx-submissions">
+                <div className="qx-panel-heading">
+                  <h2>
+                    <Icon name="exam" />
+                    Bài nộp đã lưu <small>{room.submissions.length}</small>
+                  </h2>
+                  <span className="qx-muted">Lịch sử bài làm trong phòng</span>
+                </div>
+                <SubmissionList room={room} />
+              </section>
+            </>
+          )}
           <div className="qx-room-management">
             <span>Phòng đã có lượt làm bài cần được đóng để giữ lại lịch sử.</span>
             {canManage && (
@@ -256,6 +276,18 @@ export function RoomDetail() {
             )}
           </div>
         </>
+      )}
+      {canManage && editingQuestion && (
+        <QuestionEditor
+          initial={editingQuestion}
+          databases={room.databases}
+          databaseLocked
+          questions={room.questions}
+          onClose={() => setEditingQuestion(null)}
+          onSaved={() => {
+            void refresh().catch(() => notify('Chưa tải lại được dữ liệu phòng.'))
+          }}
+        />
       )}
     </div>
   )

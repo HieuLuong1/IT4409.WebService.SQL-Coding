@@ -37,6 +37,8 @@ export interface ScoreEntry {
   score: number | null
   maxScore: number
   scoreOutOf10: number | null
+  completed?: boolean
+  unansweredQuestions?: number
   gradeStatus: 'graded' | 'partial' | 'pending' | 'empty'
   questionCount: number
   answeredQuestions: number
@@ -78,10 +80,16 @@ export interface RealtimeMetrics {
 }
 
 export const statisticsApi = {
-  scores: async (roomId: string, page: number) =>
+  scores: async (roomId: string, page: number, search = '', filter = 'all') =>
     (
       await apiClient.get<Statistics>('/workspace/analytics', {
-        params: { room_id: roomId || undefined, page, page_size: 25 },
+        params: {
+          room_id: roomId || undefined,
+          page,
+          page_size: 25,
+          search: search || undefined,
+          filter,
+        },
       })
     ).data,
   activities: async (roomId: string, page: number) =>

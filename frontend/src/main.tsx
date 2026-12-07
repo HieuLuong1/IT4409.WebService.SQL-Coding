@@ -16,13 +16,30 @@ import { QuizChaptersPage } from '@/features/review/QuizChaptersPage'
 import { ChapterQuizPage } from '@/features/review/ChapterQuizPage'
 import { QuizSessionsPage } from '@/features/review/QuizSessionsPage'
 import { LoginPage } from '@/features/auth/LoginPage'
-import { RequireAuth, RequireTeacher } from '@/features/auth/RequireAuth'
+import { HomeRedirect, RequireAuth, RequireTeacher } from '@/features/auth/RequireAuth'
 import { StatisticsPage } from '@/features/statistics/StatisticsPage'
+import { AdminLayout } from '@/features/admin/AdminLayout'
+import { AdminDashboard } from '@/features/admin/AdminDashboard'
+import { AccountsPage } from '@/features/admin/AccountsPage'
+import { SystemLogsPage } from '@/features/admin/SystemLogsPage'
 
 // Khai báo route ở đây; mỗi trang nằm trong src/features/<module>/
 const router = createBrowserRouter([
-  { path: '/', element: <Navigate to="/workspace" replace /> },
+  { path: '/', element: <HomeRedirect /> },
   { path: '/login', element: <LoginPage /> },
+  {
+    path: '/admin',
+    element: (
+      <RequireAuth roles={['admin']}>
+        <AdminLayout />
+      </RequireAuth>
+    ),
+    children: [
+      { index: true, element: <AdminDashboard /> },
+      { path: 'accounts', element: <AccountsPage /> },
+      { path: 'logs', element: <SystemLogsPage /> },
+    ],
+  },
   {
     path: '/workspace',
     element: (
@@ -65,7 +82,7 @@ const router = createBrowserRouter([
       { path: 'quiz-sessions', element: <QuizSessionsPage /> },
     ],
   },
-  { path: '*', element: <Navigate to="/workspace" replace /> },
+  { path: '*', element: <HomeRedirect /> },
 ])
 
 createRoot(document.getElementById('root')!).render(

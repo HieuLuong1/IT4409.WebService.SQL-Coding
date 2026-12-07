@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router'
 import { Icon } from '@/components/queryx/Icon'
 import { useWorkspace } from '@/hooks/useWorkspace'
-import { apiError, dateLabel } from '@/features/rooms/model'
+import { apiError, dateLabel, roomMode } from '@/features/rooms/model'
 import { statisticsApi } from './api'
 import './statistics.css'
 
@@ -57,17 +57,20 @@ function Pagination({
   )
 }
 
-export function StatisticsPage() {
+export function StatisticsPage({ embedded = false }: { embedded?: boolean }) {
   const { rooms, realtimeVersion = 0 } = useWorkspace()
   const { id: roomId = '' } = useParams()
   const room = rooms.find((item) => item.id === roomId)
+  const isPractice = room ? roomMode(room) === 'practice' : false
   const [page, setPage] = useState(1)
+  const [search, setSearch] = useState('')
+  const [filter, setFilter] = useState('all')
   const [activityPage, setActivityPage] = useState(1)
   const client = useQueryClient()
   const updateTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const scores = useQuery({
-    queryKey: ['workspace-statistics', 'scores', roomId, page],
-    queryFn: () => statisticsApi.scores(roomId, page),
+    queryKey: ['workspace-statistics', 'scores', roomId, page, search, filter],
+    queryFn: () => statisticsApi.scores(roomId, page, search, filter),
     refetchInterval: 30_000,
     enabled: Boolean(roomId),
   })
@@ -99,18 +102,23 @@ export function StatisticsPage() {
   const maximum = Math.max(1, ...bars.map((bar) => bar.count))
   return (
     <div className="qx-statistics-page">
-      <Link className="qx-back" to={`/workspace/rooms/${roomId}?view=results`}>
-        ← Kết quả phòng
-      </Link>
+      {!embedded && (
+        <Link className="qx-back" to={`/workspace/rooms/${roomId}?view=results`}>
+          ← Về phòng
+        </Link>
+      )}
       <div className="qx-page-heading">
-        <div>
-          <div className="qx-breadcrumb">
-            <b>QUERYX</b>
-            <span>/</span>
-            {room?.name || 'Phòng thi'}
+        {!embedded && (
+          <div>
+            {
+              <div className="qx-breadcrumb">
+                <b>QUERYX</b>
+                <span>/</span>
+                {room?.name || 'Phòng thi'}
+              </div>
+            }
           </div>
-          <h1>Thống kê kết quả</h1>
-        </div>
+        )}
         <div className="qx-statistics-filter">
           <button
             className="qx-btn"
@@ -129,7 +137,7 @@ export function StatisticsPage() {
       <div className="qx-stats">
         {[
           {
-            label: 'THÍ SINH THAM GIA',
+            label: isPractice ? 'SINH VIÊN THAM GIA' : 'THÍ SINH THAM GIA',
             value: summary?.students,
             note: `${summary?.attempts ?? 0} lượt làm`,
             icon: 'users',
@@ -141,15 +149,21 @@ export function StatisticsPage() {
             icon: 'activity',
           },
           {
-            label: 'ĐIỂM TRUNG BÌNH / 10',
-            value: scoreLabel(summary?.average_score),
-            note: `${summary?.fully_graded ?? 0} lượt đã chấm đủ`,
+            label: isPractice ? 'TỔNG LƯỢT LUYỆN TẬP' : 'ĐIỂM TRUNG BÌNH / 10',
+            value: isPractice ? summary?.attempts : scoreLabel(summary?.average_score),
+            note: isPractice
+              ? `${summary?.in_progress ?? 0} lượt đang làm`
+              : `${summary?.fully_graded ?? 0} bài đã chấm xong`,
             icon: 'chart',
           },
           {
-            label: 'CÂU TRẢ LỜI ĐÃ NỘP',
-            value: summary?.submissions,
-            note: `${summary?.awaiting_grading ?? 0} lượt đang chờ chấm`,
+            label: isPractice ? 'LƯỢT ĐÃ KẾT THÚC' : 'CÂU TRẢ LỜI ĐÃ NỘP',
+            value: isPractice
+              ? (summary?.finished ?? 0) + (summary?.expired ?? 0)
+              : summary?.submissions,
+            note: isPractice
+              ? `${summary?.submissions ?? 0} lần nộp câu trả lời`
+              : `${summary?.awaiting_grading ?? 0} bài đang chờ chấm`,
             icon: 'exam',
           },
         ].map((item) => (
@@ -165,67 +179,104 @@ export function StatisticsPage() {
           </div>
         ))}
       </div>
-      <div className="qx-analytics-grid">
-        <section className="qx-panel">
-          <div className="qx-panel-heading">
-            <h2>
-              <Icon name="chart" />
-              Phân bố điểm
-            </h2>
-            <span
-              className="qx-muted"
-              title="Chỉ tính lượt đã chấm đủ; mỗi câu lấy bài nộp mới nhất"
+      {!isPractice && (
+        <div className="qx-analytics-grid">
+          <section className="qx-panel">
+            <div className="qx-panel-heading">
+              <h2>
+                <Icon name="chart" />
+                Phân bố điểm
+              </h2>
+              <span
+                className="qx-muted"
+                title="Chỉ tính bài đã kết thúc và chấm xong; câu không trả lời tính 0"
+              >
+                Thang 10 · Đã nộp và chấm xong
+              </span>
+            </div>
+            {summary && !bars.some((bar) => bar.count > 0) && (
+              <p className="qx-muted">Chưa có bài đã kết thúc và chấm xong để thống kê điểm.</p>
+            )}
+            <div
+              className="qx-score-chart"
+              role="img"
+              aria-label={`Phân bố điểm: ${bars.map((b) => `${b.label}: ${b.count} lượt`).join(', ')}`}
             >
-              Thang 10 · Đã chấm đủ
-            </span>
-          </div>
-          <div
-            className="qx-score-chart"
-            role="img"
-            aria-label={`Phân bố điểm: ${bars.map((b) => `${b.label}: ${b.count} lượt`).join(', ')}`}
-          >
-            {bars.map((bar) => (
-              <div className="qx-score-column" key={bar.label}>
-                <strong>{bar.count}</strong>
-                <div>
-                  <span style={{ height: `${(bar.count / maximum) * 100}%` }} />
+              {bars.map((bar) => (
+                <div className="qx-score-column" key={bar.label}>
+                  <strong>{bar.count}</strong>
+                  <div>
+                    <span style={{ height: `${(bar.count / maximum) * 100}%` }} />
+                  </div>
+                  <small>{bar.label}</small>
                 </div>
-                <small>{bar.label}</small>
-              </div>
-            ))}
-          </div>
-          <div className="qx-score-summary">
-            <span>
-              Cao nhất <b>{scoreLabel(summary?.highest_score)} / 10</b>
-            </span>
-            <span>
-              Đạt từ 5/10 <b>{summary?.passed ?? 0} lượt</b>
-            </span>
-            <span>
-              Đã kết thúc <b>{summary?.finished ?? 0}</b>
-            </span>
-            <span>
-              Hết giờ <b>{summary?.expired ?? 0}</b>
-            </span>
-          </div>
-        </section>
-      </div>
+              ))}
+            </div>
+            <div className="qx-score-summary">
+              <span>
+                Cao nhất <b>{scoreLabel(summary?.highest_score)} / 10</b>
+              </span>
+              <span>
+                Đạt từ 5/10 <b>{summary?.passed ?? 0} lượt</b>
+              </span>
+              <span>
+                Đã kết thúc <b>{summary?.finished ?? 0}</b>
+              </span>
+              <span>
+                Hết giờ <b>{summary?.expired ?? 0}</b>
+              </span>
+            </div>
+          </section>
+        </div>
+      )}
       <section className="qx-panel qx-results-panel">
         <div className="qx-panel-heading">
           <h2>
             <Icon name="exam" />
-            Bảng điểm thí sinh
+            {isPractice ? 'Các lượt luyện tập' : 'Bảng điểm thí sinh'}
           </h2>
           <span className="qx-muted">
             {summary?.fully_graded ?? 0} đã chấm đủ · {summary?.in_progress ?? 0} đang làm
           </span>
+        </div>
+        <div className="room-results-filters">
+          <label>
+            Tìm sinh viên / lượt làm
+            <input
+              type="search"
+              placeholder="Họ tên, tài khoản hoặc mã lượt…"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value)
+                setPage(1)
+              }}
+            />
+          </label>
+          <label>
+            Trạng thái
+            <select
+              value={filter}
+              onChange={(e) => {
+                setFilter(e.target.value)
+                setPage(1)
+              }}
+            >
+              <option value="all">Tất cả lượt làm</option>
+              <option value="in_progress">Đang làm</option>
+              <option value="submitted">Đã nộp toàn bộ</option>
+              <option value="expired">Hết giờ</option>
+              <option value="graded">Đã chấm đủ</option>
+              <option value="awaiting">Chờ chấm / chấm một phần</option>
+            </select>
+          </label>
+          <span>{scores.data?.total ?? 0} lượt phù hợp</span>
         </div>
         {scores.isPending ? (
           <div className="qx-empty compact" role="status">
             Đang tải bảng điểm…
           </div>
         ) : !scores.data?.entries.length ? (
-          <div className="qx-empty compact">Chưa có lượt làm bài trong phạm vi này.</div>
+          <div className="qx-empty compact">Không có lượt làm phù hợp.</div>
         ) : (
           <div className="qx-attempts-scroll">
             <table className="qx-attempts-table">
@@ -236,8 +287,9 @@ export function StatisticsPage() {
                   <th>Trạng thái</th>
                   <th>Đã chấm</th>
                   <th>Điểm</th>
-                  <th>Thang 10 / Hạng</th>
-                  <th>Bài nộp</th>
+                  {!isPractice && <th>Thang 10 / Hạng</th>}
+                  <th>Câu đã nộp</th>
+                  <th>Bài làm</th>
                 </tr>
               </thead>
               <tbody>
@@ -265,20 +317,45 @@ export function StatisticsPage() {
                       </span>
                     </td>
                     <td>
-                      {entry.gradedQuestions}/{entry.questionCount}
-                      <small className="qx-cell-note">{gradeLabels[entry.gradeStatus]}</small>
+                      {entry.completed && entry.gradeStatus === 'graded'
+                        ? entry.questionCount
+                        : entry.gradedQuestions}
+                      /{entry.questionCount}
+                      <small className="qx-cell-note">
+                        {entry.completed && entry.gradeStatus === 'graded'
+                          ? 'Đã chấm xong'
+                          : gradeLabels[entry.gradeStatus]}
+                      </small>
                     </td>
                     <td>
                       {entry.score === null
                         ? 'Chờ chấm'
                         : `${scoreLabel(entry.score)} / ${entry.maxScore}`}
                     </td>
+                    {!isPractice && (
+                      <td>
+                        {entry.gradeStatus === 'graded'
+                          ? `${scoreLabel(entry.scoreOutOf10)} · ${entry.rank ? `#${entry.rank}` : '—'}`
+                          : '—'}
+                      </td>
+                    )}
                     <td>
-                      {entry.gradeStatus === 'graded'
-                        ? `${scoreLabel(entry.scoreOutOf10)} · ${entry.rank ? `#${entry.rank}` : '—'}`
-                        : '—'}
+                      {entry.answeredQuestions}/{entry.questionCount}
+                      <small className="qx-cell-note">
+                        {entry.submissionCount} lần nộp
+                        {entry.completed && entry.unansweredQuestions
+                          ? ` · ${entry.unansweredQuestions} câu bỏ trống`
+                          : ''}
+                      </small>
                     </td>
-                    <td>{entry.submissionCount}</td>
+                    <td>
+                      <Link
+                        className="qx-btn"
+                        to={`/workspace/rooms/${entry.roomId}?view=answers&attempt=${entry.attemptId}`}
+                      >
+                        Xem bài làm
+                      </Link>
+                    </td>
                   </tr>
                 ))}
               </tbody>

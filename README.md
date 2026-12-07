@@ -7,7 +7,7 @@ Dữ liệu quản lý được lưu qua API vào các bảng hiện có. Không
 
 ## 1. Giới thiệu dự án
 
-Đây là hệ thống web giúp sinh viên ôn tập lý thuyết, luyện viết truy vấn SQL (PostgreSQL) và thi SQL. Giảng viên chấm điểm bài nộp và theo dõi thống kê; chấm SQL tự động là phần cần tích hợp tiếp.
+Đây là hệ thống web giúp sinh viên ôn tập lý thuyết, luyện viết truy vấn SQL (PostgreSQL) và thi SQL. Backend tự chấm truy vấn trả bảng bằng cách đối chiếu kết quả chạy đã xác thực với đáp án; giảng viên xem bài nộp và thống kê. Câu DDL/DML không trả bảng chưa tự chấm.
 
 | Vai trò | Chức năng chính |
 |---|---|
