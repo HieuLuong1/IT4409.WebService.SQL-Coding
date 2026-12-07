@@ -4,9 +4,37 @@ export function SqlResult({ result }: { result: SqlResultData | null }) {
   return (
     <div className="qx-panel qx-sql-result" role="status">
       <p>
-        {result.message} {result.rows.length} dòng
+        {result.message} {result.columns.length ? `${result.rows.length} dòng` : ''}
         {result.truncated ? ' (chỉ hiển thị 500 dòng đầu)' : ''}.
       </p>
+      {result.databaseState && result.comparison !== 'table' && (
+        <section className="db-effect-result" aria-label="Trạng thái database sau thực thi">
+          <h4>Kết quả thay đổi database</h4>
+          <p>Đã ghi nhận cấu trúc và dữ liệu để tự động đối chiếu với đáp án.</p>
+          <div className="qx-table-scroll">
+            <table className="qx-table">
+              <thead>
+                <tr>
+                  <th>Bảng / View</th>
+                  <th>Cột</th>
+                  <th>Số dòng</th>
+                </tr>
+              </thead>
+              <tbody>
+                {result.databaseState.tables.map((table) => (
+                  <tr key={`${table.schema}.${table.name}`}>
+                    <td>
+                      {table.schema}.{table.name}
+                    </td>
+                    <td>{table.columns.map((c) => `${c.name}: ${c.type}`).join(', ')}</td>
+                    <td>{table.kind === 'v' ? 'View' : table.rowCount}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
       {result.columns.length > 0 && (
         <table className="qx-table">
           <thead>

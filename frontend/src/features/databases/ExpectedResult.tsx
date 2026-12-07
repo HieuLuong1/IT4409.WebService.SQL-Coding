@@ -1,3 +1,4 @@
+import type { SqlResultData } from '@/features/rooms/model'
 import { SqlResult } from './SqlResult'
 
 /** Legacy JSON stays a storage detail; teachers see an ordinary result table. */
@@ -11,6 +12,15 @@ export function ExpectedResult({ value }: { value: unknown }) {
         <SqlResult
           result={{
             ...result,
+            ...('databaseState' in value
+              ? {
+                  databaseState: value.databaseState as SqlResultData['databaseState'],
+                  comparison:
+                    'comparison' in value
+                      ? (value.comparison as SqlResultData['comparison'])
+                      : undefined,
+                }
+              : {}),
             message: result.columns.length
               ? 'Kết quả làm đáp án.'
               : 'Lệnh hoàn thành, không trả bảng kết quả.',

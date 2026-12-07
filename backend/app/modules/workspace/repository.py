@@ -9,6 +9,62 @@ def rows(db, query, **params):
     return [dict(row) for row in db.execute(text(query), params).mappings()]
 
 
+# Existing room/question relation is the source of truth for a frozen exam.
+ROOM_QUESTIONS = """
+SELECT r.room_id AS assigned_room_id,q.*
+FROM practice_rooms r JOIN sql_questions q ON q.database_id=r.database_id
+WHERE COALESCE(r.duration,0)=0
+   OR NOT EXISTS(SELECT 1 FROM sql_question_in_rooms f WHERE f.room_id=r.room_id)
+   OR EXISTS(SELECT 1 FROM sql_question_in_rooms f
+             WHERE f.room_id=r.room_id AND f.question_id=q.question_id)
+"""
+
+
+def lock_definition(db, database_id):
+    db.execute(text("SELECT pg_advisory_xact_lock(4409,:id)"), {"id": database_id})
+
+
+def has_definition(db, room_id):
+    return bool(
+        rows(db, "SELECT 1 FROM sql_question_in_rooms WHERE room_id=:id LIMIT 1", id=room_id)
+    )
+
+
+def legacy_exams(db, database_id):
+    return rows(
+        db,
+        """SELECT r.room_id FROM practice_rooms r
+      WHERE r.database_id=:id AND r.duration>0
+      AND EXISTS(SELECT 1 FROM practice_attempts a WHERE a.room_id=r.room_id)
+      AND NOT EXISTS(SELECT 1 FROM sql_question_in_rooms f WHERE f.room_id=r.room_id)""",
+        id=database_id,
+    )
+
+
+def freeze_definition(db, room_id, database_id):
+    lock_definition(db, database_id)
+    if has_definition(db, room_id):
+        return
+    db.execute(
+        text("""INSERT INTO sql_question_in_rooms(question_id,room_id,origin_question)
+      SELECT question_id,:room,content FROM sql_questions WHERE database_id=:database
+      ON CONFLICT DO NOTHING"""),
+        {"room": room_id, "database": database_id},
+    )
+
+
+def room_has_question(db, room_id, question_id):
+    return bool(
+        rows(
+            db,
+            "SELECT 1 FROM (" + ROOM_QUESTIONS + ") q "
+            "WHERE assigned_room_id=:room AND question_id=:question",
+            room=room_id,
+            question=question_id,
+        )
+    )
+
+
 def snapshot(db, room_id=None, user=None):
     from app.modules.users.models import Role
 
@@ -18,6 +74,8 @@ def snapshot(db, room_id=None, user=None):
         db,
         """
         SELECT r.*,
+          EXISTS(SELECT 1 FROM sql_question_in_rooms f WHERE f.room_id=r.room_id)
+            AS has_exam_definition,
           (SELECT count(*) FROM practice_room_members m WHERE m.room_id=r.room_id) AS member_count,
           EXISTS(SELECT 1 FROM practice_room_members m
                  WHERE m.room_id=r.room_id AND m.user_id=:user) AS joined,
@@ -47,9 +105,8 @@ def snapshot(db, room_id=None, user=None):
     questions = (
         rows(
             db,
-            """SELECT * FROM sql_questions WHERE database_id IN
-        (SELECT database_id FROM practice_rooms WHERE room_id=ANY(:ids))
-        ORDER BY question_order,question_id""",
+            "SELECT * FROM (" + ROOM_QUESTIONS + ") q WHERE assigned_room_id=ANY(:ids) "
+            "ORDER BY question_order,question_id",
             ids=ids,
         )
         if ids
@@ -180,7 +237,15 @@ def save_room(db, data, room_id, database_id):
 
 
 def question_used(db, question_id):
-    return bool(rows(db, "SELECT 1 FROM submissions WHERE question_id=:id LIMIT 1", id=question_id))
+    return bool(
+        rows(
+            db,
+            """SELECT 1 WHERE
+      EXISTS(SELECT 1 FROM submissions WHERE question_id=:id)
+      OR EXISTS(SELECT 1 FROM sql_question_in_rooms WHERE question_id=:id)""",
+            id=question_id,
+        )
+    )
 
 
 def delete_question(db, question_id):
@@ -192,6 +257,7 @@ def room_used(db, room_id):
 
 
 def delete_room(db, room_id):
+    db.execute(text("DELETE FROM sql_question_in_rooms WHERE room_id=:id"), {"id": room_id})
     db.execute(text("DELETE FROM practice_rooms WHERE room_id=:id"), {"id": room_id})
 
 
@@ -287,10 +353,13 @@ def submit(db, attempt_id, data, score, correct):
 def latest_answers(db, attempt_id):
     return rows(
         db,
-        """SELECT DISTINCT ON (s.question_id) s.*,q.expected_result,q.points,
-        q.reference_sql,q.database_id,q.question_order
+        "WITH room_questions AS ("
+        + ROOM_QUESTIONS
+        + ") "
+        + """SELECT DISTINCT ON (s.question_id) s.*,q.expected_result,q.points,
+        q.reference_sql,q.database_id,q.question_order,a.room_id AS grading_room_id
         FROM submissions s JOIN practice_attempts a USING(attempt_id)
-        JOIN sql_questions q ON q.question_id=s.question_id AND q.database_id=a.database_id
+        JOIN room_questions q ON q.question_id=s.question_id AND q.assigned_room_id=a.room_id
         WHERE s.attempt_id=:attempt
         ORDER BY s.question_id,s.submitted_at DESC,s.submission_id DESC""",
         attempt=attempt_id,
@@ -376,16 +445,21 @@ def database_usage(db):
     )
 
 
-def prior_question_sql(db, database_id, order, question_id=None):
+def prior_question_sql(db, database_id, order, question_id=None, room_id=None):
     return [
         q["reference_sql"]
         for q in rows(
             db,
-            """SELECT reference_sql FROM sql_questions WHERE database_id=:database
-            AND question_order<:order AND (CAST(:id AS integer) IS NULL OR question_id<>:id)
+            "SELECT reference_sql FROM sql_questions q WHERE database_id=:database "
+            "AND (CAST(:room AS integer) IS NULL OR EXISTS(SELECT 1 FROM ("
+            + ROOM_QUESTIONS
+            + ") assigned WHERE assigned.assigned_room_id=:room "
+            "AND assigned.question_id=q.question_id)) "
+            + """AND question_order<:order AND (CAST(:id AS integer) IS NULL OR question_id<>:id)
             AND reference_sql IS NOT NULL AND reference_sql<>''
             ORDER BY question_order,question_id""",
             database=database_id,
+            room=room_id,
             order=order,
             id=question_id,
         )

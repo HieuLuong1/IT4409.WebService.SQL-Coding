@@ -29,6 +29,9 @@ export function RoomEditor({
   onClose: () => void
   onSave: (room: Room, design: RoomDesign) => Promise<boolean>
 }) {
+  const databaseLocked =
+    initial.canChangeDatabase === false ||
+    (initial.attemptCount ?? initial.attempts?.length ?? 0) > 0
   const scrollBody = useRef<HTMLDivElement>(null)
   const [draft, setDraft] = useState<Room>(() => ({
     ...structuredClone(initial),
@@ -92,6 +95,7 @@ export function RoomEditor({
   const update = <K extends keyof Room>(key: K, value: Room[K]) =>
     setDraft((previous) => ({ ...previous, [key]: value }))
   async function selectDatabase(database: PracticeDatabase) {
+    if (databaseLocked) return
     if (database.id === draft.databases[0]?.id) return
     setBusy(true)
     setError('')
@@ -353,7 +357,7 @@ export function RoomEditor({
                   Database
                   <DropdownSelect
                     aria-label="Database"
-                    disabled={busy}
+                    disabled={busy || databaseLocked}
                     value={draft.databases[0]?.id || ''}
                     onChange={(value) => {
                       const database = templates.find((d) => d.id === value)
@@ -369,6 +373,11 @@ export function RoomEditor({
                     ))}
                   </DropdownSelect>
                 </label>
+                {databaseLocked && (
+                  <p className="qx-muted">
+                    Phòng đã có lượt làm, không thể đổi database. Bạn vẫn có thể xem chi tiết.
+                  </p>
+                )}
                 {draft.databases[0] && (
                   <div className="qx-room-database-summary">
                     <strong className="room-database-name">

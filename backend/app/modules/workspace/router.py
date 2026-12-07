@@ -16,7 +16,6 @@ from app.modules.workspace.schemas import (
     DatabaseCreate,
     DatabaseInput,
     DatabaseQuery,
-    GradeInput,
     JoinByCodeInput,
     JoinInput,
     PreviewInput,
@@ -79,6 +78,15 @@ def update_room(
     room = execute(db, lambda: service.save_room(db, data, room_id))
     background_tasks.add_task(publish_change, "room_updated", room_id)
     return room
+
+
+@router.post("/rooms/{room_id}/exam-definition/confirm")
+def confirm_exam_definition(
+    room_id: int, db: Db, user: TeacherUser, background_tasks: BackgroundTasks
+):
+    result = execute(db, lambda: service.confirm_exam_definition(db, room_id))
+    background_tasks.add_task(publish_change, "room_updated", room_id)
+    return result
 
 
 @router.delete("/rooms/{room_id}")
@@ -306,21 +314,6 @@ def join_by_code(
         background_tasks.add_task(
             publish_change, "attempt_started", int(result["roomId"]), result, user.user_id
         )
-    return result
-
-
-@router.put("/submissions/{submission_id}/grade")
-def grade_submission(
-    submission_id: int,
-    data: GradeInput,
-    db: Db,
-    user: TeacherUser,
-    background_tasks: BackgroundTasks,
-):
-    result = execute(db, lambda: service.grade_submission(db, submission_id, data.score))
-    background_tasks.add_task(
-        publish_change, "submission_graded", int(result["roomId"]), result, int(result["userId"])
-    )
     return result
 
 

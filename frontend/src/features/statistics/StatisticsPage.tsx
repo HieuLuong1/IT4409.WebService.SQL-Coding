@@ -20,6 +20,7 @@ const statusLabels: Record<string, string> = {
   expired: 'Hết giờ',
 }
 const gradeLabels: Record<string, string> = {
+  unverified: 'Chưa xác nhận bộ đề',
   graded: 'Đã chấm đủ',
   partial: 'Điểm tạm tính',
   pending: 'Chờ chấm',

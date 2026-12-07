@@ -22,6 +22,8 @@ def analytics_db():
           CREATE TEMP TABLE students(student_id int,fullname text);
           CREATE TEMP TABLE practice_rooms(room_id int,title text,database_id int,
             duration int,start_time timestamp,end_time timestamp,status text);
+          CREATE TEMP TABLE sql_question_in_rooms(question_id int,room_id int,origin_question text);
+          INSERT INTO sql_question_in_rooms VALUES (1,1,'Câu 1'),(2,1,'Câu 2');
           CREATE TEMP TABLE sql_questions(question_id int,database_id int,points numeric);
           CREATE TEMP TABLE practice_attempts(attempt_id int,room_id int,user_id int,
             database_id int,start_at timestamp,end_at timestamp,status text,violation_count int);
@@ -89,7 +91,6 @@ def test_filter_preserves_room_totals_and_completed_ranking(analytics_db):
     assert analytics_db.execute(text("SELECT count(*) FROM practice_attempts")).scalar() == 6
 
 
-@pytest.mark.xfail(strict=True, reason="Historical scores use the current shared question bank")
 def test_audit_finished_exam_keeps_its_original_maximum(analytics_db):
     before = next(e for e in statistics(analytics_db, 1)["entries"] if e["attemptId"] == "1")
     analytics_db.execute(text("INSERT INTO sql_questions VALUES (3,1,10)"))

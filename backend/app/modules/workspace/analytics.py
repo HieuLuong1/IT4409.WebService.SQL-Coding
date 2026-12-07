@@ -1,16 +1,18 @@
 """Thống kê từ bài nộp mới nhất của từng câu; không coi chưa chấm là điểm 0."""
 
-from app.modules.workspace.repository import rows
+from app.modules.workspace.repository import ROOM_QUESTIONS, rows
 from app.modules.workspace.timing import serialize_dates
 
-ENTRIES = """
-WITH question_totals AS (
-    SELECT database_id,count(*) AS question_count,COALESCE(sum(points),0) AS max_score
-    FROM sql_questions GROUP BY database_id
+ENTRIES = (
+    "WITH room_questions AS ("
+    + ROOM_QUESTIONS
+    + """), question_totals AS (
+    SELECT assigned_room_id,count(*) AS question_count,COALESCE(sum(points),0) AS max_score
+    FROM room_questions GROUP BY assigned_room_id
 ), latest AS (
     SELECT DISTINCT ON (s.attempt_id,s.question_id) s.*
     FROM submissions s JOIN practice_attempts a USING(attempt_id)
-    JOIN sql_questions q ON q.question_id=s.question_id AND q.database_id=a.database_id
+    JOIN room_questions q ON q.question_id=s.question_id AND q.assigned_room_id=a.room_id
     WHERE (CAST(:room AS integer) IS NULL OR a.room_id=:room)
     ORDER BY s.attempt_id,s.question_id,s.submitted_at DESC,s.submission_id DESC
 ), scores AS (
@@ -33,18 +35,21 @@ WITH question_totals AS (
         ((r.end_time IS NOT NULL AND LOCALTIMESTAMP>=r.end_time) OR
          (r.duration IS NOT NULL AND LOCALTIMESTAMP>=a.start_at+r.duration*INTERVAL '1 minute'))
         THEN 'expired' ELSE a.status END AS status,
-      CASE WHEN a.end_at IS NOT NULL AND a.status IN ('submitted','expired')
+      CASE WHEN r.duration>0 AND NOT EXISTS(
+          SELECT 1 FROM sql_question_in_rooms f WHERE f.room_id=r.room_id) THEN 'unverified'
+        WHEN a.end_at IS NOT NULL AND a.status IN ('submitted','expired')
           AND COALESCE(s.graded,0)=COALESCE(s.answered,0) THEN 'graded'
         WHEN COALESCE(s.graded,0)>0 THEN 'partial'
         WHEN COALESCE(s.answered,0)>0 THEN 'pending' ELSE 'empty' END AS grade_status
     FROM practice_attempts a JOIN practice_rooms r USING(room_id)
     JOIN users u ON u.user_id=a.user_id LEFT JOIN students st ON st.student_id=a.user_id
-    LEFT JOIN question_totals q ON q.database_id=a.database_id
+    LEFT JOIN question_totals q ON q.assigned_room_id=a.room_id
     LEFT JOIN scores s USING(attempt_id)
     LEFT JOIN submission_counts sc USING(attempt_id)
     WHERE (CAST(:room AS integer) IS NULL OR a.room_id=:room)
 )
 """
+)
 
 
 def statistics(db, room_id=None, page=1, page_size=25, search="", filter="all"):
@@ -59,7 +64,8 @@ def statistics(db, room_id=None, page=1, page_size=25, search="", filter="all"):
           count(*) FILTER(WHERE status='submitted') AS finished,
           count(*) FILTER(WHERE status='expired') AS expired,
           count(*) FILTER(WHERE grade_status='graded') AS fully_graded,
-          count(*) FILTER(WHERE grade_status IN ('pending','partial')) AS awaiting_grading,
+          count(*) FILTER(WHERE grade_status IN ('pending','partial','unverified'))
+            AS awaiting_grading,
           round(avg(score/NULLIF(max_score,0)*10) FILTER(WHERE is_exam AND grade_status='graded'),2)
             AS average_score,
           round(max(score/NULLIF(max_score,0)*10) FILTER(WHERE is_exam AND grade_status='graded'),2)
@@ -81,7 +87,7 @@ def statistics(db, room_id=None, page=1, page_size=25, search="", filter="all"):
         WHERE (:search='' OR strpos(lower(student_name),lower(:search))>0
           OR strpos(lower(username),lower(:search))>0 OR CAST(attempt_id AS text)=:search)
         AND (:filter='all' OR status=:filter OR (:filter='graded' AND grade_status='graded')
-          OR (:filter='awaiting' AND grade_status IN ('pending','partial')))
+          OR (:filter='awaiting' AND grade_status IN ('pending','partial','unverified')))
     """
     selected_params = {**params, "search": search.strip(), "filter": filter}
     total = rows(
@@ -136,7 +142,9 @@ def statistics(db, room_id=None, page=1, page_size=25, search="", filter="all"):
                     "score": e["score"],
                     "maxScore": e["max_score"],
                     "scoreOutOf10": round(e["score"] / e["max_score"] * 10, 2)
-                    if e["score"] is not None and e["max_score"]
+                    if e["score"] is not None
+                    and e["max_score"]
+                    and e["grade_status"] != "unverified"
                     else None,
                     "gradeStatus": e["grade_status"],
                     "completed": e["end_at"] is not None

@@ -1,3 +1,4 @@
+import { App as AntApp } from 'antd'
 import { RoomClosed } from './components/RoomClosed'
 import { useState } from 'react'
 import { QuestionEditor } from '@/features/content/ResourceEditors'
@@ -11,12 +12,13 @@ import { useWorkspace } from '@/hooks/useWorkspace'
 import { ExpectedResult } from '@/features/databases/ExpectedResult'
 import { useSession } from '@/features/auth/session'
 import { modeLabels } from './design'
-import { blankQuestion, dateLabel, roomMode } from './model'
+import { blankQuestion, dateLabel, roomMode, workspaceApi, apiError } from './model'
 import { RoomBadge } from './components/RoomBadge'
 import { RoomMissing } from './components/RoomMissing'
 import { SubmissionList } from './components/SubmissionList'
 import { RoomAttempts } from './components/RoomAttempts'
 export function RoomDetail() {
+  const { modal, message } = AntApp.useApp()
   const [editingQuestion, setEditingQuestion] = useState<Question | null>(null)
   const { id } = useParams()
   const [params] = useSearchParams()
@@ -160,6 +162,35 @@ export function RoomDetail() {
           </nav>
         )}
       </header>
+      {canManage && room.examDefinitionNeedsReview && (
+        <div className="qx-alert info">
+          Phòng thi cũ chưa lưu bộ đề. Cần đối chiếu trước khi xác nhận; hệ thống không thể tự khôi
+          phục đề trước đây.
+          <button
+            className="qx-btn"
+            onClick={() =>
+              modal.confirm({
+                title: 'Xác nhận bộ đề hiện tại?',
+                content:
+                  'Danh sách câu hỏi và thang điểm hiện tại sẽ được cố định cho phòng. Chỉ xác nhận khi đã đối chiếu đúng bộ đề đã dùng; thao tác này không khôi phục các thay đổi trước đây.',
+                okText: 'Xác nhận bộ đề',
+                cancelText: 'Hủy',
+                onOk: async () => {
+                  try {
+                    await workspaceApi.confirmExamDefinition(room.id)
+                    await refresh()
+                  } catch (e) {
+                    void message.error(apiError(e))
+                    throw e
+                  }
+                },
+              })
+            }
+          >
+            Xác nhận bộ đề
+          </button>
+        </div>
+      )}
       {canManage && view === 'results' ? (
         <StatisticsPage embedded />
       ) : canManage && view !== 'overview' ? (
@@ -201,20 +232,29 @@ export function RoomDetail() {
                   <Icon name="book" />
                   Câu hỏi <small>{room.questions.length}</small>
                 </h2>
-                {canManage && room.databases[0] && (
-                  <button
-                    className="qx-btn primary"
-                    onClick={() =>
-                      setEditingQuestion({
-                        ...blankQuestion(Math.max(0, ...room.questions.map((q) => q.order)) + 1),
-                        databaseId: room.databases[0].id,
-                      })
-                    }
-                  >
-                    <Icon name="plus" size={16} /> Thêm câu hỏi
-                  </button>
-                )}
+                {canManage &&
+                  room.databases[0] &&
+                  !room.examDefinitionFrozen &&
+                  !room.examDefinitionNeedsReview && (
+                    <button
+                      className="qx-btn primary"
+                      onClick={() =>
+                        setEditingQuestion({
+                          ...blankQuestion(Math.max(0, ...room.questions.map((q) => q.order)) + 1),
+                          databaseId: room.databases[0].id,
+                        })
+                      }
+                    >
+                      <Icon name="plus" size={16} /> Thêm câu hỏi
+                    </button>
+                  )}
               </div>
+              {room.examDefinitionFrozen && (
+                <p className="qx-muted">
+                  Bộ đề đã cố định cho phòng thi. Câu hỏi mới trong ngân hàng chỉ áp dụng cho phòng
+                  thi khác.
+                </p>
+              )}
               <div className="qx-detail-questions">
                 {[...room.questions]
                   .sort((a, b) => a.order - b.order)

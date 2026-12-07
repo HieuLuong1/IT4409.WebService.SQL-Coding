@@ -112,9 +112,9 @@ Không đổi schema, DB mẫu hoặc đáp án gốc của nhóm. Backend chỉ
 4. Backend lấy `expected_result` hiện có của câu hỏi, đối chiếu phía server và lưu `score`/`is_correct`. SQL đã nộp được giữ nguyên. `total_score` được cập nhật từ bản nộp mới nhất của mỗi câu; thống kê cũng dùng các bản mới nhất này.
 5. Backend lưu ảnh chụp kết quả/lỗi riêng trên host; API chi tiết phòng trả `executionResult` và `executionError` cho từng bài nộp. Dọn sandbox không xóa ảnh chụp. Xem chi tiết không chạy lại SQL.
 
-Quy tắc: cùng tên/thứ tự cột, cùng giá trị và kiểu của ô, giữ số lần xuất hiện mỗi dòng; không xét thứ tự dòng. JSON số 1 và 1.0 được coi như nhau, khác với chuỗi "1". Khớp được toàn bộ điểm câu; khác hoặc SQL lỗi được 0. Thiếu đáp án, dữ liệu bị cắt, hoặc DDL/DML không trả bảng sẽ lưu bài/kết quả nhưng để điểm NULL, kèm thông báo chưa thể tự chấm. Câu cần thứ tự dòng hoặc kiểm tra trạng thái DB vẫn cần quy tắc riêng.
+Quy tắc: SELECT so sánh tên/thứ tự cột và đa tập dòng, giữ dòng trùng và kiểu giá trị. DDL/DML so sánh cấu trúc/dữ liệu sau chạy đã lưu từ SQL đáp án. Lệnh có RETURNING phải khớp cả bảng trả về và trạng thái database. Khớp nhận toàn bộ điểm; sai hoặc SQL lỗi nhận 0.
 
-Giao diện ưu tiên điểm server đã lưu, thống nhất với thống kê. API chấm thủ công hiện có vẫn được giữ; giao diện nhập điểm đã thay bằng **Xem chi tiết**.
+Giảng viên phải chạy SQL đáp án trước khi lưu. Không còn giao diện hoặc API chấm tay/sửa điểm. Thiếu đáp án hoặc ảnh chụp không hợp lệ thì báo rõ và yêu cầu chạy/lưu lại, không chạy lại SQL khi chấm và không tự coi là 0.
 
 Cần giữ ổn định `JWT_SECRET_KEY` để token kết quả vẫn hợp lệ sau khi backend khởi động lại. Token kết quả có hạn 7 ngày; backend vẫn kiểm tra lịch phòng/thời lượng khi nộp. Đổi SQL phải chạy lại để lấy token mới. Token sai/hết hạn không tự chạy lại SQL vì có thể tạo tác dụng phụ.
 

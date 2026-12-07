@@ -147,7 +147,7 @@ def set_default_schema(cur, preferred):
     return schema
 
 
-def query_database(name, query, setup="", *, read_only=False):
+def query_database(name, query, setup="", *, read_only=False, capture_state=False):
     role, password = credentials(name)
     with psycopg.connect(
         **{**admin_options(), "dbname": name, "user": role, "password": password}
@@ -159,10 +159,18 @@ def query_database(name, query, setup="", *, read_only=False):
                 if read_only:
                     cur.execute("SET TRANSACTION READ ONLY")
                 set_default_schema(cur, name)
+                from app.sandbox import state
+
+                initial_state = state.capture(conn) if capture_state else None
                 if setup.strip():
                     cur.execute(setup, prepare=False)
                     # Initial DDL may have just created the database's teaching schema.
                     set_default_schema(cur, name)
+                before = (
+                    (state.capture(conn) if setup.strip() else initial_state)
+                    if capture_state
+                    else None
+                )
                 # The grading request accepts one statement in a read-only transaction.
                 cur.execute(query, prepare=read_only)
                 while cur.nextset():
@@ -170,7 +178,29 @@ def query_database(name, query, setup="", *, read_only=False):
                 columns = [d.name for d in cur.description] if cur.description else []
                 result = cur.fetchmany(MAX_ROWS + 1) if columns else []
                 rows = result[:MAX_ROWS]
+                table_digest = (
+                    state.digest(sorted(state.digest(row) for row in rows))
+                    if capture_state
+                    else None
+                )
+                after = state.capture(conn) if capture_state else None
+                changed = bool(before and after and before["digest"] != after["digest"])
                 return {
+                    **(
+                        {
+                            "templateDigest": initial_state["digest"],
+                            "tableDigest": table_digest,
+                            "databaseState": after,
+                            "databaseChanged": changed,
+                            "comparison": "state"
+                            if not columns
+                            else "table_and_state"
+                            if changed
+                            else "table",
+                        }
+                        if capture_state
+                        else {}
+                    ),
                     "columns": columns,
                     "rows": rows if read_only else json.loads(json.dumps(rows, default=str)),
                     "truncated": len(result) > MAX_ROWS,
@@ -315,14 +345,16 @@ def run_template(name, query):
         return query_database(name, query)
 
 
-def run_attempt(name, query, *, read_only=False):
+def run_attempt(name, query, *, read_only=False, capture_state=False, setup=""):
     with operation(name) as admin:
         if not exists(admin, name):
             raise HTTPException(
                 409, "Sandbox không còn trên Docker. Không tự khởi tạo lại để tránh mất tiến độ."
             )
         try:
-            return query_database(name, query, read_only=read_only)
+            return query_database(
+                name, query, setup, read_only=read_only, capture_state=capture_state
+            )
         except psycopg.errors.ReadOnlySqlTransaction:
             if not read_only:
                 raise
@@ -336,11 +368,11 @@ def drop_attempt(name):
         drop(admin, name)
 
 
-def preview(template, query):
+def preview(template, query, *, setup="", capture_state=False):
     name = "qx_preview_" + uuid4().hex
     clone_template(template, name)
     try:
-        return run_attempt(name, query)
+        return run_attempt(name, query, setup=setup, capture_state=capture_state)
     finally:
         drop_attempt(name)
 

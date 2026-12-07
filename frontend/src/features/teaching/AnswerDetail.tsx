@@ -10,13 +10,15 @@ export function AnswerDetail({
   answer,
   studentName,
   onClose,
+  finalized = false,
 }: {
   question: Question | null
   answer?: Submission
   studentName?: string
   onClose: () => void
+  finalized?: boolean
 }) {
-  const assessment = question ? assessAnswer(question, answer) : null
+  const assessment = question ? assessAnswer(question, answer, finalized) : null
   return (
     <Modal
       open={Boolean(question)}
@@ -57,7 +59,7 @@ export function AnswerDetail({
               {answer ? (
                 <pre className="qx-sql-block dark">{answer.query}</pre>
               ) : (
-                <Empty description="Chưa nộp câu này" />
+                <Empty description={finalized ? 'Không trả lời · 0 điểm' : 'Chưa nộp câu này'} />
               )}
             </section>
             <section>

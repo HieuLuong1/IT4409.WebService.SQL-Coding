@@ -5,8 +5,15 @@ import { RoomConsole } from './RoomConsole'
 import { blankRoom } from '@/features/rooms/model'
 import type { Room } from '@/features/rooms/model'
 
-vi.mock('@/hooks/useWorkspace', () => ({ useWorkspace: () => ({ presence: {} }) }))
-afterEach(cleanup)
+const workspace = vi.hoisted(() => ({ refresh: vi.fn() }))
+vi.mock('@/hooks/useWorkspace', () => ({
+  useWorkspace: () => ({ presence: {}, refresh: workspace.refresh }),
+}))
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+  workspace.refresh.mockClear()
+})
 function fixture(): Room {
   return {
     ...blankRoom(),
@@ -160,19 +167,28 @@ it('lịch sử nộp chỉ chứa các câu trả lời thuộc lượt đang c
   expect(screen.queryByText('SELECT 3')).not.toBeInTheDocument()
 })
 
-it.fails(
-  'audit: chi tiết câu bỏ trống sau nộp toàn bộ phải thống nhất 0 điểm với bảng câu hỏi',
-  () => {
-    const room = fixture()
-    room.attempts![0].endedAt = '2026-12-04T08:30:00Z'
-    room.submissions = room.submissions.filter((s) => s.attemptId !== '1')
-    render(
-      <MemoryRouter initialEntries={['/?view=answers&attempt=1']}>
-        <RoomConsole room={room} view="answers" />
-      </MemoryRouter>,
-    )
-    expect(screen.getByText('0/10')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết' }))
-    expect(within(screen.getByRole('dialog')).getByText(/Không trả lời.*0\/10/)).toBeInTheDocument()
-  },
-)
+it('audit: chi tiết câu bỏ trống sau nộp toàn bộ phải thống nhất 0 điểm với bảng câu hỏi', () => {
+  const room = fixture()
+  room.attempts![0].endedAt = '2026-12-04T08:30:00Z'
+  room.submissions = room.submissions.filter((s) => s.attemptId !== '1')
+  render(
+    <MemoryRouter initialEntries={['/?view=answers&attempt=1']}>
+      <RoomConsole room={room} view="answers" />
+    </MemoryRouter>,
+  )
+  expect(screen.getByText('0/10')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết' }))
+  expect(within(screen.getByRole('dialog')).getByText(/Không trả lời.*0\/10/)).toBeInTheDocument()
+})
+
+it('không còn giao diện nhập hay sửa điểm trong chi tiết bài làm', () => {
+  render(
+    <MemoryRouter initialEntries={['/?view=answers&attempt=2']}>
+      <RoomConsole room={fixture()} view="answers" />
+    </MemoryRouter>,
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết' }))
+  const dialog = screen.getByRole('dialog')
+  expect(within(dialog).queryByRole('spinbutton')).not.toBeInTheDocument()
+  expect(within(dialog).queryByRole('button', { name: 'Lưu điểm' })).not.toBeInTheDocument()
+})

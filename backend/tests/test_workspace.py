@@ -1,7 +1,7 @@
 """Real authentication + application schema in a rollback-only local PostgreSQL namespace."""
 
 import os
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
@@ -131,6 +131,17 @@ def create(client, **patch):
             questions = []
         data["databases"] = [{k: selected[k] for k in ("id", "databaseName", "note")}]
         for question in questions:
+            if "expectedResult" not in question:
+                preview = client.post(
+                    "/api/v1/workspace/questions/preview",
+                    json={
+                        "databaseId": int(selected["id"]),
+                        "query": question["referenceSql"],
+                        "order": question["order"],
+                    },
+                )
+                assert preview.status_code == 200, preview.text
+                question = {**question, "expectedResult": preview.json()}
             response = client.post(
                 "/api/v1/workspace/questions", json={**question, "databaseId": int(selected["id"])}
             )
@@ -932,7 +943,7 @@ def test_sql_error_is_saved_and_graded_zero(workspace_client):
     assert detail["submissions"][0]["score"] == 0
 
 
-def test_submitting_a_run_does_not_repeat_insert_and_ddl_stays_pending(workspace_client):
+def test_submitting_a_run_does_not_repeat_insert(workspace_client):
     client, _ = workspace_client
     room = create(client)
     attempt = join(client, room)
@@ -1041,7 +1052,13 @@ def test_audit_practice_can_repeat_but_exam_keeps_one_attempt(workspace_client):
     assert stats["summary"]["attempts"] == 2
     assert stats["summary"]["students"] == 1
     assert sum(b["count"] for b in stats["distribution"]) == 0
-    exam = create(client, duration=60)
+    now = datetime.now(UTC)
+    exam = create(
+        client,
+        duration=60,
+        startsAt=(now - timedelta(minutes=5)).isoformat(),
+        endsAt=(now + timedelta(hours=1)).isoformat(),
+    )
     original = join(client, exam)
     response = client.post(
         f"/api/v1/workspace/attempts/{original['id']}/finish", headers=auth(4), json={}
@@ -1080,3 +1097,309 @@ def test_merged_main_keeps_attempt_database_inspection(workspace_client):
         == 200
     )
     assert client.get(url, headers=auth(4)).status_code == 409
+
+
+def exam_schedule():
+    now = datetime.now(UTC)
+    return dict(
+        duration=60,
+        startsAt=(now - timedelta(minutes=5)).isoformat(),
+        endsAt=(now + timedelta(hours=1)).isoformat(),
+    )
+
+
+def test_frozen_exam_ignores_future_bank_questions_and_protects_unanswered_questions(
+    workspace_client,
+):
+    client, _ = workspace_client
+    first_question = payload()["questions"][0]
+    second_question = {**first_question, "content": "Câu chưa trả lời", "order": 2, "points": 3}
+    room = create(client, **exam_schedule(), questions=[first_question, second_question])
+    attempt = join(client, room)
+    token = run(client, attempt, room, "SELECT * FROM products").json()["executionToken"]
+    response = client.post(
+        f"/api/v1/workspace/attempts/{attempt['id']}/submissions",
+        headers=auth(4),
+        json={
+            "questionId": int(room["questions"][0]["id"]),
+            "query": "SELECT * FROM products",
+            "executionToken": token,
+        },
+    )
+    assert response.status_code == 201, response.text
+    assert (
+        client.post(
+            f"/api/v1/workspace/attempts/{attempt['id']}/finish", headers=auth(4), json={}
+        ).status_code
+        == 200
+    )
+    before = client.get(f"/api/v1/workspace/analytics?room_id={room['id']}").json()
+    created = client.post(
+        "/api/v1/workspace/questions",
+        json={
+            **first_question,
+            "databaseId": int(room["databases"][0]["id"]),
+            "order": 3,
+            "points": 10,
+        },
+    )
+    assert created.status_code == 201, created.text
+    after = client.get(f"/api/v1/workspace/analytics?room_id={room['id']}").json()
+    assert after["entries"][0]["maxScore"] == before["entries"][0]["maxScore"] == 5
+    assert after["entries"][0]["scoreOutOf10"] == before["entries"][0]["scoreOutOf10"] == 4
+    detail = client.get(f"/api/v1/workspace/rooms/{room['id']}").json()
+    assert detail["canChangeDatabase"] is False
+    assert len(detail["questions"]) == 2
+    untouched = room["questions"][1]
+    assert (
+        client.put(
+            f"/api/v1/workspace/questions/{untouched['id']}", json={**second_question, "points": 9}
+        ).status_code
+        == 409
+    )
+    assert client.delete(f"/api/v1/workspace/questions/{untouched['id']}").status_code == 409
+    # Availability can change during the exam without changing its definition.
+    assert (
+        client.put(
+            f"/api/v1/workspace/questions/{untouched['id']}",
+            json={**second_question, "unlock": False},
+        ).status_code
+        == 200
+    )
+
+    other = join(client, room, user=5)
+    assert (
+        client.post(
+            f"/api/v1/workspace/attempts/{other['id']}/run",
+            headers=auth(5),
+            json={"questionId": int(created.json()["id"]), "query": "SELECT 1"},
+        ).status_code
+        == 400
+    )
+
+
+def test_manual_grade_endpoint_has_been_removed(workspace_client):
+    client, _ = workspace_client
+    assert client.put("/api/v1/workspace/submissions/1/grade", json={"score": 1}).status_code == 404
+
+
+def test_legacy_exam_requires_explicit_confirmation_without_auto_backfill(workspace_client):
+    client, db = workspace_client
+    room = create(client, **exam_schedule())
+    join(client, room)
+    db.execute(text("DELETE FROM sql_question_in_rooms WHERE room_id=:id"), {"id": int(room["id"])})
+    db.commit()
+    detail = client.get(f"/api/v1/workspace/rooms/{room['id']}").json()
+    assert detail["examDefinitionNeedsReview"] is True
+    unverified = client.get(f"/api/v1/workspace/analytics?room_id={room['id']}").json()
+    assert unverified["entries"][0]["gradeStatus"] == "unverified"
+    assert unverified["summary"]["average_score"] is None
+    assert unverified["entries"][0]["rank"] is None
+
+    question = {
+        **payload()["questions"][0],
+        "databaseId": int(room["databases"][0]["id"]),
+        "order": 2,
+    }
+    assert client.post("/api/v1/workspace/questions", json=question).status_code == 409
+    url = f"/api/v1/workspace/rooms/{room['id']}/exam-definition/confirm"
+    assert client.post(url, headers=auth(4)).status_code == 403
+    assert client.post(url).status_code == 200
+    assert client.post(url).status_code == 200
+    assert (
+        client.get(f"/api/v1/workspace/rooms/{room['id']}").json()["examDefinitionNeedsReview"]
+        is False
+    )
+    assert client.post("/api/v1/workspace/questions", json=question).status_code == 201
+    assert len(client.get(f"/api/v1/workspace/rooms/{room['id']}").json()["questions"]) == 1
+
+
+def test_room_schedule_is_enforced_by_api(workspace_client):
+    client, _ = workspace_client
+    for patch in [
+        dict(duration=60),
+        dict(duration=60, startsAt=datetime.now(UTC).isoformat()),
+        dict(duration=None, startsAt=datetime.now(UTC).isoformat()),
+        dict(duration=60, startsAt="2026-12-07T09:00:00+07:00", endsAt="2026-12-07T08:00:00+07:00"),
+    ]:
+        result = client.post(
+            "/api/v1/workspace/rooms",
+            json=payload(questions=[], databases=[], design=None, **patch),
+        )
+        assert result.status_code == 422, result.text
+    room = create(client, **exam_schedule())
+    assert room["canChangeDatabase"] is True
+    join(client, room)
+    response = client.put(
+        f"/api/v1/workspace/rooms/{room['id']}",
+        json=payload(questions=[], databases=room["databases"], design=None),
+    )
+    assert response.status_code == 409, response.text
+
+
+@pytest.mark.parametrize(
+    "reference,submitted,expected_score",
+    [
+        (
+            "CREATE TABLE answer_table(id int PRIMARY KEY)",
+            "CREATE TABLE answer_table(id integer PRIMARY KEY)",
+            2,
+        ),
+        (
+            "UPDATE products SET name='Changed' WHERE id=1",
+            "UPDATE products SET name='Wrong' WHERE id=1",
+            0,
+        ),
+        ("DELETE FROM products WHERE id=1", "DELETE FROM products WHERE id=1", 2),
+    ],
+)
+def test_automatic_ddl_dml_uses_preview_snapshot_and_saved_execution(
+    workspace_client, reference, submitted, expected_score
+):
+    client, _ = workspace_client
+    room = create(client, **exam_schedule())
+    q = room["questions"][0]
+    preview = client.post(
+        "/api/v1/workspace/questions/preview",
+        json={"databaseId": int(room["databases"][0]["id"]), "query": reference, "order": 1},
+    )
+    assert preview.status_code == 200, preview.text
+    result = preview.json()
+    assert result["comparison"] == "state"
+    data = {
+        "content": q["content"],
+        "referenceSql": reference,
+        "expectedResult": result,
+        "points": 2,
+        "order": 1,
+        "unlock": True,
+    }
+    assert client.put(f"/api/v1/workspace/questions/{q['id']}", json=data).status_code == 200
+    room = client.get(f"/api/v1/workspace/rooms/{room['id']}").json()
+    attempt = join(client, room)
+    execution = run(client, attempt, room, submitted)
+    assert execution.status_code == 200, execution.text
+    saved = client.post(
+        f"/api/v1/workspace/attempts/{attempt['id']}/submissions",
+        headers=auth(4),
+        json={
+            "questionId": int(q["id"]),
+            "query": submitted,
+            "executionToken": execution.json()["executionToken"],
+        },
+    )
+    assert saved.status_code == 201, saved.text
+    # A later unrelated statement cannot change this question's saved effects.
+    assert run(client, attempt, room, "CREATE TABLE later_work(id int)").status_code == 200
+    finish = client.post(
+        f"/api/v1/workspace/attempts/{attempt['id']}/finish", headers=auth(4), json={}
+    )
+    assert finish.status_code == 200, finish.text
+    stats = client.get(f"/api/v1/workspace/analytics?room_id={room['id']}").json()
+    assert stats["summary"]["fully_graded"] == 1
+    assert stats["entries"][0]["score"] == expected_score
+
+
+def test_saving_question_requires_valid_automatic_answer(workspace_client):
+    client, _ = workspace_client
+    room = create(client)
+    data = {**payload()["questions"][0], "databaseId": int(room["databases"][0]["id"])}
+    for expected in [
+        None,
+        {"columns": [], "rows": []},
+        {"columns": ["id"], "rows": [[1]], "truncated": True},
+    ]:
+        assert (
+            client.post(
+                "/api/v1/workspace/questions", json={**data, "expectedResult": expected}
+            ).status_code
+            == 400
+        )
+
+
+def test_chained_ddl_dml_answers_keep_each_questions_execution_state(workspace_client):
+    client, _ = workspace_client
+    statements = ["CREATE TABLE receipts(id int)", "INSERT INTO receipts VALUES (7)"]
+    room = create(
+        client,
+        **exam_schedule(),
+        questions=[
+            {"content": f"Step {i}", "referenceSql": sql, "points": 1, "order": i, "unlock": True}
+            for i, sql in enumerate(statements, 1)
+        ],
+    )
+    attempt = join(client, room)
+    for index, sql in enumerate(statements):
+        execution = run(client, attempt, room, sql, index=index)
+        assert execution.status_code == 200, execution.text
+        response = client.post(
+            f"/api/v1/workspace/attempts/{attempt['id']}/submissions",
+            headers=auth(4),
+            json={
+                "questionId": int(room["questions"][index]["id"]),
+                "query": sql,
+                "executionToken": execution.json()["executionToken"],
+            },
+        )
+        assert response.status_code == 201, response.text
+    finish = client.post(
+        f"/api/v1/workspace/attempts/{attempt['id']}/finish", headers=auth(4), json={}
+    )
+    assert finish.status_code == 200, finish.text
+    stats = client.get(f"/api/v1/workspace/analytics?room_id={room['id']}").json()
+    assert stats["entries"][0]["score"] == 2
+    assert stats["summary"]["fully_graded"] == 1
+
+
+def test_changed_template_invalidates_saved_reference_before_start(workspace_client):
+    client, db = workspace_client
+    room = create(
+        client,
+        **exam_schedule(),
+        questions=[
+            {
+                "content": "Cập nhật tên",
+                "referenceSql": "UPDATE products SET name='Changed' WHERE id=1",
+                "points": 2,
+                "order": 1,
+                "unlock": True,
+            }
+        ],
+    )
+    database_id = room["databases"][0]["id"]
+    assert (
+        client.post(
+            f"/api/v1/workspace/databases/{database_id}/run",
+            json={"query": "INSERT INTO products VALUES (2,'New baseline')"},
+        ).status_code
+        == 200
+    )
+    response = client.post(
+        f"/api/v1/workspace/rooms/{room['id']}/attempts", headers=auth(4), json={}
+    )
+    assert response.status_code == 409, response.text
+    assert "DB mẫu đã thay đổi" in response.json()["detail"]
+    assert (
+        db.execute(
+            text("SELECT count(*) FROM practice_attempts WHERE room_id=:id"),
+            {"id": int(room["id"])},
+        ).scalar_one()
+        == 0
+    )
+
+
+def test_active_exam_blocks_template_sql_but_allows_inspection(workspace_client):
+    client, _ = workspace_client
+    room = create(client, **exam_schedule())
+    attempt = join(client, room)
+    database_id = room["databases"][0]["id"]
+    url = f"/api/v1/workspace/databases/{database_id}/run"
+    assert client.post(url, json={"query": "UPDATE products SET name='Wrong'"}).status_code == 409
+    assert client.get(f"/api/v1/workspace/databases/{database_id}/inspect").status_code == 200
+    assert (
+        client.post(
+            f"/api/v1/workspace/attempts/{attempt['id']}/finish", headers=auth(4), json={}
+        ).status_code
+        == 200
+    )
+    assert client.post(url, json={"query": "SELECT count(*) FROM products"}).status_code == 200

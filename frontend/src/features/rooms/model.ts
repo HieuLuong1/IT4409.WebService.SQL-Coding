@@ -91,7 +91,23 @@ export interface RoomAttempt {
   endedAt?: string | null
   endsAt?: string | null
 }
+export interface DatabaseState {
+  version: number
+  digest: string
+  tables: {
+    schema: string
+    name: string
+    kind: string
+    rowCount: number
+    columns: { name: string; type: string; nullable: boolean }[]
+  }[]
+}
 export interface SqlResultData {
+  comparison?: 'table' | 'state' | 'table_and_state'
+  tableDigest?: string
+  templateDigest?: string
+  databaseState?: DatabaseState
+  databaseChanged?: boolean
   executionToken?: string
   executionError?: string | null
   columns: string[]
@@ -107,6 +123,9 @@ export interface Room {
   description: string
   visibility: 'public' | 'private'
   status: string
+  canChangeDatabase?: boolean
+  examDefinitionNeedsReview?: boolean
+  examDefinitionFrozen?: boolean
   configuredStatus?: string
   duration: number | null
   startsAt: string | null
@@ -328,8 +347,8 @@ export const workspaceApi = {
   room: async (id: string) => (await apiClient.get<Room>(`/workspace/rooms/${id}`)).data,
   joinByCode: async (code: string) =>
     (await apiClient.post<Attempt>('/workspace/join', { code: code.trim() })).data,
-  grade: async (submissionId: string, score: number) =>
-    (await apiClient.put(`/workspace/submissions/${submissionId}/grade`, { score })).data,
+  confirmExamDefinition: async (roomId: string) =>
+    (await apiClient.post<Room>(`/workspace/rooms/${roomId}/exam-definition/confirm`)).data,
   save: async (room: Room, design?: RoomDesign) =>
     room.id.startsWith('new-')
       ? (

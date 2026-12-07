@@ -20,13 +20,12 @@ def test_result_grading_preserves_duplicates_columns_and_types():
     assert grading.grade_result(RESULT, {**RESULT, "rows": [[1.0], [2], [2]]}, 5)[1] is True
 
 
-def test_unavailable_truncated_and_ddl_results_are_not_marked_correct():
-    for expected, actual in (
-        (None, RESULT),
-        (RESULT, {**RESULT, "truncated": True}),
-        ({"columns": [], "rows": []}, {"columns": [], "rows": []}),
-    ):
-        assert grading.grade_result(expected, actual, 5)[:2] == (None, None)
+def test_unavailable_answers_require_teacher_preview_and_wrong_large_results_get_zero():
+    for expected in (None, {"columns": [], "rows": []}, {**RESULT, "truncated": True}):
+        with pytest.raises(HTTPException) as error:
+            grading.grade_result(expected, RESULT, 5)
+        assert error.value.status_code == 409
+    assert grading.grade_result(RESULT, {**RESULT, "truncated": True}, 5)[:2] == (Decimal(0), False)
     assert grading.grade_result(RESULT, None, 5, "SQL error")[:2] == (Decimal(0), False)
 
 

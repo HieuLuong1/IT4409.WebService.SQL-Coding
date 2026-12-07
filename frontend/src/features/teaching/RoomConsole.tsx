@@ -200,8 +200,10 @@ export function RoomConsole({ room, view }: { room: Room; view: 'monitor' | 'ans
                 )}
               </details>
               <AnswerDetail
+                key={`${selected?.id}:${question?.id}`}
                 question={question}
                 answer={answer}
+                finalized={Boolean(selected?.endedAt)}
                 studentName={selected?.studentName}
                 onClose={() => setQuestionId(null)}
               />

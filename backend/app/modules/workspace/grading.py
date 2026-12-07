@@ -1,8 +1,6 @@
 """Grade saved results and sign execution receipts; never trust a browser-supplied table."""
 
 import hashlib
-import json
-from collections import Counter
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal, InvalidOperation
@@ -73,53 +71,88 @@ def verify_execution(token, attempt, data, scope):
     return payload["result"], payload.get("error")
 
 
+def valid_state(value):
+    return (
+        isinstance(value, dict)
+        and value.get("version") == 1
+        and isinstance(value.get("digest"), str)
+        and len(value["digest"]) == 64
+        and all(c in "0123456789abcdef" for c in value["digest"])
+    )
+
+
+def valid_answer(value):
+    if isinstance(value, dict) and value.get("comparison") in ("state", "table_and_state"):
+        if not valid_state(value.get("databaseState")) or value.get("truncated"):
+            return False
+        return (
+            value.get("columns") == [] and value.get("rows") == []
+            if value["comparison"] == "state"
+            else table_answer(value) is not None
+        )
+    return table_answer(value) is not None
+
+
 def grade_result(expected, actual, maximum, error=None):
-    """Match a row multiset, preserving duplicates/types and column names/order."""
-    if error:
-        return Decimal(0), False, "SQL lỗi: 0 điểm."
+    """Use the teacher's saved result/effects; never execute reference or submitted SQL here."""
     if isinstance(expected, TableAnswer):
         expected = {"columns": expected.columns, "rows": expected.rows}
-    elif isinstance(expected, list) and isinstance(actual, dict):
-        legacy = table_answer(expected)
-        if legacy and set(legacy.columns) == set(actual.get("columns", [])):
-            positions = [legacy.columns.index(column) for column in actual["columns"]]
-            expected = {
-                "columns": actual["columns"],
-                "rows": [[row[i] for i in positions] for row in legacy.rows],
-            }
-    if not isinstance(expected, dict) or not isinstance(actual, dict):
-        return None, None, "Chưa có kết quả đáp án hợp lệ."
-    if not all(
-        isinstance(value.get(key), list)
-        for value in (expected, actual)
-        for key in ("columns", "rows")
-    ):
-        return None, None, "Chưa có kết quả đáp án hợp lệ."
-    if expected.get("truncated") or actual.get("truncated"):
-        return None, None, "Kết quả bị cắt, chưa thể chấm tự động."
-    if not expected["columns"] or not actual["columns"]:
-        return None, None, "Câu DDL/DML cần kiểm tra trạng thái database, chưa tự chấm."
+    if not valid_answer(expected):
+        raise HTTPException(
+            409,
+            "Đáp án chưa đủ dữ liệu tự chấm. "
+            "Giảng viên cần chạy lại SQL đáp án trước khi dùng câu hỏi.",
+        )
+    if error:
+        return Decimal(0), False, "SQL lỗi: 0 điểm."
+    if not isinstance(actual, dict):
+        raise HTTPException(409, "Thiếu kết quả chạy đã lưu. Hãy chạy và lưu lại câu trả lời.")
+    mode = expected.get("comparison", "table") if isinstance(expected, dict) else "table"
+    state_matches = True
+    if mode in ("state", "table_and_state"):
+        if not valid_state(actual.get("databaseState")):
+            raise HTTPException(
+                409, "Kết quả cũ chưa lưu trạng thái database. Hãy chạy và lưu lại câu trả lời."
+            )
+        state_matches = expected["databaseState"]["digest"] == actual["databaseState"]["digest"]
+    elif actual.get("databaseChanged"):
+        state_matches = False  # A read-only answer must not mutate the student's database.
 
-    def cells(value):
-        # Normalize JSON numeric representation (1 == 1.0), but keep strings/bools distinct.
-        if isinstance(value, bool) or value is None or isinstance(value, str):
-            return (type(value).__name__, value)
-        if isinstance(value, (int, float)):
-            return ("number", str(Decimal(str(value)).normalize()))
-        if isinstance(value, list):
-            return ("list", tuple(cells(item) for item in value))
-        return ("object", tuple((key, cells(item)) for key, item in sorted(value.items())))
+    table_matches = True
+    if mode != "state":
+        answer = table_answer(expected)
+        if (
+            answer is None
+            or not isinstance(actual.get("columns"), list)
+            or not isinstance(actual.get("rows"), list)
+        ):
+            raise HTTPException(409, "Thiếu bảng kết quả để tự chấm.")
+        columns, actual_rows = actual["columns"], actual["rows"]
+        reordered = answer.named_rows and columns != answer.columns
+        if (
+            answer.named_rows
+            and len(columns) == len(answer.columns)
+            and set(columns) == set(answer.columns)
+        ):
+            positions = [columns.index(column) for column in answer.columns]
+            actual_rows = [[row[i] for i in positions] for row in actual_rows]
+            columns = answer.columns
+        from app.sandbox.state import digest
 
-    def rows(value):
-        return Counter(json.dumps(cells(row), ensure_ascii=False) for row in value)
-
-    correct = expected["columns"] == actual["columns"] and rows(expected["rows"]) == rows(
-        actual["rows"]
-    )
+        expected_hash = expected.get("tableDigest") if isinstance(expected, dict) else None
+        expected_hash = expected_hash or digest(sorted(digest(row) for row in answer.rows))
+        actual_hash = actual.get("tableDigest") if not reordered else None
+        actual_hash = actual_hash or digest(sorted(digest(row) for row in actual_rows))
+        table_matches = (
+            not actual.get("truncated")
+            and columns == answer.columns
+            and expected_hash == actual_hash
+        )
+    correct = bool(state_matches and table_matches)
     return (
         Decimal(str(maximum or 0)) if correct else Decimal(0),
         correct,
-        ("Kết quả khớp đáp án." if correct else "Kết quả không khớp đáp án."),
+        "Kết quả khớp đáp án." if correct else "Kết quả chưa khớp đáp án.",
     )
 
 

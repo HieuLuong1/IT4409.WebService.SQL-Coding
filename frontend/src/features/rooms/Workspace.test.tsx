@@ -32,7 +32,6 @@ vi.mock('./model', async (importOriginal) => {
       students: vi.fn(),
       join: vi.fn(),
       joinByCode: vi.fn(),
-      grade: vi.fn(),
       submit: vi.fn(),
       run: vi.fn(),
       attempt: vi.fn(),
@@ -356,6 +355,52 @@ describe('QueryX PostgreSQL integration', () => {
       expect(workspaceApi.save).toHaveBeenCalledWith(
         expect.objectContaining({ status: 'paused' }),
         undefined,
+      ),
+    )
+  })
+  it('phòng có lượt làm khóa chọn database nhưng vẫn mở được chi tiết', async () => {
+    stored[0].canChangeDatabase = false
+    stored[0].attemptCount = 1
+    vi.mocked(workspaceApi.databaseInspect).mockResolvedValue({
+      databaseName: 'ecommerce_exam',
+      available: true,
+      databaseBytes: 0,
+      dataBytes: 0,
+      indexBytes: 0,
+      tableCount: 0,
+      tablesTruncated: false,
+      tables: [],
+    })
+    renderWorkspace('/workspace/rooms/1')
+    fireEvent.click(await screen.findByRole('button', { name: 'Chỉnh sửa' }))
+    const editor = await screen.findByRole('dialog')
+    expect(within(editor).getByRole('combobox', { name: 'Database' })).toBeDisabled()
+    fireEvent.click(within(editor).getByRole('button', { name: 'Xem chi tiết database' }))
+    expect(await screen.findByText('Chi tiết database: ecommerce_exam')).toBeInTheDocument()
+    expect(workspaceApi.save).not.toHaveBeenCalled()
+  })
+  it('tạo bản sao câu hỏi bằng ID mới mà không thay đổi bản gốc', async () => {
+    vi.mocked(workspaceApi.questionPreview).mockResolvedValue({
+      columns: ['id'],
+      rows: [[1]],
+      truncated: false,
+      message: 'OK',
+    })
+    renderWorkspace('/workspace/resources?view=questions')
+    fireEvent.click(await screen.findByRole('button', { name: 'Tạo bản sao' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByRole('textbox', { name: /Nội dung câu hỏi/ })).toHaveValue(
+      fixture.questions[0].content,
+    )
+    expect(within(dialog).getByLabelText('Database của câu hỏi')).toHaveAttribute('readonly')
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Chạy SQL và dùng kết quả làm đáp án' }),
+    )
+    await within(dialog).findByRole('cell', { name: '1' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu câu hỏi' }))
+    await waitFor(() =>
+      expect(workspaceApi.saveQuestion).toHaveBeenCalledWith(
+        expect.objectContaining({ id: expect.stringMatching(/^new-/), databaseId: '1', order: 2 }),
       ),
     )
   })
@@ -823,6 +868,55 @@ describe('QueryX PostgreSQL integration', () => {
       ),
     )
   })
+  it('lưu ảnh chụp kết quả DDL/DML đã chạy thử, không chỉ lưu thông báo thành công', async () => {
+    const state = {
+      version: 1,
+      digest: 'a'.repeat(64),
+      tables: [
+        {
+          schema: 'public',
+          name: 'reports',
+          kind: 'r',
+          rowCount: 0,
+          columns: [{ name: 'id', type: 'integer', nullable: true }],
+        },
+      ],
+    }
+    vi.mocked(workspaceApi.questionPreview).mockResolvedValue({
+      columns: [],
+      rows: [],
+      truncated: false,
+      message: 'OK',
+      comparison: 'state',
+      databaseState: state,
+      templateDigest: 'b'.repeat(64),
+      tableDigest: 'c'.repeat(64),
+    })
+    renderWorkspace('/workspace/resources?view=questions')
+    fireEvent.click(await screen.findByRole('button', { name: 'Chỉnh sửa & chạy đáp án' }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText(/SQL đáp án/), {
+      target: { value: 'CREATE TABLE reports(id int)' },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu câu hỏi' }))
+    expect(workspaceApi.saveQuestion).not.toHaveBeenCalled()
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Chạy SQL và dùng kết quả làm đáp án' }),
+    )
+    expect(await within(dialog).findByText('public.reports')).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu câu hỏi' }))
+    await waitFor(() =>
+      expect(workspaceApi.saveQuestion).toHaveBeenCalledWith(
+        expect.objectContaining({
+          expectedResult: expect.objectContaining({
+            comparison: 'state',
+            databaseState: state,
+            templateDigest: 'b'.repeat(64),
+          }),
+        }),
+      ),
+    )
+  })
   it('mỗi DB xem đúng câu hỏi và có thể thêm sửa xóa ngay trong cửa sổ DB', async () => {
     const original = { ...fixture.questions[0], roomId: null, roomName: null }
     const other = { ...original, id: '9', databaseId: '2', content: 'Câu hỏi DB khác' }
@@ -834,6 +928,12 @@ describe('QueryX PostgreSQL integration', () => {
     })
     vi.mocked(workspaceApi.deleteQuestion).mockImplementation(async () => {
       vi.mocked(workspaceApi.questions).mockResolvedValue([other, created])
+    })
+    vi.mocked(workspaceApi.questionPreview).mockResolvedValue({
+      columns: ['id'],
+      rows: [[1]],
+      truncated: false,
+      message: 'OK',
     })
     renderWorkspace('/workspace/resources')
     fireEvent.click(await screen.findByRole('button', { name: 'Câu hỏi (1)' }))
@@ -850,6 +950,10 @@ describe('QueryX PostgreSQL integration', () => {
       target: { value: created.content },
     })
     fireEvent.change(within(dialog).getByLabelText(/SQL đáp án/), { target: { value: 'SELECT 1' } })
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Chạy SQL và dùng kết quả làm đáp án' }),
+    )
+    await within(dialog).findByRole('cell', { name: '1' })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu câu hỏi' }))
     dialog = await waitFor(() => {
       const current = screen

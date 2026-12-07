@@ -39,7 +39,7 @@ export interface ScoreEntry {
   scoreOutOf10: number | null
   completed?: boolean
   unansweredQuestions?: number
-  gradeStatus: 'graded' | 'partial' | 'pending' | 'empty'
+  gradeStatus: 'graded' | 'partial' | 'pending' | 'empty' | 'unverified'
   questionCount: number
   answeredQuestions: number
   gradedQuestions: number
