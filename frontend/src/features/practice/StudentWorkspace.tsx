@@ -14,7 +14,7 @@ import {
   workspaceApi,
   roomMode,
 } from '@/features/rooms/model'
-import type { Attempt, Student, PracticeDatabase } from '@/features/rooms/model'
+import type { Attempt, Student } from '@/features/rooms/model'
 import { modeLabels } from '@/features/rooms/design'
 import { RoomClosed } from '@/features/rooms/components/RoomClosed'
 import { RoomMissing } from '@/features/rooms/components/RoomMissing'
@@ -39,15 +39,6 @@ function StudentSession() {
   const [students, setStudents] = useState<Student[]>([])
   const [selectedUser, setUser] = useState('')
   const user = ownAccount ? String(session.user.id) : selectedUser
-  const [database, setDatabase] = useState('')
-  const [templates, setTemplates] = useState<PracticeDatabase[]>([])
-  useEffect(() => {
-    void workspaceApi
-      .databases()
-      .then(setTemplates)
-      .catch(() => {})
-  }, [])
-  const availableDatabases = room?.databases.length ? room.databases : templates
   const [code, setCode] = useState('')
   const [attempt, setAttempt] = useState<Attempt | null>(null)
   const [selected, setSelected] = useState('')
@@ -103,7 +94,6 @@ function StudentSession() {
         if (current.roomId === id) {
           setAttempt(current)
           setUser(current.userId)
-          setDatabase(current.databaseId || '')
         } else sessionStorage.removeItem(`queryx.attempt.${session?.user.id || 'demo'}.${id}`)
       } catch (error) {
         if (active) setError(apiError(error))
@@ -125,6 +115,21 @@ function StudentSession() {
     )
   const mode = roomMode(room)
   const design = designs[room.id]
+  const roomDatabase = room.databases[0]
+  const missingDatabaseMessage = 'Giảng viên chưa gán database cho phòng.'
+  const databaseName =
+    attempt?.databaseName ??
+    roomDatabase?.databaseName ??
+    (attempt?.databaseId ? `Database #${attempt.databaseId}` : missingDatabaseMessage)
+  const canStart = !!roomDatabase && !!user && !busy && !restoring && room.status === 'open'
+  const attemptStudent =
+    attempt && students.find((student) => String(student.id) === attempt.userId)
+  const studentName = ownAccount
+    ? session.user.full_name || session.user.username
+    : attemptStudent?.name ||
+      attemptStudent?.username ||
+      room.attempts?.find((entry) => entry.id === attempt?.id)?.studentName ||
+      'Chưa có thông tin'
   const question = room.questions.find((q) => q.id === selected) || room.questions[0]
   const query = question ? drafts[question.id] || '' : ''
   const remaining = endsAt === null ? null : Math.max(0, Math.ceil((endsAt - now) / 1000))
@@ -155,17 +160,11 @@ function StudentSession() {
     </div>
   )
   async function join() {
-    if (!room) return
-    if (!user) return setError('Hãy chọn sinh viên.')
+    if (!room || !canStart) return
     setBusy(true)
     setError('')
     try {
-      const joined = await workspaceApi.join(
-        room.id,
-        Number(user),
-        database || room.databases[0]?.id || '',
-        code,
-      )
+      const joined = await workspaceApi.join(room.id, Number(user), code)
       setAttempt(joined)
       try {
         sessionStorage.setItem(
@@ -337,41 +336,33 @@ function StudentSession() {
             : 'Giảng viên có thể chọn sinh viên để kiểm tra luồng bài làm.'}
         </p>
         <div className="qx-form-grid">
-          <label className="qx-field-label">
-            Sinh viên
-            <DropdownSelect
-              aria-label="Sinh viên"
-              disabled={ownAccount || !!attempt || busy || restoring}
-              value={user}
-              onChange={(value) => setUser(value)}
-            >
-              <option value="">Chọn sinh viên</option>
-              {ownAccount && (
-                <option value={user}>{session.user.full_name || session.user.username}</option>
-              )}
-              {students.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name} ({s.username})
-                </option>
-              ))}
-            </DropdownSelect>
-          </label>
-          <label className="qx-field-label">
+          {ownAccount || attempt ? (
+            <div className="qx-field-label">
+              Sinh viên
+              <div className="qx-field-value">{studentName}</div>
+            </div>
+          ) : (
+            <label className="qx-field-label">
+              Sinh viên
+              <DropdownSelect
+                aria-label="Sinh viên"
+                disabled={busy || restoring}
+                value={user}
+                onChange={setUser}
+              >
+                <option value="">Chọn sinh viên</option>
+                {students.map((student) => (
+                  <option key={student.id} value={student.id}>
+                    {student.name} ({student.username})
+                  </option>
+                ))}
+              </DropdownSelect>
+            </label>
+          )}
+          <div className="qx-field-label">
             Database của lượt làm
-            <DropdownSelect
-              aria-label="Database của lượt làm"
-              disabled={!!attempt || busy || restoring}
-              value={database || room.databases[0]?.id || ''}
-              onChange={(value) => setDatabase(value)}
-            >
-              <option value="">Chọn database</option>
-              {availableDatabases.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.databaseName}
-                </option>
-              ))}
-            </DropdownSelect>
-          </label>
+            <div className="qx-field-value">{databaseName}</div>
+          </div>
         </div>
         {!ownAccount && room.visibility === 'private' && (
           <label className="qx-field-label">
@@ -396,7 +387,7 @@ function StudentSession() {
           ) : (
             <button
               className="qx-btn primary"
-              disabled={busy || restoring || room.status !== 'open' || !user}
+              disabled={!canStart}
               onClick={() => void join()}
             >
               {restoring
@@ -419,7 +410,7 @@ function StudentSession() {
           {finished && !needsFinish && mode === 'practice' && (
             <button
               className="qx-btn primary"
-              disabled={busy || room.status !== 'open'}
+              disabled={!canStart}
               onClick={() => void join()}
               style={{ marginLeft: 12 }}
             >
@@ -427,6 +418,9 @@ function StudentSession() {
             </button>
           )}
         </div>
+        {attempt && finished && mode === 'practice' && !roomDatabase && (
+          <p className="qx-muted" style={{ marginTop: 16 }}>{missingDatabaseMessage}</p>
+        )}
         {attempt && (
           <p className="qx-muted" style={{ marginTop: 16 }}>
             {graded.length
