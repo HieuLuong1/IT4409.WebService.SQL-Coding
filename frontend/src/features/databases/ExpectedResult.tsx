@@ -12,6 +12,10 @@ export function ExpectedResult({ value }: { value: unknown }) {
         <SqlResult
           result={{
             ...result,
+            rowCount:
+              'rowCount' in value && typeof value.rowCount === 'number'
+                ? value.rowCount
+                : undefined,
             ...('databaseState' in value
               ? {
                   databaseState: value.databaseState as SqlResultData['databaseState'],

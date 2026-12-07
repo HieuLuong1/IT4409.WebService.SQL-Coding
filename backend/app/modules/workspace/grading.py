@@ -143,10 +143,21 @@ def grade_result(expected, actual, maximum, error=None):
         expected_hash = expected_hash or digest(sorted(digest(row) for row in answer.rows))
         actual_hash = actual.get("tableDigest") if not reordered else None
         actual_hash = actual_hash or digest(sorted(digest(row) for row in actual_rows))
+        if answer.named_rows and actual.get("namedTableDigest"):
+            expected_hash = digest(
+                sorted(digest(dict(zip(answer.columns, row, strict=True))) for row in answer.rows)
+            )
+            actual_hash = actual["namedTableDigest"]
         table_matches = (
             not actual.get("truncated")
             and columns == answer.columns
             and expected_hash == actual_hash
+            and (
+                expected.get("rowCount", len(answer.rows))
+                if isinstance(expected, dict)
+                else len(answer.rows)
+            )
+            == actual.get("rowCount", len(actual_rows))
         )
     correct = bool(state_matches and table_matches)
     return (
@@ -172,6 +183,21 @@ def table_answer(value):
             and all(isinstance(column, str) for column in columns)
             and isinstance(rows, list)
             and len(rows) <= MAX_ROWS
+            and (
+                "rowCount" not in value
+                or (
+                    type(value["rowCount"]) is int
+                    and len(rows) <= value["rowCount"] <= 100_000
+                    and (
+                        value["rowCount"] == len(rows)
+                        or (
+                            isinstance(value.get("tableDigest"), str)
+                            and len(value["tableDigest"]) == 64
+                            and all(c in "0123456789abcdef" for c in value["tableDigest"])
+                        )
+                    )
+                )
+            )
             and all(isinstance(row, list) and len(row) == len(columns) for row in rows)
         ):
             return TableAnswer(columns, rows)

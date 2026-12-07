@@ -19,7 +19,10 @@ from sqlalchemy.engine import make_url
 
 from app.core.config import settings
 
-MAX_ROWS = 500
+MAX_ROWS = 500  # Legacy answer payload limit.
+DISPLAY_ROWS = 10
+MAX_RESULT_ROWS = 100_000
+MAX_RESULT_BYTES = 32 * 1024 * 1024
 SLOTS = BoundedSemaphore(settings.sandbox_max_concurrent_operations)
 
 
@@ -176,13 +179,26 @@ def query_database(name, query, setup="", *, read_only=False, capture_state=Fals
                 while cur.nextset():
                     pass
                 columns = [d.name for d in cur.description] if cur.description else []
-                result = cur.fetchmany(MAX_ROWS + 1) if columns else []
-                rows = result[:MAX_ROWS]
-                table_digest = (
-                    state.digest(sorted(state.digest(row) for row in rows))
-                    if capture_state
-                    else None
-                )
+                rows, fingerprints, named_fingerprints = [], [], []
+                row_count = total_bytes = 0
+                if columns:
+                    while batch := cur.fetchmany(1000):
+                        row_count += len(batch)
+                        for row in batch:
+                            encoded = json.dumps(state.canonical(row), ensure_ascii=False).encode()
+                            total_bytes += len(encoded)
+                            if capture_state:
+                                fingerprints.append(state.digest(row))
+                                named_fingerprints.append(
+                                    state.digest(dict(zip(columns, row, strict=True)))
+                                )
+                            if len(rows) < DISPLAY_ROWS:
+                                rows.append(row)
+                        if row_count > MAX_RESULT_ROWS or total_bytes > MAX_RESULT_BYTES:
+                            raise HTTPException(
+                                400, "Kết quả vượt giới hạn 100.000 dòng hoặc 32 MB."
+                            )
+                table_digest = state.digest(sorted(fingerprints)) if capture_state else None
                 after = state.capture(conn) if capture_state else None
                 changed = bool(before and after and before["digest"] != after["digest"])
                 return {
@@ -190,6 +206,7 @@ def query_database(name, query, setup="", *, read_only=False, capture_state=Fals
                         {
                             "templateDigest": initial_state["digest"],
                             "tableDigest": table_digest,
+                            "namedTableDigest": state.digest(sorted(named_fingerprints)),
                             "databaseState": after,
                             "databaseChanged": changed,
                             "comparison": "state"
@@ -203,7 +220,8 @@ def query_database(name, query, setup="", *, read_only=False, capture_state=Fals
                     ),
                     "columns": columns,
                     "rows": rows if read_only else json.loads(json.dumps(rows, default=str)),
-                    "truncated": len(result) > MAX_ROWS,
+                    "rowCount": row_count,
+                    "truncated": False,
                     "message": "Truy vấn thành công."
                     if columns
                     else "Lệnh đã thực thi thành công.",

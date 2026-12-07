@@ -136,3 +136,35 @@ def test_state_comparison_preserves_duplicate_rows_and_ignores_storage_order(tem
     wrong = actual(template, "CREATE TABLE counts(n int); INSERT INTO counts VALUES (2),(1)")
     assert grading.grade_result(expected, equivalent, 5)[1] is True
     assert grading.grade_result(expected, wrong, 5)[1] is False
+
+
+def test_long_result_grades_all_rows_but_returns_only_ten(template):
+    expected = runner.preview(
+        template, "SELECT g AS id FROM generate_series(1,1200) g ORDER BY g", capture_state=True
+    )
+    assert expected["rowCount"] == 1200
+    assert expected["rows"] == [[i] for i in range(1, 11)]
+    assert expected["truncated"] is False
+    assert grading.valid_answer(expected)
+    same = actual(template, "SELECT g AS id FROM generate_series(1,1200) g ORDER BY g DESC")
+    assert grading.grade_result(expected, same, 2)[1] is True
+    # All ten visible rows match; row 1200 differs and must still lose points.
+    wrong = actual(
+        template,
+        "SELECT CASE WHEN g=1200 THEN 9999 ELSE g END AS id "
+        "FROM generate_series(1,1200) g ORDER BY g",
+    )
+    assert wrong["rows"] == expected["rows"]
+    assert grading.grade_result(expected, wrong, 2)[1] is False
+    shorter = actual(template, "SELECT g AS id FROM generate_series(1,1199) g ORDER BY g")
+    assert grading.grade_result(expected, shorter, 2)[1] is False
+    preview_only = {**expected}
+    preview_only.pop("tableDigest")
+    assert not grading.valid_answer(preview_only)
+
+
+def test_legacy_named_answer_can_reorder_columns_beyond_preview(template):
+    expected = [{"id": i, "value": i * 2} for i in range(1, 31)]
+    result = actual(template, "SELECT g*2 AS value,g AS id FROM generate_series(1,30) g")
+    assert len(result["rows"]) == 10
+    assert grading.grade_result(expected, result, 2)[1] is True

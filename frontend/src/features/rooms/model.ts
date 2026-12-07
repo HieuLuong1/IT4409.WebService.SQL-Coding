@@ -103,6 +103,7 @@ export interface DatabaseState {
   }[]
 }
 export interface SqlResultData {
+  rowCount?: number
   comparison?: 'table' | 'state' | 'table_and_state'
   tableDigest?: string
   templateDigest?: string
@@ -274,7 +275,7 @@ export const workspaceApi = {
   databaseData: async (id: string, schema: string, table: string, offset = 0) =>
     (
       await apiClient.get<DatabasePage>(`/workspace/databases/${id}/data`, {
-        params: { schema, table, offset, limit: 20 },
+        params: { schema, table, offset, limit: 10 },
       })
     ).data,
   databaseRun: async (id: string, query: string) =>
@@ -309,6 +310,7 @@ export const workspaceApi = {
           table: table?.name,
           offset,
           include_data: includeData,
+          limit: 10,
         },
         signal,
       })

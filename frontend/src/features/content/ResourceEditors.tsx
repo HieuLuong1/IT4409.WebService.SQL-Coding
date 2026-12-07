@@ -167,12 +167,13 @@ export function QuestionEditor({
     setError('')
     try {
       const response = await workspaceApi.questionPreview(draft)
-      if (response.truncated) return setError('Kết quả vượt 500 dòng. Hãy thu hẹp truy vấn.')
+      if (response.truncated) return setError('Kết quả chưa đầy đủ. Hãy chạy lại SQL đáp án.')
       setDraft({
         ...draft,
         expectedResult: {
           columns: response.columns,
           rows: response.rows,
+          rowCount: response.rowCount,
           ...(response.databaseState
             ? {
                 comparison: response.comparison,
