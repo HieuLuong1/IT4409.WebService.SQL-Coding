@@ -258,6 +258,17 @@ export function QueryXLayout() {
               </NavLink>
             ))}
         </nav>
+        {session?.user.role === 'admin' && (
+          <>
+            <div className="qx-nav-label">QUẢN TRỊ HỆ THỐNG</div>
+            <nav>
+              <NavLink to="/admin" onClick={() => setMobileMenu(false)}>
+                <Icon name="shield" />
+                Cổng quản trị
+              </NavLink>
+            </nav>
+          </>
+        )}
         <div className="qx-sidebar-bottom">
           <span className={`qx-dot ${error ? 'amber' : 'green'}`} />
           <strong>KHÔNG GIAN THỰC HÀNH</strong>

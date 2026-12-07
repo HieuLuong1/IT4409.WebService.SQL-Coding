@@ -14,12 +14,49 @@ from sqlalchemy.pool import StaticPool  # noqa: E402
 
 import app.models  # noqa: E402, F401
 from app.core.database import Base, get_db  # noqa: E402
+from app.core.mailer import MailError, MailNotConfigured  # noqa: E402
 from app.main import app  # noqa: E402
+from app.modules.users import router as users_router  # noqa: E402
 from app.modules.users import service as users_service  # noqa: E402
 from app.modules.users.models import Role, RoleRecord, User  # noqa: E402
 from app.modules.users.schemas import UserCreate  # noqa: E402
 
 DEFAULT_PASSWORD = "Password@123"
+
+
+class FakeMailer:
+    """Thay CredentialMailer trong test: ghi lại thư thay vì gửi SMTP thật."""
+
+    def __init__(self) -> None:
+        self.sent: list[dict] = []
+        self.configured = True
+        self.refuse: set[str] = set()  # địa chỉ máy chủ email từ chối
+
+    def __call__(self) -> "FakeMailer":  # router gọi CredentialMailer()
+        return self
+
+    def __enter__(self) -> "FakeMailer":
+        if not self.configured:
+            raise MailNotConfigured("Máy chủ chưa cấu hình gửi email (SMTP)")
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        pass
+
+    def send(self, **mail) -> None:
+        if mail["to"] in self.refuse:
+            raise MailError(f"Máy chủ email từ chối địa chỉ {mail['to']}")
+        self.sent.append(mail)
+
+    def password_for(self, username: str) -> str:
+        return [m for m in self.sent if m["username"] == username][-1]["password"]
+
+
+@pytest.fixture(autouse=True)
+def outbox(monkeypatch) -> FakeMailer:
+    fake = FakeMailer()
+    monkeypatch.setattr(users_router, "CredentialMailer", fake)
+    return fake
 
 
 @pytest.fixture
@@ -64,12 +101,10 @@ def make_user(session_factory) -> Callable[..., User]:
             data = UserCreate(
                 username=username,
                 role=role,
-                password=password,
                 full_name=None if role == Role.ADMIN else full_name,
                 **profile,
             )
-            user, _ = users_service.create_user(db, data)
-            return user
+            return users_service.create_user(db, data, password=password)
 
     return _make
 

@@ -38,6 +38,7 @@ def test_login_success_returns_user_profile(client, make_user):
     assert body["user"] == {
         "id": body["user"]["id"],
         "username": "20213342",
+        "email": None,
         "role": "student",
         "full_name": "Nguyễn Văn An",
         "major": "Khoa học Máy tính",
