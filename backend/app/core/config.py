@@ -39,6 +39,8 @@ class Settings(BaseSettings):
     smtp_starttls: bool = True
     smtp_timeout_seconds: int = Field(default=10, ge=1, le=60)
     frontend_url: str = "http://localhost:5173"  # đường dẫn đăng nhập ghi trong email
+    # "Quên mật khẩu" ở trang đăng nhập: mỗi tên đăng nhập chỉ được yêu cầu 1 lần / khoảng này
+    forgot_password_cooldown_seconds: int = Field(default=300, ge=0, le=86_400)
 
     @property
     def smtp_configured(self) -> bool:

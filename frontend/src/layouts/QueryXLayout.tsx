@@ -10,7 +10,8 @@ import { apiError, blankRoom, roomHasEnded, roomMode, workspaceApi } from '@/fea
 import type { Room } from '@/features/rooms/model'
 import type { Workspace } from '@/hooks/useWorkspace'
 import { blankDesign } from '@/features/rooms/design'
-import { clearSession, initials, ROLE_LABELS, useSession } from '@/features/auth/session'
+import { AccountMenu } from '@/features/auth/AccountMenu'
+import { clearSession, useSession } from '@/features/auth/session'
 import type { RoomDesign, RoomMode } from '@/features/rooms/design'
 import './queryx.css'
 
@@ -325,15 +326,7 @@ export function QueryXLayout() {
           <span className="qx-school">⌂ ĐHBK Hà Nội · SoICT</span>
           <span className="qx-separator" />
           <div className="qx-profile">
-            <div>
-              <strong>
-                {session?.user.full_name ?? session?.user.username ?? 'QueryX Workspace'}
-              </strong>
-              <small>
-                {session?.user.role ? ROLE_LABELS[session.user.role] : 'Môi trường phát triển'}
-              </small>
-            </div>
-            <span className="qx-avatar">{session ? initials(session.user) : 'QX'}</span>
+            <AccountMenu fallbackName="QueryX Workspace" fallbackInitials="QX" />
             {session && (
               <button
                 className="qx-icon-btn"

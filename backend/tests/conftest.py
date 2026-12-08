@@ -16,6 +16,8 @@ import app.models  # noqa: E402, F401
 from app.core.database import Base, get_db  # noqa: E402
 from app.core.mailer import MailError, MailNotConfigured  # noqa: E402
 from app.main import app  # noqa: E402
+from app.modules.auth import router as auth_router  # noqa: E402
+from app.modules.auth import service as auth_service  # noqa: E402
 from app.modules.users import router as users_router  # noqa: E402
 from app.modules.users import service as users_service  # noqa: E402
 from app.modules.users.models import Role, RoleRecord, User  # noqa: E402
@@ -56,6 +58,8 @@ class FakeMailer:
 def outbox(monkeypatch) -> FakeMailer:
     fake = FakeMailer()
     monkeypatch.setattr(users_router, "CredentialMailer", fake)
+    monkeypatch.setattr(auth_router, "CredentialMailer", fake)
+    auth_service.reset_forgot_cooldowns()  # giới hạn "Quên mật khẩu" không dính giữa các test
     return fake
 
 

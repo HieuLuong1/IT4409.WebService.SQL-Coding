@@ -14,7 +14,7 @@ from app.core.config import settings
 
 logger = logging.getLogger("queryx.mail")
 
-Reason = Literal["created", "reset"]
+Reason = Literal["created", "reset", "forgot"]
 
 
 class MailError(Exception):
@@ -29,11 +29,11 @@ def build_message(
     *, to: str, username: str, full_name: str | None, password: str, reason: Reason
 ) -> EmailMessage:
     greeting = f"Chào {full_name}," if full_name else "Chào bạn,"
-    action = (
-        "Tài khoản QueryX của bạn đã được tạo."
-        if reason == "created"
-        else "Mật khẩu tài khoản QueryX của bạn vừa được cấp lại."
-    )
+    action = {
+        "created": "Tài khoản QueryX của bạn đã được tạo.",
+        "reset": "Mật khẩu tài khoản QueryX của bạn vừa được cấp lại.",
+        "forgot": "Mật khẩu tài khoản QueryX của bạn đã được đặt lại theo yêu cầu quên mật khẩu.",
+    }[reason]
     message = EmailMessage()
     message["Subject"] = (
         "[QueryX] Thông tin đăng nhập tài khoản mới"

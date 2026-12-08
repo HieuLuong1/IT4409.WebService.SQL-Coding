@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router'
 import { Icon } from '@/components/queryx/Icon'
-import { clearSession, initials, ROLE_LABELS, useSession } from '@/features/auth/session'
+import { AccountMenu } from '@/features/auth/AccountMenu'
+import { clearSession } from '@/features/auth/session'
 import { useAdminStats } from './queries'
 import '@/layouts/queryx.css'
 import './admin.css'
@@ -15,7 +16,6 @@ const NAVIGATION = [
 
 /** Khung trang quản trị: dùng chung bố cục và class với không gian giảng dạy (QueryXLayout). */
 export function AdminLayout() {
-  const session = useSession()
   const navigate = useNavigate()
   const [mobileMenu, setMobileMenu] = useState(false)
   const stats = useAdminStats()
@@ -72,11 +72,7 @@ export function AdminLayout() {
           <span className="qx-school">⌂ ĐHBK Hà Nội · SoICT</span>
           <span className="qx-separator" />
           <div className="qx-profile">
-            <div>
-              <strong>{session?.user.full_name ?? session?.user.username}</strong>
-              <small>{session?.user.role ? ROLE_LABELS[session.user.role] : ''}</small>
-            </div>
-            <span className="qx-avatar">{session ? initials(session.user) : 'AD'}</span>
+            <AccountMenu fallbackName="Quản trị viên" fallbackInitials="AD" />
             <button
               className="qx-icon-btn"
               aria-label="Đăng xuất"
