@@ -53,7 +53,7 @@ const router = createBrowserRouter([
       { path: 'exams', element: <Navigate to="/workspace?type=exam" replace /> },
       { path: 'rooms/:id', element: <RoomDetail /> },
       {
-        path: 'statistics',
+        path: 'rooms/:id/statistics',
         element: (
           <RequireTeacher>
             <StatisticsPage />

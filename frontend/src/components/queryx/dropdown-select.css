@@ -2,8 +2,8 @@
 .qx-select.ant-select {
   display: inline-flex !important;
   min-width: 0;
-  min-height: 40px;
-  height: 40px;
+  min-height: 44px;
+  height: auto;
   max-width: 100%;
   vertical-align: middle;
   font-family: inherit;
@@ -35,6 +35,17 @@
 }
 .qx-select.ant-select .ant-select-content {
   min-width: 0;
+  padding-block: 8px;
+  line-height: 1.5;
+}
+.qx-select.ant-select .ant-select-selection-item {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.qx-select.ant-select .ant-select-suffix {
+  flex-shrink: 0;
+  margin-inline-start: 10px;
 }
 .qx-select.ant-select .ant-select-suffix {
   color: #78716c;

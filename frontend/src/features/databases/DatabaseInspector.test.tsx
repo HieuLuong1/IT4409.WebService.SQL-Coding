@@ -117,3 +117,12 @@ it('chuẩn bị DB chưa có rồi chuyển sang chế độ chạy DB hiện h
   expect(workspaceApi.databaseInitialize).toHaveBeenCalledWith('3', 'CREATE TABLE books(id int)')
   expect(workspaceApi.databaseRun).not.toHaveBeenCalled()
 })
+
+it('xem chi tiết từ phòng chỉ đọc cấu trúc và không hiện thao tác thay đổi DB', async () => {
+  render(<DatabaseInspector database={database} editable readOnly />)
+  await screen.findByRole('heading', { name: 'library_demo.books' })
+  expect(screen.getByText('integer')).toBeInTheDocument()
+  expect(screen.queryByRole('tab', { name: 'Chạy SQL' })).not.toBeInTheDocument()
+  expect(workspaceApi.databaseRun).not.toHaveBeenCalled()
+  expect(workspaceApi.databaseInitialize).not.toHaveBeenCalled()
+})

@@ -9,6 +9,7 @@ export function QuestionList({
   onEdit,
   onAnswer,
   onDelete,
+  onCopy,
 }: {
   questions: BankQuestion[]
   databases: PracticeDatabase[]
@@ -17,6 +18,7 @@ export function QuestionList({
   onEdit: (question: BankQuestion) => void
   onAnswer: (question: BankQuestion) => void
   onDelete: (question: BankQuestion) => void
+  onCopy?: (question: BankQuestion) => void
 }) {
   return (
     <div className="catalog-question-list" aria-label="Ngân hàng câu hỏi SQL">
@@ -42,6 +44,11 @@ export function QuestionList({
             <button className="qx-btn" onClick={() => onAnswer(q)}>
               Xem đáp án
             </button>
+            {onCopy && (
+              <button className="qx-btn" onClick={() => onCopy(q)}>
+                Tạo bản sao
+              </button>
+            )}
             <button className="qx-btn catalog-danger" onClick={() => onDelete(q)}>
               Xóa
             </button>

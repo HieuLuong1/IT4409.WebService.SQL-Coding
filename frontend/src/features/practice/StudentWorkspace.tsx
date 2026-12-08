@@ -3,7 +3,7 @@ import { useSession } from '@/features/auth/session'
 import { App as AntApp } from 'antd'
 import { SqlResult } from '@/features/databases/SqlResult'
 import type { SqlResultData, SubmissionReceipt } from '@/features/rooms/model'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { Icon } from '@/components/queryx/Icon'
 import { useWorkspace } from '@/hooks/useWorkspace'
@@ -14,7 +14,7 @@ import {
   workspaceApi,
   roomMode,
 } from '@/features/rooms/model'
-import type { Attempt, Student, PracticeDatabase } from '@/features/rooms/model'
+import type { Attempt, Student } from '@/features/rooms/model'
 import { modeLabels } from '@/features/rooms/design'
 import { RoomClosed } from '@/features/rooms/components/RoomClosed'
 import { RoomMissing } from '@/features/rooms/components/RoomMissing'
@@ -36,18 +36,10 @@ function StudentSession() {
   const { rooms, designs, refresh } = useWorkspace()
   const room = rooms.find((r) => r.id === id)
   const [result, setResult] = useState<SqlResultData | null>(null)
+  const executions = useRef(new Map<string, { query: string; result: SqlResultData }>())
   const [students, setStudents] = useState<Student[]>([])
   const [selectedUser, setUser] = useState('')
   const user = ownAccount ? String(session.user.id) : selectedUser
-  const [database, setDatabase] = useState('')
-  const [templates, setTemplates] = useState<PracticeDatabase[]>([])
-  useEffect(() => {
-    void workspaceApi
-      .databases()
-      .then(setTemplates)
-      .catch(() => {})
-  }, [])
-  const availableDatabases = room?.databases.length ? room.databases : templates
   const [code, setCode] = useState('')
   const [attempt, setAttempt] = useState<Attempt | null>(null)
   const [selected, setSelected] = useState('')
@@ -103,7 +95,6 @@ function StudentSession() {
         if (current.roomId === id) {
           setAttempt(current)
           setUser(current.userId)
-          setDatabase(current.databaseId || '')
         } else sessionStorage.removeItem(`queryx.attempt.${session?.user.id || 'demo'}.${id}`)
       } catch (error) {
         if (active) setError(apiError(error))
@@ -125,6 +116,21 @@ function StudentSession() {
     )
   const mode = roomMode(room)
   const design = designs[room.id]
+  const roomDatabase = room.databases[0]
+  const missingDatabaseMessage = 'Giảng viên chưa gán database cho phòng.'
+  const databaseName =
+    attempt?.databaseName ??
+    roomDatabase?.databaseName ??
+    (attempt?.databaseId ? `Database #${attempt.databaseId}` : missingDatabaseMessage)
+  const canStart = !!roomDatabase && !!user && !busy && !restoring && room.status === 'open'
+  const attemptStudent =
+    attempt && students.find((student) => String(student.id) === attempt.userId)
+  const studentName = ownAccount
+    ? session.user.full_name || session.user.username
+    : attemptStudent?.name ||
+      attemptStudent?.username ||
+      room.attempts?.find((entry) => entry.id === attempt?.id)?.studentName ||
+      'Chưa có thông tin'
   const question = room.questions.find((q) => q.id === selected) || room.questions[0]
   const query = question ? drafts[question.id] || '' : ''
   const remaining = endsAt === null ? null : Math.max(0, Math.ceil((endsAt - now) / 1000))
@@ -155,17 +161,11 @@ function StudentSession() {
     </div>
   )
   async function join() {
-    if (!room) return
-    if (!user) return setError('Hãy chọn sinh viên.')
+    if (!room || !canStart) return
     setBusy(true)
     setError('')
     try {
-      const joined = await workspaceApi.join(
-        room.id,
-        Number(user),
-        database || room.databases[0]?.id || '',
-        code,
-      )
+      const joined = await workspaceApi.join(room.id, Number(user), code)
       setAttempt(joined)
       try {
         sessionStorage.setItem(
@@ -195,18 +195,28 @@ function StudentSession() {
       className: 'qx-confirm-modal',
       width: 440,
       title: 'Nộp toàn bộ & kết thúc?',
-      content:
-        'Database thực hành của lượt này sẽ được dọn. Bài đã nộp vẫn được giữ trong lịch sử.',
+      content: 'Các câu đã soạn sẽ được lưu và chấm điểm. Sau khi nộp, bạn không thể sửa bài.',
       okText: 'Nộp toàn bộ',
       cancelText: room?.status === 'closed' ? 'Quay lại' : 'Tiếp tục làm',
       onOk: async () => {
         setBusy(true)
         setError('')
         try {
+          if (canWork) {
+            for (const item of room?.questions || []) {
+              const draft = drafts[item.id]
+              const cached = readReceipt(attempt, item.id)
+              const sql = draft === undefined ? cached?.query : draft
+              if (sql?.trim()) await saveAnswer(attempt, item.id, sql)
+            }
+          }
           const completed = await workspaceApi.finish(attempt)
           setAttempt(completed)
           try {
             sessionStorage.removeItem(`queryx.attempt.${session?.user.id || 'demo'}.${id}`)
+            for (const item of room?.questions || [])
+              sessionStorage.removeItem(receiptKey(attempt, item.id))
+            executions.current.clear()
           } catch {
             /* optional cache */
           }
@@ -215,8 +225,8 @@ function StudentSession() {
           setDrafts({})
           setSuccess(
             completed.state === 'expired'
-              ? 'Đã hoàn tất lượt hết giờ. Bài nộp vẫn được giữ.'
-              : 'Đã nộp toàn bộ và dọn database. Bài nộp vẫn được giữ.',
+              ? 'Đã hoàn tất lượt hết giờ. Điểm và kết quả bài làm đã được cập nhật.'
+              : 'Đã nộp toàn bộ. Điểm và kết quả bài làm đã được cập nhật.',
           )
         } catch (error) {
           setError(apiError(error))
@@ -227,13 +237,50 @@ function StudentSession() {
       },
     })
   }
+  function receiptKey(current: Attempt, questionId: string) {
+    return `queryx.execution.${current.userId}.${current.id}.${questionId}`
+  }
+  async function executeQuery(current: Attempt, questionId: string, sql: string) {
+    const captured = await workspaceApi.run(current, questionId, sql)
+    if (!captured.executionToken) throw new Error('Backend chưa trả kết quả chạy có xác thực.')
+    const receipt = { query: sql.trim(), result: captured }
+    const key = receiptKey(current, questionId)
+    executions.current.set(key, receipt)
+    try {
+      sessionStorage.setItem(key, JSON.stringify(receipt))
+    } catch {
+      /* Cache in this tab remains available. */
+    }
+    setResult(captured)
+    return receipt
+  }
+  function readReceipt(current: Attempt, questionId: string) {
+    const key = receiptKey(current, questionId)
+    let receipt = executions.current.get(key)
+    if (!receipt) {
+      try {
+        const saved = sessionStorage.getItem(key)
+        if (saved) receipt = JSON.parse(saved)
+      } catch {
+        /* No cached result. */
+      }
+    }
+    return receipt
+  }
+  async function saveAnswer(current: Attempt, questionId: string, sql: string) {
+    let receipt = readReceipt(current, questionId)
+    if (!receipt || receipt.query !== sql.trim() || !receipt.result?.executionToken)
+      receipt = await executeQuery(current, questionId, sql)
+    return workspaceApi.submit(current, questionId, sql, receipt.result.executionToken!)
+  }
   async function runQuery() {
     if (!attempt || !question || !query.trim() || !canWork) return
     setBusy(true)
     setError('')
     setResult(null)
     try {
-      setResult(await workspaceApi.run(attempt, question.id, query))
+      const receipt = await executeQuery(attempt, question.id, query)
+      if (receipt.result.executionError) setError(receipt.result.executionError)
     } catch (error) {
       setError(apiError(error))
     } finally {
@@ -248,9 +295,10 @@ function StudentSession() {
     setSuccess('')
     setLastSubmission(null)
     try {
-      const receipt = await workspaceApi.submit(attempt, question.id, query)
-      setLastSubmission({ ...receipt, attemptId: attempt.id, questionId: question.id })
+      const submitted = await saveAnswer(attempt, question.id, query)
+      setLastSubmission({ ...submitted, attemptId: attempt.id, questionId: question.id })
       await refresh().catch(() => {})
+      setSuccess(submitted.message || 'Đã lưu câu trả lời. Chưa tính điểm.')
     } catch (error) {
       setError(apiError(error))
     } finally {
@@ -265,8 +313,16 @@ function StudentSession() {
             Hoàn tất lượt làm
           </button>
         )}
-        {error && <div className="qx-alert error" role="alert">{error}</div>}
-        {success && <div className="qx-alert success" role="status">{success}</div>}
+        {error && (
+          <div className="qx-alert error" role="alert">
+            {error}
+          </div>
+        )}
+        {success && (
+          <div className="qx-alert success" role="status">
+            {success}
+          </div>
+        )}
         {submissionNotice}
       </RoomClosed>
     )
@@ -337,41 +393,33 @@ function StudentSession() {
             : 'Giảng viên có thể chọn sinh viên để kiểm tra luồng bài làm.'}
         </p>
         <div className="qx-form-grid">
-          <label className="qx-field-label">
-            Sinh viên
-            <DropdownSelect
-              aria-label="Sinh viên"
-              disabled={ownAccount || !!attempt || busy || restoring}
-              value={user}
-              onChange={(value) => setUser(value)}
-            >
-              <option value="">Chọn sinh viên</option>
-              {ownAccount && (
-                <option value={user}>{session.user.full_name || session.user.username}</option>
-              )}
-              {students.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name} ({s.username})
-                </option>
-              ))}
-            </DropdownSelect>
-          </label>
-          <label className="qx-field-label">
+          {ownAccount || attempt ? (
+            <div className="qx-field-label">
+              Sinh viên
+              <div className="qx-field-value">{studentName}</div>
+            </div>
+          ) : (
+            <label className="qx-field-label">
+              Sinh viên
+              <DropdownSelect
+                aria-label="Sinh viên"
+                disabled={busy || restoring}
+                value={user}
+                onChange={setUser}
+              >
+                <option value="">Chọn sinh viên</option>
+                {students.map((student) => (
+                  <option key={student.id} value={student.id}>
+                    {student.name} ({student.username})
+                  </option>
+                ))}
+              </DropdownSelect>
+            </label>
+          )}
+          <div className="qx-field-label">
             Database của lượt làm
-            <DropdownSelect
-              aria-label="Database của lượt làm"
-              disabled={!!attempt || busy || restoring}
-              value={database || room.databases[0]?.id || ''}
-              onChange={(value) => setDatabase(value)}
-            >
-              <option value="">Chọn database</option>
-              {availableDatabases.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.databaseName}
-                </option>
-              ))}
-            </DropdownSelect>
-          </label>
+            <div className="qx-field-value">{databaseName}</div>
+          </div>
         </div>
         {!ownAccount && room.visibility === 'private' && (
           <label className="qx-field-label">
@@ -396,7 +444,7 @@ function StudentSession() {
           ) : (
             <button
               className="qx-btn primary"
-              disabled={busy || restoring || room.status !== 'open' || !user}
+              disabled={!canStart}
               onClick={() => void join()}
             >
               {restoring
@@ -419,7 +467,7 @@ function StudentSession() {
           {finished && !needsFinish && mode === 'practice' && (
             <button
               className="qx-btn primary"
-              disabled={busy || room.status !== 'open'}
+              disabled={!canStart}
               onClick={() => void join()}
               style={{ marginLeft: 12 }}
             >
@@ -427,6 +475,9 @@ function StudentSession() {
             </button>
           )}
         </div>
+        {attempt && finished && mode === 'practice' && !roomDatabase && (
+          <p className="qx-muted" style={{ marginTop: 16 }}>{missingDatabaseMessage}</p>
+        )}
         {attempt && (
           <p className="qx-muted" style={{ marginTop: 16 }}>
             {graded.length
@@ -555,7 +606,7 @@ function StudentSession() {
                   disabled={!canWork || !question.unlock || busy}
                   onClick={() => void submit()}
                 >
-                  {busy ? 'Đang xử lý…' : 'Nộp bài'}
+                  {busy ? 'Đang lưu…' : 'Lưu câu trả lời'}
                 </button>
               </div>
             </div>

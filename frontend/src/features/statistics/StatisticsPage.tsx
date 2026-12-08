@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useSearchParams } from 'react-router'
+import { Link, useParams } from 'react-router'
 import { Icon } from '@/components/queryx/Icon'
 import { useWorkspace } from '@/hooks/useWorkspace'
-import { apiError, dateLabel } from '@/features/rooms/model'
+import { apiError, dateLabel, roomMode } from '@/features/rooms/model'
 import { statisticsApi } from './api'
-import { DropdownSelect } from '@/components/queryx/DropdownSelect'
 import './statistics.css'
 
 const activityLabels: Record<string, string> = {
@@ -21,6 +20,7 @@ const statusLabels: Record<string, string> = {
   expired: 'Hết giờ',
 }
 const gradeLabels: Record<string, string> = {
+  unverified: 'Chưa xác nhận bộ đề',
   graded: 'Đã chấm đủ',
   partial: 'Điểm tạm tính',
   pending: 'Chờ chấm',
@@ -58,23 +58,28 @@ function Pagination({
   )
 }
 
-export function StatisticsPage() {
+export function StatisticsPage({ embedded = false }: { embedded?: boolean }) {
   const { rooms, realtimeVersion = 0 } = useWorkspace()
-  const [params, setParams] = useSearchParams()
-  const roomId = params.get('room') || ''
+  const { id: roomId = '' } = useParams()
+  const room = rooms.find((item) => item.id === roomId)
+  const isPractice = room ? roomMode(room) === 'practice' : false
   const [page, setPage] = useState(1)
+  const [search, setSearch] = useState('')
+  const [filter, setFilter] = useState('all')
   const [activityPage, setActivityPage] = useState(1)
   const client = useQueryClient()
   const updateTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const scores = useQuery({
-    queryKey: ['workspace-statistics', 'scores', roomId, page],
-    queryFn: () => statisticsApi.scores(roomId, page),
+    queryKey: ['workspace-statistics', 'scores', roomId, page, search, filter],
+    queryFn: () => statisticsApi.scores(roomId, page, search, filter),
     refetchInterval: 30_000,
+    enabled: Boolean(roomId),
   })
   const activities = useQuery({
     queryKey: ['workspace-statistics', 'activities', roomId, activityPage],
     queryFn: () => statisticsApi.activities(roomId, activityPage),
     refetchInterval: 30_000,
+    enabled: Boolean(roomId),
   })
   const metrics = useQuery({
     queryKey: ['workspace-statistics', 'metrics'],
@@ -97,36 +102,25 @@ export function StatisticsPage() {
   const bars = scores.data?.distribution || []
   const maximum = Math.max(1, ...bars.map((bar) => bar.count))
   return (
-    <>
+    <div className="qx-statistics-page">
+      {!embedded && (
+        <Link className="qx-back" to={`/workspace/rooms/${roomId}?view=results`}>
+          ← Về phòng
+        </Link>
+      )}
       <div className="qx-page-heading">
-        <div>
-          <div className="qx-breadcrumb">
-            <b>QUERYX</b>
-            <span>/</span>Thống kê hệ thống
+        {!embedded && (
+          <div>
+            {
+              <div className="qx-breadcrumb">
+                <b>QUERYX</b>
+                <span>/</span>
+                {room?.name || 'Phòng thi'}
+              </div>
+            }
           </div>
-          <h1>Điểm & Hoạt động</h1>
-          <p>Kết quả bài làm, thí sinh trực tuyến và lịch sử tham gia phòng.</p>
-        </div>
+        )}
         <div className="qx-statistics-filter">
-          <label className="qx-field-label">
-            Phạm vi thống kê
-            <DropdownSelect
-              aria-label="Phạm vi thống kê"
-              value={roomId}
-              onChange={(value) => {
-                setPage(1)
-                setActivityPage(1)
-                setParams(value ? { room: value } : {})
-              }}
-            >
-              <option value="">Tất cả phòng</option>
-              {rooms.map((room) => (
-                <option key={room.id} value={room.id}>
-                  {room.name}
-                </option>
-              ))}
-            </DropdownSelect>
-          </label>
           <button
             className="qx-btn"
             disabled={scores.isFetching || activities.isFetching || metrics.isFetching}
@@ -144,7 +138,7 @@ export function StatisticsPage() {
       <div className="qx-stats">
         {[
           {
-            label: 'THÍ SINH THAM GIA',
+            label: isPractice ? 'SINH VIÊN THAM GIA' : 'THÍ SINH THAM GIA',
             value: summary?.students,
             note: `${summary?.attempts ?? 0} lượt làm`,
             icon: 'users',
@@ -152,19 +146,25 @@ export function StatisticsPage() {
           {
             label: 'ĐANG TRỰC TUYẾN',
             value: online,
-            note: 'Đếm theo tài khoản đang kết nối',
+            note: '',
             icon: 'activity',
           },
           {
-            label: 'ĐIỂM TRUNG BÌNH / 10',
-            value: scoreLabel(summary?.average_score),
-            note: `${summary?.fully_graded ?? 0} lượt đã chấm đủ`,
+            label: isPractice ? 'TỔNG LƯỢT LUYỆN TẬP' : 'ĐIỂM TRUNG BÌNH / 10',
+            value: isPractice ? summary?.attempts : scoreLabel(summary?.average_score),
+            note: isPractice
+              ? `${summary?.in_progress ?? 0} lượt đang làm`
+              : `${summary?.fully_graded ?? 0} bài đã chấm xong`,
             icon: 'chart',
           },
           {
-            label: 'CÂU TRẢ LỜI ĐÃ NỘP',
-            value: summary?.submissions,
-            note: `${summary?.awaiting_grading ?? 0} lượt đang chờ chấm`,
+            label: isPractice ? 'LƯỢT ĐÃ KẾT THÚC' : 'CÂU TRẢ LỜI ĐÃ NỘP',
+            value: isPractice
+              ? (summary?.finished ?? 0) + (summary?.expired ?? 0)
+              : summary?.submissions,
+            note: isPractice
+              ? `${summary?.submissions ?? 0} lần nộp câu trả lời`
+              : `${summary?.awaiting_grading ?? 0} bài đang chờ chấm`,
             icon: 'exam',
           },
         ].map((item) => (
@@ -172,7 +172,7 @@ export function StatisticsPage() {
             <div>
               <span>{item.label}</span>
               <strong>{item.value ?? '—'}</strong>
-              <small>{item.note}</small>
+              {item.note && <small>{item.note}</small>}
             </div>
             <span className="qx-stat-icon">
               <Icon name={item.icon} size={24} />
@@ -180,103 +180,104 @@ export function StatisticsPage() {
           </div>
         ))}
       </div>
-      <div className="qx-analytics-grid">
-        <section className="qx-panel">
-          <div className="qx-panel-heading">
-            <h2>
-              <Icon name="chart" />
-              Phân bố điểm
-            </h2>
-            <span className="qx-muted">Quy đổi thang 10</span>
-          </div>
-          <div
-            className="qx-score-chart"
-            role="img"
-            aria-label={`Phân bố điểm: ${bars.map((b) => `${b.label}: ${b.count} lượt`).join(', ')}`}
-          >
-            {bars.map((bar) => (
-              <div className="qx-score-column" key={bar.label}>
-                <strong>{bar.count}</strong>
-                <div>
-                  <span style={{ height: `${(bar.count / maximum) * 100}%` }} />
+      {!isPractice && (
+        <div className="qx-analytics-grid">
+          <section className="qx-panel">
+            <div className="qx-panel-heading">
+              <h2>
+                <Icon name="chart" />
+                Phân bố điểm
+              </h2>
+              <span
+                className="qx-muted"
+                title="Chỉ tính bài đã kết thúc và chấm xong; câu không trả lời tính 0"
+              >
+                Thang 10 · Đã nộp và chấm xong
+              </span>
+            </div>
+            {summary && !bars.some((bar) => bar.count > 0) && (
+              <p className="qx-muted">Chưa có bài đã kết thúc và chấm xong để thống kê điểm.</p>
+            )}
+            <div
+              className="qx-score-chart"
+              role="img"
+              aria-label={`Phân bố điểm: ${bars.map((b) => `${b.label}: ${b.count} lượt`).join(', ')}`}
+            >
+              {bars.map((bar) => (
+                <div className="qx-score-column" key={bar.label}>
+                  <strong>{bar.count}</strong>
+                  <div>
+                    <span style={{ height: `${(bar.count / maximum) * 100}%` }} />
+                  </div>
+                  <small>{bar.label}</small>
                 </div>
-                <small>{bar.label}</small>
-              </div>
-            ))}
-          </div>
-          <p className="qx-muted">
-            Chỉ tính lượt đã chấm đủ tất cả câu. Mỗi câu lấy bài nộp mới nhất.
-          </p>
-          <div className="qx-score-summary">
-            <span>
-              Cao nhất <b>{scoreLabel(summary?.highest_score)} / 10</b>
-            </span>
-            <span>
-              Đạt từ 5/10 <b>{summary?.passed ?? 0} lượt</b>
-            </span>
-            <span>
-              Đã kết thúc <b>{summary?.finished ?? 0}</b>
-            </span>
-            <span>
-              Hết giờ <b>{summary?.expired ?? 0}</b>
-            </span>
-          </div>
-        </section>
-        <section className="qx-panel qx-capacity-panel">
-          <h2>
-            <Icon name="activity" />
-            Kết nối thời gian thực
-          </h2>
-          <div className="qx-capacity-number">
-            <strong>{metrics.data?.connections ?? '—'}</strong>
-            <span>/ {metrics.data?.connectionLimit ?? '—'} kết nối cấu hình</span>
-          </div>
-          <dl className="qx-design-summary">
-            <div>
-              <dt>Giới hạn thí sinh trực tuyến / phòng</dt>
-              <dd>{metrics.data?.studentsPerRoomLimit ?? '—'}</dd>
+              ))}
             </div>
-            <div>
-              <dt>Số kết nối cao nhất từ lúc khởi động</dt>
-              <dd>{metrics.data?.peakConnections ?? '—'}</dd>
+            <div className="qx-score-summary">
+              <span>
+                Cao nhất <b>{scoreLabel(summary?.highest_score)} / 10</b>
+              </span>
+              <span>
+                Đạt từ 5/10 <b>{summary?.passed ?? 0} lượt</b>
+              </span>
+              <span>
+                Đã kết thúc <b>{summary?.finished ?? 0}</b>
+              </span>
+              <span>
+                Hết giờ <b>{summary?.expired ?? 0}</b>
+              </span>
             </div>
-            <div>
-              <dt>Phòng đang mở</dt>
-              <dd>
-                {summary?.openRooms ?? '—'} / {summary?.rooms ?? '—'}
-              </dd>
-            </div>
-            <div>
-              <dt>Thao tác SQL tối đa đồng thời</dt>
-              <dd>{metrics.data?.sandboxConcurrentOperations ?? '—'}</dd>
-            </div>
-            <div>
-              <dt>Kết nối chậm được ngắt để đồng bộ lại</dt>
-              <dd>{metrics.data?.slowDisconnects ?? '—'}</dd>
-            </div>
-          </dl>
-          <p className="qx-muted">
-            Các số trên là giới hạn vận hành của một máy chủ backend. Sức tải thực tế chưa được đo
-            bằng benchmark.
-          </p>
-        </section>
-      </div>
+          </section>
+        </div>
+      )}
       <section className="qx-panel qx-results-panel">
         <div className="qx-panel-heading">
           <h2>
             <Icon name="exam" />
-            Bảng điểm thí sinh
+            {isPractice ? 'Các lượt luyện tập' : 'Bảng điểm thí sinh'}
           </h2>
           <span className="qx-muted">
             {summary?.fully_graded ?? 0} đã chấm đủ · {summary?.in_progress ?? 0} đang làm
           </span>
+        </div>
+        <div className="room-results-filters">
+          <label>
+            Tìm sinh viên / lượt làm
+            <input
+              type="search"
+              placeholder="Họ tên, tài khoản hoặc mã lượt…"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value)
+                setPage(1)
+              }}
+            />
+          </label>
+          <label>
+            Trạng thái
+            <select
+              value={filter}
+              onChange={(e) => {
+                setFilter(e.target.value)
+                setPage(1)
+              }}
+            >
+              <option value="all">Tất cả lượt làm</option>
+              <option value="in_progress">Đang làm</option>
+              <option value="submitted">Đã nộp toàn bộ</option>
+              <option value="expired">Hết giờ</option>
+              <option value="graded">Đã chấm đủ</option>
+              <option value="awaiting">Chờ chấm / chấm một phần</option>
+            </select>
+          </label>
+          <span>{scores.data?.total ?? 0} lượt phù hợp</span>
         </div>
         {scores.isPending ? (
           <div className="qx-empty compact" role="status">
             Đang tải bảng điểm…
           </div>
         ) : !scores.data?.entries.length ? (
-          <div className="qx-empty compact">Chưa có lượt làm bài trong phạm vi này.</div>
+          <div className="qx-empty compact">Không có lượt làm phù hợp.</div>
         ) : (
           <div className="qx-attempts-scroll">
             <table className="qx-attempts-table">
@@ -287,8 +288,9 @@ export function StatisticsPage() {
                   <th>Trạng thái</th>
                   <th>Đã chấm</th>
                   <th>Điểm</th>
-                  <th>Thang 10 / Hạng</th>
-                  <th>Bài nộp</th>
+                  {!isPractice && <th>Thang 10 / Hạng</th>}
+                  <th>Câu đã nộp</th>
+                  <th>Bài làm</th>
                 </tr>
               </thead>
               <tbody>
@@ -299,7 +301,11 @@ export function StatisticsPage() {
                       <small className="qx-cell-note">{entry.username}</small>
                     </td>
                     <td>
-                      <Link to={`/workspace/rooms/${entry.roomId}`}>{entry.roomName}</Link>
+                      <Link
+                        to={`/workspace/rooms/${entry.roomId}?view=answers&attempt=${entry.attemptId}`}
+                      >
+                        {entry.roomName}
+                      </Link>
                       <small className="qx-cell-note">
                         Lượt #{entry.attemptId} · {dateLabel(entry.startedAt)}
                       </small>
@@ -312,20 +318,45 @@ export function StatisticsPage() {
                       </span>
                     </td>
                     <td>
-                      {entry.gradedQuestions}/{entry.questionCount}
-                      <small className="qx-cell-note">{gradeLabels[entry.gradeStatus]}</small>
+                      {entry.completed && entry.gradeStatus === 'graded'
+                        ? entry.questionCount
+                        : entry.gradedQuestions}
+                      /{entry.questionCount}
+                      <small className="qx-cell-note">
+                        {entry.completed && entry.gradeStatus === 'graded'
+                          ? 'Đã chấm xong'
+                          : gradeLabels[entry.gradeStatus]}
+                      </small>
                     </td>
                     <td>
                       {entry.score === null
                         ? 'Chờ chấm'
                         : `${scoreLabel(entry.score)} / ${entry.maxScore}`}
                     </td>
+                    {!isPractice && (
+                      <td>
+                        {entry.gradeStatus === 'graded'
+                          ? `${scoreLabel(entry.scoreOutOf10)} · ${entry.rank ? `#${entry.rank}` : '—'}`
+                          : '—'}
+                      </td>
+                    )}
                     <td>
-                      {entry.gradeStatus === 'graded'
-                        ? `${scoreLabel(entry.scoreOutOf10)} · ${entry.rank ? `#${entry.rank}` : '—'}`
-                        : '—'}
+                      {entry.answeredQuestions}/{entry.questionCount}
+                      <small className="qx-cell-note">
+                        {entry.submissionCount} lần nộp
+                        {entry.completed && entry.unansweredQuestions
+                          ? ` · ${entry.unansweredQuestions} câu bỏ trống`
+                          : ''}
+                      </small>
                     </td>
-                    <td>{entry.submissionCount}</td>
+                    <td>
+                      <Link
+                        className="qx-btn"
+                        to={`/workspace/rooms/${entry.roomId}?view=answers&attempt=${entry.attemptId}`}
+                      >
+                        Xem bài làm
+                      </Link>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -338,9 +369,8 @@ export function StatisticsPage() {
         <div className="qx-panel-heading">
           <h2>
             <Icon name="clock" />
-            Hoạt động trong hệ thống
+            Hoạt động trong phòng
           </h2>
-          <span className="qx-muted">Lịch sử đã lưu, mới nhất trước</span>
         </div>
         {activities.isPending ? (
           <div className="qx-empty compact" role="status">
@@ -384,6 +414,6 @@ export function StatisticsPage() {
           onChange={setActivityPage}
         />
       </section>
-    </>
+    </div>
   )
 }
