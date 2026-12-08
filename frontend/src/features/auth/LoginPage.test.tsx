@@ -8,7 +8,7 @@ import { clearSession, getSession } from './session'
 
 vi.mock('./api', async (importOriginal) => {
   const original = await importOriginal<typeof import('./api')>()
-  return { ...original, authApi: { login: vi.fn(), me: vi.fn() } }
+  return { ...original, authApi: { login: vi.fn(), me: vi.fn(), forgotPassword: vi.fn() } }
 })
 
 const student = {
@@ -146,4 +146,53 @@ test('bỏ trống thì báo lỗi, không gọi API', () => {
   fireEvent.click(screen.getByRole('button', { name: /Đăng nhập hệ thống QueryX/ }))
   expect(screen.getByRole('alert')).toHaveTextContent('Vui lòng nhập đầy đủ')
   expect(authApi.login).not.toHaveBeenCalled()
+})
+
+describe('quên mật khẩu', () => {
+  beforeEach(() => {
+    vi.mocked(authApi.forgotPassword).mockReset()
+  })
+
+  function openForgot() {
+    fireEvent.click(screen.getByRole('button', { name: 'Quên thông tin truy cập?' }))
+    return screen.findByRole('textbox', { name: 'Tên đăng nhập' })
+  }
+
+  test('gửi tên đăng nhập đang nhập sẵn và báo đã gửi', async () => {
+    vi.mocked(authApi.forgotPassword).mockResolvedValue({
+      detail: 'Đã gửi mật khẩu mới tới ng***@gmail.com',
+    })
+    renderLogin()
+    fireEvent.change(screen.getByLabelText(/Tên đăng nhập/), { target: { value: ' 20213342 ' } })
+    expect(await openForgot()).toHaveValue('20213342')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi mật khẩu mới' }))
+    await waitFor(() => expect(authApi.forgotPassword).toHaveBeenCalledWith('20213342'))
+    expect(await screen.findByText('Đã gửi mật khẩu mới tới ng***@gmail.com')).toBeInTheDocument()
+  })
+
+  test('bắt buộc nhập tên đăng nhập', async () => {
+    renderLogin()
+    await openForgot()
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi mật khẩu mới' }))
+    expect(await screen.findByText('Nhập tên đăng nhập.')).toBeInTheDocument()
+    expect(authApi.forgotPassword).not.toHaveBeenCalled()
+  })
+
+  test('tên đăng nhập không tồn tại thì báo lỗi ngay dưới ô nhập', async () => {
+    vi.mocked(authApi.forgotPassword).mockRejectedValue(
+      new AxiosError('Not Found', '404', undefined, undefined, {
+        status: 404,
+        statusText: 'Not Found',
+        headers: {},
+        config: { headers: new AxiosHeaders() },
+        data: { detail: 'Tên đăng nhập không tồn tại' },
+      }),
+    )
+    renderLogin()
+    fireEvent.change(await openForgot(), { target: { value: 'khong-co' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi mật khẩu mới' }))
+    expect(await screen.findByText('Tên đăng nhập không tồn tại')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Gửi mật khẩu mới' })).toBeInTheDocument()
+  })
 })
