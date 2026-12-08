@@ -7,7 +7,9 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.modules.lectures import service
+from app.modules.lectures.ai_quiz import router as ai_router
 from app.modules.lectures.drive import router as drive_router
+from app.modules.lectures.manage import router as manage_router
 from app.modules.lectures.revision_sessions import router as sessions_router
 from app.modules.lectures.schemas import (
     ChapterDetail,
@@ -61,3 +63,7 @@ def chapter_questions(chapter_id: int, db: Db, limit: Annotated[int, Query(ge=1,
 router.include_router(drive_router)
 # Log phiên ôn tập trắc nghiệm cho admin (bảng session_revisions, xem revision_sessions.py)
 router.include_router(sessions_router)
+# AI tạo đề trắc nghiệm từ nội dung slide của chương (Gemini, xem ai_quiz.py)
+router.include_router(ai_router)
+# Giáo viên / admin quản lý bài giảng, chương, slide, câu hỏi trắc nghiệm (manage.py)
+router.include_router(manage_router)

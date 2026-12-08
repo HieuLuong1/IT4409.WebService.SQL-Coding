@@ -40,7 +40,6 @@ export function CourseRoadmapPage() {
   const allChapters = lectures.flatMap((l) => l.chapters)
   const slides = allChapters.reduce((sum, c) => sum + c.slideCount, 0)
   const questions = allChapters.reduce((sum, c) => sum + c.questionCount, 0)
-  const first = allChapters.find((c) => c.firstSlideId != null)
   const orders = [...new Set(allChapters.map((c) => c.order))].sort((a, b) => a - b)
 
   // Lọc theo bài giảng / thứ tự chương / từ khoá trước, rồi mới đếm theo trạng thái cho các tab
@@ -59,20 +58,6 @@ export function CourseRoadmapPage() {
         <div className="qc-head-top">
           <div className="qc-title">
             <h1>Bài giảng</h1>
-          </div>
-          <div className="qc-head-actions">
-            <Link className="rm-btn soft" to="/workspace/quiz">
-              Ôn tập trắc nghiệm
-            </Link>
-            {first && (
-              <Link
-                className="rm-btn primary"
-                to={`/workspace/lectures/slides/${first.firstSlideId}`}
-              >
-                <Icon name="play" />
-                Bắt đầu học
-              </Link>
-            )}
           </div>
         </div>
       </div>

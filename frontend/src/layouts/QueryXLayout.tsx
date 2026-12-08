@@ -16,11 +16,23 @@ import type { RoomDesign, RoomMode } from '@/features/rooms/design'
 import './queryx.css'
 
 type EditorState = { room: Room; step: number; mode?: RoomMode } | null
-const navigation = [
+const navigation: {
+  to: string
+  label: string
+  icon: string
+  end?: boolean
+  manageLabel?: string
+}[] = [
   { to: '/workspace', label: 'Phòng học', icon: 'grid', end: true },
   { to: '/workspace/resources', label: 'DB & Câu hỏi', icon: 'database' },
   { to: '/workspace/lectures', label: 'Bài giảng', icon: 'play' },
-  { to: '/workspace/quiz', label: 'Ôn tập trắc nghiệm', icon: 'check' },
+  // Giáo viên: màn này là ngân hàng câu hỏi trắc nghiệm (xem RoleEntries.tsx)
+  {
+    to: '/workspace/quiz',
+    label: 'Ôn tập trắc nghiệm',
+    manageLabel: 'Câu hỏi trắc nghiệm',
+    icon: 'check',
+  },
   { to: '/workspace/quiz-sessions', label: 'Log ôn tập', icon: 'clock' },
 ]
 
@@ -253,7 +265,9 @@ export function QueryXLayout() {
                 }}
               >
                 <Icon name={item.icon} />
-                {item.label}
+                {session?.user.role === 'teacher' && item.manageLabel
+                  ? item.manageLabel
+                  : item.label}
               </NavLink>
             ))}
         </nav>

@@ -5,6 +5,7 @@ import { Icon } from '@/components/queryx/Icon'
 import { apiError } from '@/features/rooms/model'
 import { useLectures } from '@/features/review/api'
 import type { ChapterSummary, Lecture } from '@/features/review/api'
+import { QuizModeModal } from '@/features/review/components/QuizModeModal'
 import '@/features/review/review.css'
 import '@/features/content/catalog.css'
 
@@ -22,13 +23,14 @@ export function QuizChaptersPage() {
   const [lectureId, setLectureId] = useState('all')
   const [order, setOrder] = useState('all')
   const [status, setStatus] = useState<Status>('all')
+  // Chương vừa bấm "Bắt đầu làm" -> mở popup chọn loại đề
+  const [picking, setPicking] = useState<ChapterSummary | null>(null)
 
   const lectures = data ?? []
   const allChapters = lectures.flatMap((l) => l.chapters)
   const orders = [...new Set(allChapters.map((c) => c.order))].sort((a, b) => a - b)
   const bank = allChapters.reduce((sum, c) => sum + c.questionCount, 0)
   const ready = allChapters.filter((c) => c.questionCount > 0)
-  const first = ready[0]
   const query = plain(search.trim())
 
   // Lọc theo bài giảng / chương / từ khoá trước, rồi đếm theo trạng thái cho các tab
@@ -49,17 +51,6 @@ export function QuizChaptersPage() {
         <div className="qc-head-top">
           <div className="qc-title">
             <h1>Ôn tập trắc nghiệm</h1>
-          </div>
-          <div className="qc-head-actions">
-            <Link className="rm-btn soft" to="/workspace/lectures">
-              Về bài giảng
-            </Link>
-            {first && (
-              <Link className="rm-btn primary" to={`/workspace/quiz/${first.id}`}>
-                <Icon name="play" />
-                Bắt đầu ôn tập
-              </Link>
-            )}
           </div>
         </div>
       </div>
@@ -165,7 +156,12 @@ export function QuizChaptersPage() {
                 <div className="qx-panel qx-empty">Không có chương nào khớp bộ lọc.</div>
               )}
               {shownLectures.map((lecture) => (
-                <LectureGroup key={lecture.id} lecture={lecture} matches={matches} />
+                <LectureGroup
+                  key={lecture.id}
+                  lecture={lecture}
+                  matches={matches}
+                  onStart={setPicking}
+                />
               ))}
             </div>
 
@@ -176,7 +172,10 @@ export function QuizChaptersPage() {
                   <strong>Cách ôn tập</strong>
                 </div>
                 <ul>
-                  <li>Chọn một chương rồi bấm “Bắt đầu làm”.</li>
+                  <li>
+                    Chọn một chương rồi bấm “Bắt đầu làm”, sau đó chọn đề từ ngân hàng câu hỏi hoặc
+                    đề do AI tạo từ slide của chương.
+                  </li>
                   <li>Mỗi lượt gồm 5 câu hỏi ngẫu nhiên, mỗi lần làm sẽ ra bộ câu khác nhau.</li>
                   <li>Trả lời xong từng câu sẽ có đáp án đúng và phần giải thích.</li>
                   <li>Kết quả không tính điểm và không được lưu lại.</li>
@@ -196,6 +195,7 @@ export function QuizChaptersPage() {
           </div>
         </section>
       )}
+      <QuizModeModal chapter={picking} onClose={() => setPicking(null)} />
     </div>
   )
 }
@@ -203,9 +203,11 @@ export function QuizChaptersPage() {
 function LectureGroup({
   lecture,
   matches,
+  onStart,
 }: {
   lecture: Lecture
   matches: (c: ChapterSummary) => boolean
+  onStart: (chapter: ChapterSummary) => void
 }) {
   const chapters = lecture.chapters.filter(matches)
   if (chapters.length === 0) return null
@@ -213,14 +215,22 @@ function LectureGroup({
     <section className="qz-group">
       <h2>{lecture.title}</h2>
       {chapters.map((chapter) => (
-        <ChapterBlock key={chapter.id} chapter={chapter} />
+        <ChapterBlock key={chapter.id} chapter={chapter} onStart={onStart} />
       ))}
     </section>
   )
 }
 
-function ChapterBlock({ chapter }: { chapter: ChapterSummary }) {
+function ChapterBlock({
+  chapter,
+  onStart,
+}: {
+  chapter: ChapterSummary
+  onStart: (chapter: ChapterSummary) => void
+}) {
   const has = chapter.questionCount > 0
+  // Không có câu trong ngân hàng nhưng có slide thì vẫn làm được đề AI
+  const canStart = has || chapter.firstSlideId != null
   return (
     <article className={`qz-chapter ${has ? '' : 'muted'}`}>
       <header className="qz-chapter-head">
@@ -251,11 +261,11 @@ function ChapterBlock({ chapter }: { chapter: ChapterSummary }) {
               : 'Giảng viên chưa thêm câu hỏi cho chương này'}
           </p>
         </div>
-        {has ? (
-          <Link className="rm-btn primary sm" to={`/workspace/quiz/${chapter.id}`}>
+        {canStart ? (
+          <button type="button" className="rm-btn primary sm" onClick={() => onStart(chapter)}>
             Bắt đầu làm
             <Icon name="arrow" size={14} />
-          </Link>
+          </button>
         ) : (
           <span className="rm-btn soft sm disabled">Chưa có câu hỏi</span>
         )}
