@@ -7,8 +7,7 @@ from uuid import uuid4
 
 import pytest
 from sqlalchemy import text
-
-from test_workspace import auth, workspace_client  # noqa: F401
+from test_workspace import auth, workspace_client  # noqa: F401, F811
 
 pytestmark = pytest.mark.skipif(
     os.getenv("WORKSPACE_INTEGRATION") != "1", reason="Needs local Docker PostgreSQL"
@@ -55,8 +54,10 @@ def make_database(client):
             databaseName="t_flow_" + uuid4().hex[:12],
             note="Temporary teacher audit",
             ddl="CREATE TABLE departments(id integer PRIMARY KEY,name text NOT NULL);"
-            "CREATE TABLE students(id integer PRIMARY KEY,name text,department_id int REFERENCES departments);"
-            "CREATE TABLE enrollments(id integer PRIMARY KEY,student_id int REFERENCES students,course text);",
+            "CREATE TABLE students(id integer PRIMARY KEY,name text,"
+            "department_id int REFERENCES departments);"
+            "CREATE TABLE enrollments(id integer PRIMARY KEY,"
+            "student_id int REFERENCES students,course text);",
             seed="INSERT INTO departments SELECT i,'Khoa '||i FROM generate_series(1,30) i;"
             "INSERT INTO students VALUES(1,'Sinh viên gốc',1)",
         ),
@@ -76,7 +77,8 @@ def teacher_bank(workspace_client):
         client,
         database,
         4,
-        "SELECT s.id,s.name,e.course FROM students s JOIN enrollments e ON e.student_id=s.id WHERE s.id=999",
+        "SELECT s.id,s.name,e.course FROM students s "
+        "JOIN enrollments e ON e.student_id=s.id WHERE s.id=999",
         [q2, q3],
     )
     q5 = add_question(client, database, 5, "SELECT count(*) AS total FROM departments")
