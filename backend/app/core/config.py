@@ -39,6 +39,15 @@ class Settings(BaseSettings):
     smtp_starttls: bool = True
     smtp_timeout_seconds: int = Field(default=10, ge=1, le=60)
     frontend_url: str = "http://localhost:5173"  # đường dẫn đăng nhập ghi trong email
+    # "Quên mật khẩu" ở trang đăng nhập: mỗi tên đăng nhập chỉ được yêu cầu 1 lần / khoảng này
+    forgot_password_cooldown_seconds: int = Field(default=300, ge=0, le=86_400)
+
+    # AI tạo câu hỏi trắc nghiệm ôn tập từ slide (Google Gemini). Trống key thì tắt tính năng AI.
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-3.8-flash"
+    # Model dự phòng khi model chính quá tải / không có (cách nhau dấu phẩy, có thể để trống)
+    gemini_fallback_models: str = "gemini-3.5-flash,gemini-3.5-flash-lite"
+    ai_daily_limit: int = Field(default=3, ge=0, le=1000)  # số lần sinh viên tạo đề AI mỗi ngày
 
     @property
     def smtp_configured(self) -> bool:

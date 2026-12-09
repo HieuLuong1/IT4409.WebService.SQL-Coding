@@ -4,6 +4,11 @@
 - session_revision_questions(session_id, question_id, question_order): các câu của phiên
 
 KHÔNG lưu điểm hay đáp án đã chọn (ôn tập không phải bài thi). Admin xem log để quản lý.
+
+Không thêm cột trạng thái, chỉ dùng end_at theo quy ước:
+- end_at IS NULL          -> đang làm (hoặc bỏ dở nếu đã có phiên mới hơn / quá IDLE_MINUTES phút)
+- end_at = start_at       -> bỏ dở: sinh viên rời trang khi chưa xem kết quả (/abandon)
+- end_at > start_at       -> hoàn thành: sinh viên đã xem kết quả (/end)
 """
 
 from datetime import datetime
@@ -22,14 +27,21 @@ from app.modules.workspace.service import rows
 router = APIRouter()
 Db = Annotated[Session, Depends(get_db)]
 
-# Phiên chưa kết thúc mà đã bắt đầu quá lâu thì coi là bỏ dở
+# Phiên chưa kết thúc được coi là bỏ dở khi:
+#   - sinh viên đó đã bắt đầu một phiên khác sau nó (bấm "Làm đợt mới", sang chương khác...), hoặc
+#   - đã bắt đầu quá IDLE_MINUTES phút mà vẫn chưa xem kết quả
 IDLE_MINUTES = 30
 
 # Cột TIMESTAMP (không múi giờ) lưu theo giờ của database -> đổi sang TIMESTAMPTZ khi đọc ra
 TZ = "current_setting('TimeZone')"
 STATE_SQL = f"""
-    CASE WHEN s.end_at IS NOT NULL THEN 'finished'
-         WHEN s.start_at > LOCALTIMESTAMP - interval '{IDLE_MINUTES} minutes' THEN 'in_progress'
+    CASE WHEN s.end_at = s.start_at THEN 'abandoned'
+         WHEN s.end_at IS NOT NULL THEN 'finished'
+         WHEN s.start_at > LOCALTIMESTAMP - interval '{IDLE_MINUTES} minutes'
+              AND NOT EXISTS (
+                  SELECT 1 FROM session_revisions later
+                  WHERE later.user_id = s.user_id AND later.session_id > s.session_id
+              ) THEN 'in_progress'
          ELSE 'abandoned' END
 """
 
@@ -116,26 +128,42 @@ def start_session(data: SessionStart, db: Db, user: CurrentUser):
     return run(db, action)
 
 
+def _close_session(db: Session, session_id: int, user_id: int, end_expr: str) -> None:
+    """Ghi end_at cho phiên của chính sinh viên đó, chỉ ghi lần đầu."""
+    found = rows(db, "SELECT user_id FROM session_revisions WHERE session_id=:id", id=session_id)
+    if not found:
+        raise HTTPException(404, "Không tìm thấy phiên ôn tập.")
+    if found[0]["user_id"] != user_id:
+        raise HTTPException(403, "Đây không phải phiên ôn tập của bạn.")
+    db.execute(
+        text(
+            f"UPDATE session_revisions SET end_at = {end_expr} "
+            "WHERE session_id=:id AND end_at IS NULL"
+        ),
+        {"id": session_id},
+    )
+    db.commit()
+
+
 @router.post("/revision-sessions/{session_id}/end", status_code=status.HTTP_204_NO_CONTENT)
 def end_session(session_id: int, db: Db, user: CurrentUser):
-    """Sinh viên làm xong đợt và xem kết quả: ghi end_at. Chỉ chủ phiên, chỉ ghi lần đầu."""
+    """Sinh viên làm xong đợt và xem kết quả: end_at = giờ hiện tại."""
 
     def action():
-        found = rows(
-            db, "SELECT user_id FROM session_revisions WHERE session_id=:id", id=session_id
+        # GREATEST: phòng trường hợp hiếm end_at trùng start_at (sẽ bị hiểu nhầm là bỏ dở)
+        _close_session(
+            db, session_id, user.user_id, "GREATEST(LOCALTIMESTAMP, start_at + interval '1 ms')"
         )
-        if not found:
-            raise HTTPException(404, "Không tìm thấy phiên ôn tập.")
-        if found[0]["user_id"] != user.user_id:
-            raise HTTPException(403, "Đây không phải phiên ôn tập của bạn.")
-        db.execute(
-            text(
-                "UPDATE session_revisions SET end_at = LOCALTIMESTAMP "
-                "WHERE session_id=:id AND end_at IS NULL"
-            ),
-            {"id": session_id},
-        )
-        db.commit()
+
+    run(db, action)
+
+
+@router.post("/revision-sessions/{session_id}/abandon", status_code=status.HTTP_204_NO_CONTENT)
+def abandon_session(session_id: int, db: Db, user: CurrentUser):
+    """Rời trang / làm đợt mới khi chưa xem kết quả: đánh dấu bỏ dở (end_at = start_at)."""
+
+    def action():
+        _close_session(db, session_id, user.user_id, "start_at")
 
     run(db, action)
 
@@ -213,9 +241,10 @@ def list_sessions(
                     "questionCount": len(questions.get(r["session_id"], [])),
                     "questions": questions.get(r["session_id"], []),
                     "startedAt": start,
-                    "endedAt": end,
+                    # Phiên bỏ dở (end_at = start_at) không có giờ kết thúc / thời lượng
+                    "endedAt": end if r["state"] == "finished" else None,
                     "durationSeconds": int((end - start).total_seconds())
-                    if start and end
+                    if start and end and r["state"] == "finished"
                     else None,
                     "status": r["state"],
                 }

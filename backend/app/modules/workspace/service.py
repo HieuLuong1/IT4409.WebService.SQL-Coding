@@ -123,13 +123,13 @@ def list_rooms(db, room_id=None, user=None):
                     dict(
                         id=str(d["database_id"]),
                         databaseName=d["database_name"],
-                        note=unpack(d["note"], "database.v1")[0],
+                        note=unpack(d["note"], "database.v1")[0] if can_read else "",
                         **database_creator(
                             d, user.user_id if teacher and user is not None else None
                         ),
                     )
                     for d in databases
-                    if can_read
+                    if can_read or r["visibility"] == "public"
                 ],
                 questions=[
                     serialize_question(q, teacher)
@@ -403,10 +403,10 @@ def join_room(db, room_id, data):
         raise HTTPException(409, "Phòng chưa mở.")
     if room["start_time"] and current < room["start_time"]:
         raise HTTPException(409, "Chưa đến giờ bắt đầu phòng thi.")
-    database_id = data.databaseId or room["database_id"]
+    database_id = room["database_id"]
     if not database_id:
-        raise HTTPException(409, "Chọn DB mẫu để bắt đầu lượt làm.")
-    if room["database_id"] is not None and database_id != room["database_id"]:
+        raise HTTPException(409, "Giảng viên chưa gán database cho phòng.")
+    if data.databaseId is not None and data.databaseId != database_id:
         raise HTTPException(400, "Phòng đang sử dụng DB mẫu khác.")
     template = database_record(db, database_id)
     repo.lock_definition(db, database_id)
@@ -491,6 +491,8 @@ def get_attempt(db, attempt_id, user_id, *, teacher=False):
     a = attempt_record(db, attempt_id, user_id)
     room = room_record(db, a["room_id"])
     state = timing.state(room, a, timing.now(db))
+    database_id = a["database_id"]
+    database = repo.database(db, database_id) if database_id else None
     return serialize_dates(
         db,
         dict(
@@ -501,7 +503,8 @@ def get_attempt(db, attempt_id, user_id, *, teacher=False):
             definitionSaved=repo.complete_attempt_definition(db, attempt_id),
             roomId=str(a["room_id"]),
             userId=str(user_id),
-            databaseId=str(a["database_id"]) if a["database_id"] else "",
+            databaseId=str(database_id) if database_id else "",
+            databaseName=database["database_name"] if database else None,
             status="active" if state == "in_progress" else "finished",
             state=state,
             sandboxDbName=a["sandbox_db_name"],

@@ -1,0 +1,155 @@
+/* Nút tên + avatar trên thanh trên cùng (QueryXLayout, AdminLayout) */
+.qx-profile-trigger {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: -4px -6px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: right;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.qx-profile-trigger:hover:not(:disabled) {
+  background: #f8f4f5;
+}
+.qx-profile-trigger:hover:not(:disabled) .qx-avatar {
+  border-color: #ae1830;
+}
+.qx-profile-trigger:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.qx-profile-trigger:disabled {
+  cursor: default;
+}
+.qx-profile-trigger .qx-avatar {
+  transition: border-color 0.15s;
+}
+@media (max-width: 760px) {
+  .qx-profile-trigger > div {
+    display: none;
+  }
+}
+
+/* ---------- Popup thông tin tài khoản (render ngoài .qx-app) ---------- */
+.qx-account-modal .ant-modal-title {
+  font-weight: 650;
+}
+.qx-account-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 8px 0 18px;
+  padding: 14px 16px;
+  border: 1px solid #f0d5df;
+  border-radius: var(--radius-panel);
+  background: #fdf7f9;
+}
+.qx-account-head > div {
+  flex: 1;
+  min-width: 0;
+}
+.qx-account-head strong {
+  display: block;
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--color-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.qx-account-head > div > span {
+  display: block;
+  font-size: 13px;
+  color: var(--color-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.qx-avatar.qx-avatar-lg {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: #f8e8ed;
+  color: #ae1830;
+  border: 1px solid #f0d5df;
+  font-size: 17px;
+  font-weight: 650;
+}
+.qx-account-role {
+  flex-shrink: 0;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: #fef2f2;
+  color: var(--color-primary);
+}
+.qx-account-role.teacher {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+.qx-account-role.student {
+  background: #f0fdf4;
+  color: #15803d;
+}
+
+.qx-account-info {
+  margin: 0;
+  display: grid;
+  gap: 0;
+}
+.qx-account-info > div {
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  gap: 12px;
+  padding: 10px 2px;
+  border-bottom: 1px solid var(--color-line);
+}
+.qx-account-info > div:last-child {
+  border-bottom: 0;
+}
+.qx-account-info dt {
+  font-size: 13px;
+  color: var(--color-muted);
+}
+.qx-account-info dd {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-ink);
+  word-break: break-word;
+}
+
+.qx-account-password .ant-form-item {
+  margin-bottom: 16px;
+}
+.qx-account-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid #fecaca;
+  border-radius: var(--radius-control);
+  background: #fef2f2;
+  color: var(--color-primary);
+  font-size: 13px;
+}
+
+@media (max-width: 480px) {
+  .qx-account-info > div {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+  .qx-account-head {
+    flex-wrap: wrap;
+  }
+}

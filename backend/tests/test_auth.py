@@ -219,3 +219,68 @@ def test_websocket_auth_rejected(ws_client, make_user, login, username, message,
         with pytest.raises(WebSocketDisconnect) as exc:
             ws.receive_json()
         assert exc.value.code == code
+
+
+# --- Quên mật khẩu (trang đăng nhập) ----------------------------------------------------------
+
+
+def post_forgot(client, username: str):
+    return client.post(f"{API}/auth/forgot-password", json={"username": username})
+
+
+def test_forgot_password_emails_new_password(client, make_user, login, outbox):
+    make_user("20215101", email="sv5101@hust.vn", full_name="Nguyễn Văn Quên")
+    response = post_forgot(client, " 20215101 ")
+    assert response.status_code == 200
+    assert response.json()["detail"] == "Đã gửi mật khẩu mới tới sv***@hust.vn"
+
+    mail = outbox.sent[-1]
+    assert mail["to"] == "sv5101@hust.vn"
+    assert mail["reason"] == "forgot"
+    new_password = mail["password"]
+    assert post_login(client, username="20215101").status_code == 401
+    assert login("20215101", new_password)["user"]["username"] == "20215101"
+
+
+def test_forgot_password_unknown_username(client, outbox):
+    response = post_forgot(client, "khong-ton-tai")
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Tên đăng nhập không tồn tại"
+    assert outbox.sent == []
+
+
+def test_forgot_password_requires_email(client, make_user, outbox):
+    make_user("sv5102")  # chưa có email
+    response = post_forgot(client, "sv5102")
+    assert response.status_code == 400
+    assert "chưa có email" in response.json()["detail"]
+    assert outbox.sent == []
+    assert post_login(client, username="sv5102").status_code == 200  # mật khẩu cũ giữ nguyên
+
+
+def test_forgot_password_cooldown_per_username(client, make_user, outbox):
+    make_user("sv5103", email="sv5103@hust.vn")
+    assert post_forgot(client, "sv5103").status_code == 200
+    again = post_forgot(client, "SV5103")
+    assert again.status_code == 429
+    assert int(again.headers["Retry-After"]) > 0
+    assert len(outbox.sent) == 1
+
+
+def test_forgot_password_keeps_old_password_when_email_fails(client, make_user, outbox):
+    make_user("sv5104", email="fail5104@hust.vn")
+    outbox.refuse.add("fail5104@hust.vn")
+    response = post_forgot(client, "sv5104")
+    assert response.status_code == 503
+    assert post_login(client, username="sv5104").status_code == 200
+    # Gửi lỗi không tính vào giới hạn: sửa xong email server có thể thử lại ngay
+    outbox.refuse.clear()
+    assert post_forgot(client, "sv5104").status_code == 200
+    assert outbox.sent[-1]["username"] == "sv5104"
+
+
+def test_forgot_password_when_smtp_not_configured(client, make_user, outbox):
+    make_user("sv5105", email="sv5105@hust.vn")
+    outbox.configured = False
+    assert post_forgot(client, "sv5105").status_code == 503
+    assert post_login(client, username="sv5105").status_code == 200

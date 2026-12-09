@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link, useParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
 import { Icon } from '@/components/queryx/Icon'
 import { apiError } from '@/features/rooms/model'
 import { lectureApi, revisionSessionApi } from '@/features/review/api'
@@ -14,17 +14,21 @@ const clock = (s: number) => `${pad(Math.floor(s / 60))}:${pad(s % 60)}`
 /** Trắc nghiệm — màn 2: làm lần lượt các câu hỏi ngẫu nhiên của một chương. */
 export function ChapterQuizPage() {
   const chapterId = Number(useParams().chapterId)
+  // ?mode=ai: đề do AI tạo từ slide của chương; mặc định: rút ngẫu nhiên từ ngân hàng câu hỏi
+  const ai = useSearchParams()[0].get('mode') === 'ai'
   const [round, setRound] = useState(0) // đổi số này để lấy đợt câu hỏi mới
   const [index, setIndex] = useState(0)
   // results[i] = true/false khi câu i đã trả lời, undefined khi chưa làm
   const [results, setResults] = useState<boolean[]>([])
   const [elapsed, setElapsed] = useState(0)
-  const { data, isLoading, error } = useQuery({
-    queryKey: ['chapter-quiz', chapterId, round],
-    queryFn: () => lectureApi.quiz(chapterId, QUIZ_SIZE),
+  const { data, isLoading, error, refetch, isFetching } = useQuery({
+    queryKey: ['chapter-quiz', chapterId, ai ? 'ai' : 'bank', round],
+    queryFn: () =>
+      ai ? lectureApi.aiQuiz(chapterId, QUIZ_SIZE) : lectureApi.quiz(chapterId, QUIZ_SIZE),
     enabled: Number.isInteger(chapterId),
     staleTime: Infinity,
     refetchOnWindowFocus: false,
+    retry: ai ? false : 3, // gọi AI tốn thời gian/lượt dùng: lỗi thì để người dùng tự thử lại
   })
 
   const total = data?.questions.length ?? 0
@@ -38,26 +42,57 @@ export function ChapterQuizPage() {
   // Log phiên ôn tập cho admin (bảng session_revisions): mỗi đợt câu hỏi = 1 phiên,
   // lưu danh sách câu + giờ bắt đầu/kết thúc. Không lưu điểm hay đáp án đã chọn.
   // Lỗi ghi log không được làm hỏng việc ôn tập nên bỏ qua.
-  const session = useRef<{ round: number; id: Promise<number | null> } | null>(null)
+  type LogSession = { round: number; id: Promise<number | null>; closed: boolean }
+  const session = useRef<LogSession | null>(null)
   useEffect(() => {
     if (!data || data.questions.length === 0 || session.current?.round === round) return
     session.current = {
       round,
-      id: revisionSessionApi
-        .start(
-          chapterId,
-          data.questions.map((q) => q.id),
-        )
-        .then((r) => r.id)
-        .catch(() => null),
+      closed: false,
+      // Đề AI: backend đã tạo phiên khi sinh đề (để đếm lượt AI/ngày) -> dùng luôn phiên đó
+      id: data.sessionId
+        ? Promise.resolve(data.sessionId)
+        : revisionSessionApi
+            .start(
+              chapterId,
+              data.questions.map((q) => q.id),
+            )
+            .then((r) => r.id)
+            .catch(() => null),
     }
   }, [data, round, chapterId])
+
+  // Xem kết quả = hoàn thành (ghi end_at)
   useEffect(() => {
-    if (!finished) return
-    void session.current?.id.then((id) => {
+    const current = session.current
+    if (!finished || !current || current.closed) return
+    current.closed = true
+    void current.id.then((id) => {
       if (id) revisionSessionApi.end(id).catch(() => {})
     })
   }, [finished])
+
+  // Rời đợt khi chưa xem kết quả = bỏ dở: sang trang khác trong web, bấm "Làm đợt mới",
+  // tải lại hoặc đóng tab.
+  const pendingAbandon = useRef<{ round: number; timer: number } | null>(null)
+  useEffect(() => {
+    const abandon = (current: LogSession | null) => {
+      if (!current || current.closed) return
+      current.closed = true
+      void current.id.then((id) => {
+        if (id) revisionSessionApi.abandon(id)
+      })
+    }
+    // React StrictMode (dev) tháo rồi gắn lại effect ngay với cùng round: huỷ lần bỏ dở vừa hẹn
+    if (pendingAbandon.current?.round === round) clearTimeout(pendingAbandon.current.timer)
+    const onPageHide = () => abandon(session.current)
+    window.addEventListener('pagehide', onPageHide)
+    return () => {
+      window.removeEventListener('pagehide', onPageHide)
+      const current = session.current // phiên của đợt đang rời đi
+      pendingAbandon.current = { round, timer: window.setTimeout(() => abandon(current), 0) }
+    }
+  }, [round])
 
   // Đồng hồ tự do: chạy khi đang làm bài, dừng khi xem kết quả
   useEffect(() => {
@@ -139,14 +174,39 @@ export function ChapterQuizPage() {
           <div>
             <h2>
               <span className="qx-heading-line" />
-              {data ? data.chapter.title : 'Đang tải…'}
+              {data ? data.chapter.title : error && !isFetching ? 'Chưa tạo được đề' : 'Đang tải…'}
             </h2>
-            {data && <p>{data.chapter.lectureTitle}</p>}
+            {data && (
+              <p>
+                {data.chapter.lectureTitle} ·{' '}
+                {ai ? 'Đề do AI tạo từ nội dung slide' : 'Câu hỏi từ ngân hàng của chương'}
+              </p>
+            )}
           </div>
         </div>
 
-        {isLoading && <div className="qx-panel qx-empty">Đang tải câu hỏi…</div>}
-        {error && <div className="qx-alert error">{apiError(error)}</div>}
+        {isFetching && !data && (
+          <div className="qx-panel qx-empty">
+            {ai
+              ? 'AI đang đọc slide và soạn đề, thường mất khoảng 10–60 giây…'
+              : 'Đang tải câu hỏi…'}
+          </div>
+        )}
+        {error && !isFetching && (
+          <div className="qx-alert error qc-error">
+            <span>{apiError(error)}</span>
+            {ai && (
+              <span className="qc-error-actions">
+                <button type="button" className="rm-btn soft sm" onClick={() => void refetch()}>
+                  Thử lại
+                </button>
+                <Link className="rm-btn primary sm" to={`/workspace/quiz/${chapterId}`}>
+                  Làm đề ngân hàng câu hỏi
+                </Link>
+              </span>
+            )}
+          </div>
+        )}
         {data && total === 0 && (
           <div className="qx-panel qx-empty">Chương này chưa có câu hỏi ôn tập.</div>
         )}

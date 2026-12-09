@@ -84,7 +84,7 @@ export function QuizSessionsPage() {
                     <p>
                         Mỗi lần sinh viên bắt đầu một đợt câu hỏi là một phiên (bảng <code>session_revisions</code>).
                         Hệ thống ghi giờ bắt đầu, giờ xem kết quả và các câu trong đợt, không lưu điểm. Phiên chưa xem
-                        kết quả sau 30 phút được tính là bỏ dở.
+                        kết quả được tính là bỏ dở khi sinh viên rời trang, làm đợt mới hoặc đã quá 30 phút.
                     </p>
                 </div>
             </section>

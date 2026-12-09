@@ -1,4 +1,7 @@
+import math
+import time
 from datetime import timedelta
+from threading import Lock
 
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
@@ -44,6 +47,63 @@ def login(db: Session, data: LoginRequest) -> LoginResponse:
         expires_in=int(expires_in.total_seconds()),
         user=UserRead.model_validate(user),
     )
+
+
+# ---------------------------------------------------------------- Quên mật khẩu (trang đăng nhập)
+
+# Giới hạn theo tài khoản: chống người khác liên tục đổi mật khẩu của một tài khoản.
+# Lưu trong bộ nhớ tiến trình (khởi động lại server thì xoá).
+_forgot_requests: dict[str, float] = {}
+_forgot_lock = Lock()
+
+
+def _forgot_key(username: str) -> str:
+    return username.strip().lower()
+
+
+def claim_forgot_slot(username: str) -> int:
+    """Ghi nhận một yêu cầu; trả 0 nếu được phép, ngược lại số giây còn phải chờ."""
+    key = _forgot_key(username)
+    cooldown = settings.forgot_password_cooldown_seconds
+    now = time.monotonic()
+    with _forgot_lock:
+        last = _forgot_requests.get(key)
+        if last is not None and now - last < cooldown:
+            return max(1, math.ceil(cooldown - (now - last)))
+        if len(_forgot_requests) > 10_000:  # dọn mục đã hết hạn để bộ nhớ không phình
+            for stale in [k for k, t in _forgot_requests.items() if now - t >= cooldown]:
+                del _forgot_requests[stale]
+        _forgot_requests[key] = now
+    return 0
+
+
+def release_forgot_slot(username: str) -> None:
+    """Gửi email lỗi -> cho phép thử lại ngay."""
+    with _forgot_lock:
+        _forgot_requests.pop(_forgot_key(username), None)
+
+
+def reset_forgot_cooldowns() -> None:
+    with _forgot_lock:
+        _forgot_requests.clear()
+
+
+def forgot_password_target(db: Session, username: str) -> User:
+    """Tài khoản được cấp lại mật khẩu; không có / chưa có email -> lỗi hiển thị cho người dùng."""
+    user = users_service.get_by_username(db, username)
+    if user is None or user.role is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Tên đăng nhập không tồn tại")
+    if not user.email:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, "Tài khoản chưa có email. Liên hệ Quản trị viên."
+        )
+    return user
+
+
+def mask_email(email: str | None) -> str:
+    """ngan.dk@gmail.com -> ng***@gmail.com"""
+    name, _, domain = (email or "").partition("@")
+    return f"{name[:2]}***@{domain}"
 
 
 def change_password(db: Session, user: User, data: ChangePasswordRequest) -> None:

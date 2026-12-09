@@ -10,16 +10,29 @@ import { apiError, blankRoom, roomHasEnded, roomMode, workspaceApi } from '@/fea
 import type { Room } from '@/features/rooms/model'
 import type { Workspace } from '@/hooks/useWorkspace'
 import { blankDesign } from '@/features/rooms/design'
-import { clearSession, initials, ROLE_LABELS, useSession } from '@/features/auth/session'
+import { AccountMenu } from '@/features/auth/AccountMenu'
+import { clearSession, useSession } from '@/features/auth/session'
 import type { RoomDesign, RoomMode } from '@/features/rooms/design'
 import './queryx.css'
 
 type EditorState = { room: Room; step: number; mode?: RoomMode } | null
-const navigation = [
+const navigation: {
+  to: string
+  label: string
+  icon: string
+  end?: boolean
+  manageLabel?: string
+}[] = [
   { to: '/workspace', label: 'Phòng học', icon: 'grid', end: true },
   { to: '/workspace/resources', label: 'DB & Câu hỏi', icon: 'database' },
   { to: '/workspace/lectures', label: 'Bài giảng', icon: 'play' },
-  { to: '/workspace/quiz', label: 'Ôn tập trắc nghiệm', icon: 'check' },
+  // Giáo viên: màn này là ngân hàng câu hỏi trắc nghiệm (xem RoleEntries.tsx)
+  {
+    to: '/workspace/quiz',
+    label: 'Ôn tập trắc nghiệm',
+    manageLabel: 'Câu hỏi trắc nghiệm',
+    icon: 'check',
+  },
   { to: '/workspace/quiz-sessions', label: 'Log ôn tập', icon: 'clock' },
 ]
 
@@ -252,7 +265,9 @@ export function QueryXLayout() {
                 }}
               >
                 <Icon name={item.icon} />
-                {item.label}
+                {session?.user.role === 'teacher' && item.manageLabel
+                  ? item.manageLabel
+                  : item.label}
               </NavLink>
             ))}
         </nav>
@@ -316,32 +331,22 @@ export function QueryXLayout() {
               )}
             </div>
           )}
-          <div className="qx-topbar-account">
-            <span className="qx-separator" />
-            <div className="qx-profile">
-              <div>
-                <strong>
-                  {session?.user.full_name ?? session?.user.username ?? 'QueryX Workspace'}
-                </strong>
-                <small>
-                  {session?.user.role ? ROLE_LABELS[session.user.role] : 'Môi trường phát triển'}
-                </small>
-              </div>
-              <span className="qx-avatar">{session ? initials(session.user) : 'QX'}</span>
-              {session && (
-                <button
-                  className="qx-icon-btn"
-                  aria-label="Đăng xuất"
-                  title="Đăng xuất"
-                  onClick={() => {
-                    clearSession()
-                    navigate('/login', { replace: true })
-                  }}
-                >
-                  <Icon name="logout" size={17} />
-                </button>
-              )}
-            </div>
+          <span className="qx-separator" />
+          <div className="qx-profile">
+            <AccountMenu fallbackName="QueryX Workspace" fallbackInitials="QX" />
+            {session && (
+              <button
+                className="qx-icon-btn"
+                aria-label="Đăng xuất"
+                title="Đăng xuất"
+                onClick={() => {
+                  clearSession()
+                  navigate('/login', { replace: true })
+                }}
+              >
+                <Icon name="logout" size={17} />
+              </button>
+            )}
           </div>
         </header>
         <main className="qx-content">

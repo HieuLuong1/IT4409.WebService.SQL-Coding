@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { App as AntApp } from 'antd'
 import { Navigate, useLocation, useNavigate } from 'react-router'
 import type { Location } from 'react-router'
 import { Icon } from '@/components/queryx/Icon'
 import { authApi, loginErrorMessage } from './api'
+import { ForgotPasswordModal } from './ForgotPasswordModal'
 import { postLoginPath, saveSession, useSession } from './session'
 import type { Role } from './session'
 import './login.css'
@@ -57,7 +57,8 @@ export function LoginPage() {
   const session = useSession()
   const navigate = useNavigate()
   const location = useLocation()
-  const { modal } = AntApp.useApp()
+  const [forgotOpen, setForgotOpen] = useState(false)
+  const [forgotCount, setForgotCount] = useState(0)
   const [role, setRole] = useState<Role>('student')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -95,18 +96,6 @@ export function LoginPage() {
     } finally {
       setSubmitting(false)
     }
-  }
-
-  function showForgotHelp() {
-    modal.info({
-      centered: true,
-      className: 'qx-confirm-modal',
-      width: 440,
-      title: 'Quên thông tin truy cập?',
-      content:
-        'Tài khoản QueryX do Quản trị viên cấp, hệ thống không có chức năng tự đăng ký hay tự lấy lại mật khẩu. Vui lòng liên hệ Quản trị viên hoặc IT Helpdesk để được cấp lại mật khẩu tạm.',
-      okText: 'Đã hiểu',
-    })
   }
 
   return (
@@ -238,7 +227,14 @@ export function LoginPage() {
                 />
                 Ghi nhớ đăng nhập trên thiết bị này
               </label>
-              <button type="button" className="qx-login-link" onClick={showForgotHelp}>
+              <button
+                type="button"
+                className="qx-login-link"
+                onClick={() => {
+                  setForgotCount((count) => count + 1)
+                  setForgotOpen(true)
+                }}
+              >
                 Quên thông tin truy cập?
               </button>
             </div>
@@ -262,6 +258,12 @@ export function LoginPage() {
           )}
         </section>
       </main>
+      <ForgotPasswordModal
+        key={forgotCount}
+        open={forgotOpen}
+        initialUsername={username.trim()}
+        onClose={() => setForgotOpen(false)}
+      />
     </div>
   )
 }

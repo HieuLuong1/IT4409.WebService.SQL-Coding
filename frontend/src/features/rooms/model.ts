@@ -174,6 +174,7 @@ export interface Attempt {
   endedAt?: string | null
   resumed?: boolean
   databaseId?: string
+  databaseName?: string | null
   id: string
   userId: string
   roomId: string
@@ -430,11 +431,10 @@ export const workspaceApi = {
     await apiClient.delete(`/workspace/rooms/${id}`)
   },
   students: async () => (await apiClient.get<Student[]>('/workspace/students')).data,
-  join: async (roomId: string, userId: number, databaseId: string, code: string) =>
+  join: async (roomId: string, userId: number, code: string) =>
     (
       await apiClient.post<Attempt>(`/workspace/rooms/${roomId}/attempts`, {
         userId,
-        databaseId: databaseId ? Number(databaseId) : null,
         code,
       })
     ).data,
