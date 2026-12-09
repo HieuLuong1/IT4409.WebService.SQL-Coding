@@ -114,6 +114,7 @@ function StudentSession() {
         <RoomMissing />
       </>
     )
+  const questions = attempt?.questions ?? room.questions
   const mode = roomMode(room)
   const design = designs[room.id]
   const roomDatabase = room.databases[0]
@@ -131,7 +132,7 @@ function StudentSession() {
       attemptStudent?.username ||
       room.attempts?.find((entry) => entry.id === attempt?.id)?.studentName ||
       'Chưa có thông tin'
-  const question = room.questions.find((q) => q.id === selected) || room.questions[0]
+  const question = questions.find((q) => q.id === selected) || questions[0]
   const query = question ? drafts[question.id] || '' : ''
   const remaining = endsAt === null ? null : Math.max(0, Math.ceil((endsAt - now) / 1000))
   const latest = new Map<string, (typeof room.submissions)[number]>()
@@ -140,7 +141,7 @@ function StudentSession() {
   }
   const graded = [...latest.values()].filter((s) => s.score !== null)
   const score = graded.reduce((total, s) => total + Number(s.score), 0)
-  const maxScore = room.questions.reduce((total, q) => total + Number(q.points), 0)
+  const maxScore = questions.reduce((total, q) => total + Number(q.points), 0)
   const feedback =
     lastSubmission &&
     lastSubmission.attemptId === attempt?.id &&
@@ -203,7 +204,7 @@ function StudentSession() {
         setError('')
         try {
           if (canWork) {
-            for (const item of room?.questions || []) {
+            for (const item of questions) {
               const draft = drafts[item.id]
               const cached = readReceipt(attempt, item.id)
               const sql = draft === undefined ? cached?.query : draft
@@ -214,8 +215,7 @@ function StudentSession() {
           setAttempt(completed)
           try {
             sessionStorage.removeItem(`queryx.attempt.${session?.user.id || 'demo'}.${id}`)
-            for (const item of room?.questions || [])
-              sessionStorage.removeItem(receiptKey(attempt, item.id))
+            for (const item of questions) sessionStorage.removeItem(receiptKey(attempt, item.id))
             executions.current.clear()
           } catch {
             /* optional cache */
@@ -360,7 +360,7 @@ function StudentSession() {
                 ? 'Hết giờ'
                 : 'Đã kết thúc'
               : remaining === null
-                ? `${room.questions.filter((q) => q.unlock).length} / ${room.questionCount ?? room.questions.length}`
+                ? `${questions.filter((q) => q.unlock).length} / ${questions.length}`
                 : `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`}
           </strong>
         </div>
@@ -481,9 +481,9 @@ function StudentSession() {
         {attempt && (
           <p className="qx-muted" style={{ marginTop: 16 }}>
             {graded.length
-              ? `${score.toFixed(2)} / ${maxScore} điểm · Đã chấm ${graded.length}/${room.questions.length} câu`
+              ? `${score.toFixed(2)} / ${maxScore} điểm · Đã chấm ${graded.length}/${questions.length} câu`
               : 'Điểm: đang chờ chấm'}
-            {graded.length > 0 && graded.length < room.questions.length && ' · Điểm tạm tính'}
+            {graded.length > 0 && graded.length < questions.length && ' · Điểm tạm tính'}
           </p>
         )}
       </section>
@@ -521,7 +521,7 @@ function StudentSession() {
                     setSuccess('')
                   }}
                 >
-                  {room.questions.map((q) => (
+                  {questions.map((q) => (
                     <option key={q.id} value={q.id}>
                       Câu {q.order} ({q.points} điểm)
                     </option>
@@ -614,7 +614,7 @@ function StudentSession() {
             <SqlResult result={result} />
             <section className="qx-panel">
               <h3>Lịch sử bài nộp của sinh viên</h3>
-              <SubmissionList room={{ ...room, submissions: visibleSubmissions }} />
+              <SubmissionList room={{ ...room, questions, submissions: visibleSubmissions }} />
             </section>
           </div>
         </div>

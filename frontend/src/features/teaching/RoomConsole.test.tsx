@@ -192,3 +192,22 @@ it('không còn giao diện nhập hay sửa điểm trong chi tiết bài làm'
   expect(within(dialog).queryByRole('spinbutton')).not.toBeInTheDocument()
   expect(within(dialog).queryByRole('button', { name: 'Lưu điểm' })).not.toBeInTheDocument()
 })
+
+it('shows the saved questions and rubric of each attempt after the bank was cleared', () => {
+  const room = fixture()
+  const original = room.questions[0]
+  room.questions = []
+  room.attempts![0].questions = [{ ...original, content: 'Đề đã giao V1', points: 2 }]
+  room.attempts![1].questions = [{ ...original, content: 'Đề đã giao V2', points: 7 }]
+  render(
+    <MemoryRouter>
+      <RoomConsole room={room} view="answers" />
+    </MemoryRouter>,
+  )
+  expect(screen.getByText('Đề đã giao V1')).toBeInTheDocument()
+  expect(screen.queryByText('Chưa có câu hỏi')).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: /Sinh viên 2/ }))
+  expect(screen.getByText('Đề đã giao V2')).toBeInTheDocument()
+  expect(screen.queryByText('Đề đã giao V1')).not.toBeInTheDocument()
+  expect(screen.getByText('0/7')).toBeInTheDocument()
+})

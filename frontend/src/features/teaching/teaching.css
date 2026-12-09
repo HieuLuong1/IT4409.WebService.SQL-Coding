@@ -611,3 +611,50 @@
 .teacher-attempts-table {
   min-width: 1200px;
 }
+
+.room-question-picker {
+  margin-top: 20px;
+  border-top: 1px solid #e4e7ec;
+  padding-top: 20px;
+}
+.room-question-picker-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.room-question-picker-list {
+  display: grid;
+  gap: 12px;
+}
+.room-question-picker-item {
+  display: grid !important;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 12px !important;
+  align-items: start;
+  padding: 16px;
+  background: #fff;
+  border: 1px solid #d0d5dd;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.room-question-picker-item:has(input:checked) {
+  border-color: #b91c1c;
+  background: #fff7f7;
+}
+.room-question-picker-item input {
+  min-height: 18px;
+  width: 18px !important;
+  height: 18px;
+  padding: 0;
+  margin-top: 3px;
+  accent-color: #b91c1c;
+}
+.room-question-picker-content {
+  display: block;
+  margin-top: 6px;
+  font-weight: 400;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

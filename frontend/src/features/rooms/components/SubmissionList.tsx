@@ -7,7 +7,10 @@ import { assessAnswer } from '@/features/teaching/grading'
 export function SubmissionList({ room, canReview = false }: { room: Room; canReview?: boolean }) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const selected = room.submissions.find((s) => s.id === selectedId)
-  const question = room.questions.find((q) => q.id === selected?.questionId) || null
+  const questionsFor = (attemptId?: string) =>
+    room.attempts?.find((a) => a.id === attemptId)?.questions ?? room.questions
+  const question =
+    questionsFor(selected?.attemptId).find((q) => q.id === selected?.questionId) || null
   if (!room.submissions.length) return <div className="qx-empty compact">Chưa có bài nộp.</div>
   return (
     <>
@@ -25,7 +28,7 @@ export function SubmissionList({ room, canReview = false }: { room: Room; canRev
           </thead>
           <tbody>
             {[...room.submissions].reverse().map((s) => {
-              const q = room.questions.find((item) => item.id === s.questionId)
+              const q = questionsFor(s.attemptId).find((item) => item.id === s.questionId)
               const assessment = q && canReview ? assessAnswer(q, s) : null
               const score = assessment ? assessment.score : s.score
               return (
