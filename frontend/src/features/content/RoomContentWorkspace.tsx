@@ -1,10 +1,13 @@
+import './workspace-catalog.css'
 import { DropdownSelect } from '@/components/queryx/DropdownSelect'
 import { useCallback, useEffect, useState } from 'react'
 import { App as AntApp, Modal } from 'antd'
 import { useSearchParams } from 'react-router'
 import { Icon } from '@/components/queryx/Icon'
+import { DatabaseCreator } from '@/features/databases/DatabaseCreator'
 import { DatabaseInspector } from '@/features/databases/DatabaseInspector'
 import { ExpectedResult } from '@/features/databases/ExpectedResult'
+import { prerequisiteClosure } from '@/features/rooms/dependencies'
 import { apiError, blankQuestion, workspaceApi } from '@/features/rooms/model'
 import type { BankQuestion, PracticeDatabase, Question } from '@/features/rooms/model'
 import { useWorkspace } from '@/hooks/useWorkspace'
@@ -74,9 +77,17 @@ export function RoomContentWorkspace() {
     void load()
     void refresh().catch(() => {})
   }
+  const editableDatabases = databases.filter((d) => d.canEdit === true)
+  const canCreateQuestion =
+    editableDatabases.length > 0 &&
+    (databaseFilter === 'all' ||
+      databaseFilter === 'none' ||
+      editableDatabases.some((d) => d.id === databaseFilter))
   const query = plain(search.trim())
   const matchingDatabases = databases.filter((d) =>
-    plain(`${d.databaseName} ${d.note}`).includes(query),
+    plain(`${d.databaseName} ${d.note} ${d.creatorName ?? ''} ${d.creatorUsername ?? ''}`).includes(
+      query,
+    ),
   )
   const matchingQuestions = questions
     .filter(
@@ -96,11 +107,13 @@ export function RoomContentWorkspace() {
     setSearch('')
   }
   function editQuestion(question: BankQuestion) {
+    if (question.canEdit !== true) return
     setDatabaseLocked(true)
     setQuestionEditor(question)
   }
   function createQuestion(database?: PracticeDatabase) {
-    const selected = database || databases.find((d) => d.id === databaseFilter)
+    const selected = database || editableDatabases.find((d) => d.id === databaseFilter)
+    if (!editableDatabases.length || (selected && selected.canEdit !== true)) return
     const order =
       Math.max(0, ...questions.filter((q) => q.databaseId === selected?.id).map((q) => q.order)) + 1
     setDatabaseLocked(!!database)
@@ -111,6 +124,7 @@ export function RoomContentWorkspace() {
     })
   }
   function copyQuestion(question: BankQuestion) {
+    if (question.canEdit !== true) return
     const order =
       Math.max(
         0,
@@ -125,23 +139,31 @@ export function RoomContentWorkspace() {
   }
   const databaseQuestions = inspecting
     ? questions
-        .filter((q) => q.databaseId === inspecting.id)
+        .filter((q) => q.databaseId === inspecting.id && q.unlock)
         .sort((a, b) => a.order - b.order || Number(a.id) - Number(b.id))
     : []
-  function remove(q: BankQuestion) {
+  function changeAvailability(q: BankQuestion) {
+    if (q.canEdit !== true) return
+    const affected = questions.filter(
+      (candidate) =>
+        candidate.id !== q.id &&
+        candidate.databaseId === q.databaseId &&
+        prerequisiteClosure(questions, [candidate.id]).includes(q.id),
+    )
     modal.confirm({
       centered: true,
       className: 'qx-confirm-modal',
       width: 440,
-      title: 'Xóa câu hỏi khỏi ngân hàng?',
-      content:
-        'Các phòng dùng DB này sẽ cập nhật danh sách câu hỏi. Câu hỏi đã có bài nộp sẽ được giữ lại.',
-      okText: 'Xóa câu hỏi',
-      cancelText: 'Giữ lại',
-      okButtonProps: { danger: true },
+      title: q.unlock ? 'Khóa câu hỏi?' : 'Mở khóa câu hỏi?',
+      content: q.unlock
+        ? `Câu hỏi không đưa vào đề mới. ${affected.length ? `Có ${affected.length} câu phụ thuộc sẽ không thể chọn nếu thiếu câu này. ` : ''}Đề và bài làm đã lưu giữ nguyên.`
+        : 'Câu hỏi sẽ được dùng cho đề mới. Đề và bài làm đã lưu giữ nguyên.',
+      okText: q.unlock ? 'Khóa câu hỏi' : 'Mở khóa câu hỏi',
+      cancelText: 'Hủy',
+      okButtonProps: { danger: q.unlock },
       onOk: async () => {
         try {
-          await workspaceApi.deleteQuestion(q.id)
+          await workspaceApi.setQuestionAvailability(q.id, !q.unlock, q.revision)
           reload()
         } catch (e) {
           void message.error(apiError(e))
@@ -151,7 +173,7 @@ export function RoomContentWorkspace() {
     })
   }
   return (
-    <div className="qz-page catalog-page">
+    <div className="qz-page catalog-page workspace-catalog">
       <section className="qc-head workspace-heading catalog-header">
         <div className="qc-head-top">
           <div className="qc-title">
@@ -162,7 +184,7 @@ export function RoomContentWorkspace() {
               <Icon name="refresh" size={15} />
               Làm mới
             </button>
-            {view === 'questions' && (
+            {view === 'questions' && canCreateQuestion && (
               <button
                 className="rm-btn primary"
                 disabled={!databases.length || loading}
@@ -180,18 +202,24 @@ export function RoomContentWorkspace() {
             )}
           </div>
         </div>
-        <div className="catalog-counts">
-          <span>
-            <Icon name="database" size={14} />
-            {databases.length} database
-          </span>
-          <span>
-            <Icon name="book" size={14} />
-            {questions.length} câu hỏi
-          </span>
-        </div>
       </section>
-      <section className="qz-filter">
+      <div className="qx-stats workspace-resource-stats">
+        {[
+          { label: 'DATABASE', value: databases.length, icon: 'database' },
+          { label: 'NGÂN HÀNG CÂU HỎI', value: questions.length, icon: 'book' },
+        ].map((item) => (
+          <div className="qx-stat" key={item.label}>
+            <div>
+              <span>{item.label}</span>
+              <strong>{loading ? '—' : item.value}</strong>
+            </div>
+            <span className="qx-stat-icon">
+              <Icon name={item.icon} size={23} />
+            </span>
+          </div>
+        ))}
+      </div>
+      <section className="qz-filter workspace-resource-filter">
         <div className="rm-tabs catalog-tabs" aria-label="Loại tài nguyên">
           <button
             className={`rm-tab ${view === 'databases' ? 'active' : ''}`}
@@ -254,39 +282,47 @@ export function RoomContentWorkspace() {
           Đang tải tài nguyên…
         </div>
       ) : view === 'databases' ? (
-        <div className="catalog-grid" aria-label="Danh sách database">
+        <div className="rm-list workspace-database-list" aria-label="Danh sách database">
           {matchingDatabases.map((database) => (
-            <article className="qz-chapter catalog-card" key={database.id}>
-              <header>
-                <span className="catalog-resource-icon">
-                  <Icon name="database" size={21} />
-                </span>
-                <div>
-                  <h2>{database.databaseName}</h2>
+            <article className="rm-chapter workspace-database-row" key={database.id}>
+              <div className="rm-chapter-head">
+                <div className="rm-chapter-main">
+                  <span className="rm-num">
+                    <Icon name="database" size={21} />
+                  </span>
+                  <div className="rm-chapter-text">
+                    <div className="rm-tags">
+                      <span className="rm-badge soft">Database</span>
+                    </div>
+                    <h2 className="workspace-database-title">{database.databaseName}</h2>
+                  </div>
                 </div>
-                <button
-                  className="qx-icon-btn catalog-edit"
-                  aria-label={`Chỉnh sửa database ${database.databaseName}`}
-                  title="Chỉnh sửa thông tin"
-                  onClick={() => setDatabaseEditor(database)}
-                >
-                  <Icon name="edit" size={16} />
-                </button>
-              </header>
-              {database.note && (
-                <p className="catalog-description" title={database.note}>
-                  {database.note}
-                </p>
-              )}
-              <footer>
-                <button className="rm-btn primary sm" onClick={() => inspect(database, 'tables')}>
-                  Xem & chạy SQL
-                  <Icon name="arrow" size={14} />
-                </button>
-                <button className="rm-btn soft sm" onClick={() => inspect(database, 'questions')}>
-                  Câu hỏi ({questions.filter((q) => q.databaseId === database.id).length})
-                </button>
-              </footer>
+                <div className="rm-actions">
+                  <button className="rm-btn soft sm" onClick={() => inspect(database, 'questions')}>
+                    Câu hỏi ({questions.filter((q) => q.databaseId === database.id).length})
+                  </button>
+                  <button className="rm-btn primary sm" onClick={() => inspect(database, 'tables')}>
+                    {database.canEdit ? 'Xem & chạy SQL' : 'Xem database'}
+                    <Icon name="arrow" size={16} />
+                  </button>
+                  {database.canEdit === true && (
+                    <button
+                      className="qx-icon-btn"
+                      aria-label={`Chỉnh sửa database ${database.databaseName}`}
+                      title="Chỉnh sửa thông tin"
+                      onClick={() => setDatabaseEditor(database)}
+                    >
+                      <Icon name="edit" size={16} />
+                    </button>
+                  )}
+                </div>
+              </div>
+              <div className="rm-meta workspace-database-meta">
+                {database.note && (
+                  <span className="workspace-database-description">{database.note}</span>
+                )}
+                <DatabaseCreator database={database} />
+              </div>
             </article>
           ))}
           {!matchingDatabases.length && (
@@ -300,7 +336,7 @@ export function RoomContentWorkspace() {
           emptyText={search ? 'Không tìm thấy câu hỏi' : 'Chưa có câu hỏi phù hợp'}
           onEdit={editQuestion}
           onAnswer={setAnswer}
-          onDelete={remove}
+          onToggleLock={changeAvailability}
           onCopy={copyQuestion}
         />
       )}
@@ -314,7 +350,7 @@ export function RoomContentWorkspace() {
       {questionEditor && (
         <QuestionEditor
           initial={questionEditor}
-          databases={databases}
+          databases={editableDatabases}
           databaseLocked={databaseLocked}
           questions={questions}
           onClose={() => setQuestionEditor(null)}
@@ -325,7 +361,7 @@ export function RoomContentWorkspace() {
         <Modal
           open={!questionEditor && !answer}
           centered
-          className="qx-editor-modal resource-modal db-inspector-modal"
+          className="qx-editor-modal resource-modal db-inspector-modal workspace-catalog-modal"
           width="min(1180px, calc(100vw - 48px))"
           footer={null}
           onCancel={() => setInspecting(null)}
@@ -340,6 +376,7 @@ export function RoomContentWorkspace() {
               key={`${inspecting.id}:${inspectorTab}`}
               database={inspecting}
               editable
+              readOnly={inspecting.canEdit !== true}
               initialTab={inspectorTab}
               questionCount={databaseQuestions.length}
               questionsPanel={
@@ -348,19 +385,25 @@ export function RoomContentWorkspace() {
                     <h3>
                       Câu hỏi của database <small>{databaseQuestions.length}</small>
                     </h3>
-                    <button className="qx-btn primary" onClick={() => createQuestion(inspecting)}>
-                      <Icon name="plus" size={15} />
-                      Thêm câu hỏi
-                    </button>
+                    {inspecting.canEdit === true && (
+                      <button className="qx-btn primary" onClick={() => createQuestion(inspecting)}>
+                        <Icon name="plus" size={15} />
+                        Thêm câu hỏi
+                      </button>
+                    )}
                   </div>
                   <QuestionList
                     questions={databaseQuestions}
                     databases={databases}
                     scoped
-                    emptyText="DB này chưa có câu hỏi. Bấm Thêm câu hỏi để bắt đầu."
+                    emptyText={
+                      inspecting.canEdit
+                        ? 'DB này chưa có câu hỏi. Bấm Thêm câu hỏi để bắt đầu.'
+                        : 'DB này chưa có câu hỏi.'
+                    }
                     onEdit={editQuestion}
                     onAnswer={setAnswer}
-                    onDelete={remove}
+                    onToggleLock={changeAvailability}
                     onCopy={copyQuestion}
                   />
                 </div>
@@ -373,7 +416,7 @@ export function RoomContentWorkspace() {
         <Modal
           open
           centered
-          className="qx-editor-modal resource-modal"
+          className="qx-editor-modal resource-modal workspace-catalog-modal"
           width="min(900px, calc(100vw - 32px))"
           footer={null}
           onCancel={() => setAnswer(null)}

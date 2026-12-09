@@ -180,6 +180,7 @@ def query_database(name, query, setup="", *, read_only=False, capture_state=Fals
                     pass
                 columns = [d.name for d in cur.description] if cur.description else []
                 rows, fingerprints, named_fingerprints = [], [], []
+                display_fingerprints, display_named_fingerprints = [], []
                 row_count = total_bytes = 0
                 if columns:
                     while batch := cur.fetchmany(1000):
@@ -191,6 +192,11 @@ def query_database(name, query, setup="", *, read_only=False, capture_state=Fals
                                 fingerprints.append(state.digest(row))
                                 named_fingerprints.append(
                                     state.digest(dict(zip(columns, row, strict=True)))
+                                )
+                                displayed = json.loads(json.dumps(row, default=str))
+                                display_fingerprints.append(state.digest(displayed))
+                                display_named_fingerprints.append(
+                                    state.digest(dict(zip(columns, displayed, strict=True)))
                                 )
                             if len(rows) < DISPLAY_ROWS:
                                 rows.append(row)
@@ -207,6 +213,10 @@ def query_database(name, query, setup="", *, read_only=False, capture_state=Fals
                             "templateDigest": initial_state["digest"],
                             "tableDigest": table_digest,
                             "namedTableDigest": state.digest(sorted(named_fingerprints)),
+                            "displayTableDigest": state.digest(sorted(display_fingerprints)),
+                            "displayNamedTableDigest": state.digest(
+                                sorted(display_named_fingerprints)
+                            ),
                             "databaseState": after,
                             "databaseChanged": changed,
                             "comparison": "state"

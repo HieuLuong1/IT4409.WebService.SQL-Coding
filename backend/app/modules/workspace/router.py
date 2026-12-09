@@ -19,12 +19,13 @@ from app.modules.workspace.schemas import (
     JoinByCodeInput,
     JoinInput,
     PreviewInput,
+    QuestionAvailability,
     QuestionInput,
     RoomInput,
     SubmissionInput,
     UseQuestionInput,
 )
-from app.sandbox import catalog, runner
+from app.sandbox import catalog
 
 router = APIRouter()
 Db = Annotated[Session, Depends(get_db)]
@@ -103,7 +104,12 @@ def students(db: Db, user: TeacherUser):
 
 @router.get("/databases")
 def databases(db: Db, user: CurrentUser):
-    return execute(db, lambda: service.databases(db))
+    return execute(
+        db,
+        lambda: service.databases(
+            db, user.user_id if user.role in (Role.TEACHER, Role.ADMIN) else None
+        ),
+    )
 
 
 @router.get("/databases/{database_id}/inspect")
@@ -128,14 +134,14 @@ def database_data(
 
 @router.post("/databases/{database_id}/run")
 def run_database(database_id: int, data: DatabaseQuery, db: Db, user: TeacherUser):
-    return execute(db, lambda: service.run_database(db, database_id, data.query))
+    return execute(db, lambda: service.run_database(db, database_id, data.query, user.user_id))
 
 
 @router.post("/databases/{database_id}/initialize")
 def initialize(database_id: int, data: DatabaseQuery, db: Db, user: TeacherUser):
-    template = execute(db, lambda: service.database_record(db, database_id))
-    runner.create_template(template["database_name"], data.query)
-    return {"message": "Đã chuẩn bị DB mẫu trên Docker."}
+    return execute(
+        db, lambda: service.initialize_database(db, database_id, data.query, user.user_id)
+    )
 
 
 @router.post("/rooms/{room_id}/attempts", status_code=201)
@@ -187,6 +193,15 @@ def get_attempt(attempt_id: int, db: Db, user: CurrentUser, user_id: int | None 
     return execute(db, lambda: service.get_attempt(db, attempt_id, effective_user(user, user_id)))
 
 
+@router.post("/attempts/{attempt_id}/definition/confirm")
+def confirm_practice_definition(
+    attempt_id: int, db: Db, user: TeacherUser, background_tasks: BackgroundTasks
+):
+    result = execute(db, lambda: service.confirm_practice_definition(db, attempt_id))
+    background_tasks.add_task(publish_change, "room_updated", int(result["roomId"]))
+    return result
+
+
 @router.get("/attempts/{attempt_id}/sample-data")
 def attempt_sample_data(
     attempt_id: int,
@@ -231,19 +246,26 @@ def finish(
 
 @router.post("/databases", status_code=201)
 def create_database(data: DatabaseCreate, db: Db, user: TeacherUser):
-    return execute(db, lambda: service.create_database(db, data))
+    return execute(db, lambda: service.create_database(db, data, user.user_id))
 
 
 @router.get("/questions")
-def bank_questions(db: Db, user: TeacherUser):
-    return execute(db, lambda: service.bank_questions(db))
+def bank_questions(
+    db: Db,
+    user: TeacherUser,
+    databaseId: int | None = Query(default=None, gt=0),
+    summary: bool = False,
+):
+    return execute(
+        db, lambda: service.bank_questions(db, user.user_id, databaseId, summary=summary)
+    )
 
 
 @router.post("/questions", status_code=201)
 def create_question(
     data: BankQuestionCreate, db: Db, user: TeacherUser, background_tasks: BackgroundTasks
 ):
-    result = execute(db, lambda: service.save_bank_question(db, data))
+    result = execute(db, lambda: service.save_bank_question(db, data, actor_id=user.user_id))
     for room_id in execute(db, lambda: service.question_room_ids(db, int(result["id"]))):
         background_tasks.add_task(publish_change, "room_updated", room_id)
     return result
@@ -254,7 +276,14 @@ def preview_bank_question(data: BankQuestionPreview, db: Db, user: TeacherUser):
     return execute(
         db,
         lambda: service.preview_bank_question(
-            db, data.databaseId, data.query, data.order, data.questionId
+            db,
+            data.databaseId,
+            data.query,
+            data.order,
+            data.questionId,
+            prerequisite_ids=data.prerequisiteIds,
+            dependencies_confirmed=data.dependenciesConfirmed,
+            actor_id=user.user_id,
         ),
     )
 
@@ -267,7 +296,28 @@ def update_question(
     user: TeacherUser,
     background_tasks: BackgroundTasks,
 ):
-    result = execute(db, lambda: service.save_bank_question(db, data, question_id))
+    result = execute(
+        db, lambda: service.save_bank_question(db, data, question_id, actor_id=user.user_id)
+    )
+    for room_id in execute(db, lambda: service.question_room_ids(db, question_id)):
+        background_tasks.add_task(publish_change, "room_updated", room_id)
+    return result
+
+
+@router.put("/questions/{question_id}/availability")
+def set_question_availability(
+    question_id: int,
+    data: QuestionAvailability,
+    db: Db,
+    user: TeacherUser,
+    background_tasks: BackgroundTasks,
+):
+    result = execute(
+        db,
+        lambda: service.set_question_availability(
+            db, question_id, data.unlock, data.revision, actor_id=user.user_id
+        ),
+    )
     for room_id in execute(db, lambda: service.question_room_ids(db, question_id)):
         background_tasks.add_task(publish_change, "room_updated", room_id)
     return result
@@ -276,15 +326,17 @@ def update_question(
 @router.delete("/questions/{question_id}")
 def delete_question(question_id: int, db: Db, user: TeacherUser, background_tasks: BackgroundTasks):
     room_ids = execute(db, lambda: service.question_room_ids(db, question_id))
-    execute(db, lambda: service.delete_bank_question(db, question_id))
+    execute(db, lambda: service.delete_bank_question(db, question_id, actor_id=user.user_id))
     for room_id in room_ids:
         background_tasks.add_task(publish_change, "room_updated", room_id)
-    return {"message": "Đã xóa câu hỏi."}
+    return {"message": "Đã khóa câu hỏi. Câu hỏi và bài làm cũ vẫn được giữ nguyên."}
 
 
 @router.put("/databases/{database_id}")
 def update_database(database_id: int, data: DatabaseInput, db: Db, user: TeacherUser):
-    return execute(db, lambda: service.update_database(db, database_id, data))
+    return execute(
+        db, lambda: service.update_database(db, database_id, data, actor_id=user.user_id)
+    )
 
 
 @router.post("/questions/{question_id}/use")

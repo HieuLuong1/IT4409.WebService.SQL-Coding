@@ -32,8 +32,8 @@ export function RoomConsole({ room, view }: { room: Room; view: 'monitor' | 'ans
     return answers
   }
   const complete = (attempt: RoomAttempt) =>
-    room.questions.length > 0 &&
-    room.questions.every(
+    (attempt.questions ?? room.questions).length > 0 &&
+    (attempt.questions ?? room.questions).every(
       (q) => assessAnswer(q, latest(attempt).get(q.id), Boolean(attempt.endedAt)).score != null,
     )
   const visible = attempts.filter(
@@ -51,7 +51,7 @@ export function RoomConsole({ room, view }: { room: Room; view: 'monitor' | 'ans
                 : a.status !== 'submitted' && a.status !== 'expired')),
   )
   const selected = visible.find((a) => a.id === selectedId) || visible[0]
-  const questions = [...room.questions].sort((a, b) => a.order - b.order)
+  const questions = [...(selected?.questions ?? room.questions)].sort((a, b) => a.order - b.order)
   const question = questions.find((q) => q.id === questionId) || null
   const answer = selected && question ? latest(selected).get(question.id) : undefined
   return (
@@ -121,7 +121,8 @@ export function RoomConsole({ room, view }: { room: Room; view: 'monitor' | 'ans
                 >
                   <strong>{a.studentName}</strong>
                   <small>
-                    Lượt #{a.id} · {latest(a).size}/{questions.length} câu đã nộp
+                    Lượt #{a.id} · {latest(a).size}/{(a.questions ?? room.questions).length} câu đã
+                    nộp
                   </small>
                 </button>
               ))}
@@ -193,6 +194,7 @@ export function RoomConsole({ room, view }: { room: Room; view: 'monitor' | 'ans
                   <SubmissionList
                     room={{
                       ...room,
+                      questions,
                       submissions: room.submissions.filter((s) => s.attemptId === selected?.id),
                     }}
                     canReview
@@ -231,7 +233,9 @@ export function RoomConsole({ room, view }: { room: Room; view: 'monitor' | 'ans
               <tbody>
                 {visible.map((a) => {
                   const answers = latest(a)
-                  const count = questions.filter((q) => answers.has(q.id)).length
+                  const count = (a.questions ?? room.questions).filter((q) =>
+                    answers.has(q.id),
+                  ).length
                   return (
                     <tr key={a.id}>
                       <td>
@@ -255,7 +259,7 @@ export function RoomConsole({ room, view }: { room: Room; view: 'monitor' | 'ans
                             : 'Đang làm'}
                       </td>
                       <td>
-                        {count}/{questions.length}
+                        {count}/{(a.questions ?? room.questions).length}
                       </td>
                       <td className="teacher-nowrap">{dateLabel(a.startedAt)}</td>
                       {view === 'monitor' && (

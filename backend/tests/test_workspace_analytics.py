@@ -24,7 +24,11 @@ def analytics_db():
             duration int,start_time timestamp,end_time timestamp,status text);
           CREATE TEMP TABLE sql_question_in_rooms(question_id int,room_id int,origin_question text);
           INSERT INTO sql_question_in_rooms VALUES (1,1,'Câu 1'),(2,1,'Câu 2');
-          CREATE TEMP TABLE sql_questions(question_id int,database_id int,points numeric);
+          CREATE TEMP TABLE sql_questions(question_id int,database_id int,points numeric,
+            question_order int DEFAULT 1,content text DEFAULT 'Câu',reference_sql text DEFAULT 'SELECT 1',
+            expected_result jsonb,unlock boolean DEFAULT true,is_required boolean DEFAULT false,
+            dependency_status text);
+          CREATE TEMP TABLE sql_question_dependencies(question_id int,prerequisite_question_id int);
           CREATE TEMP TABLE practice_attempts(attempt_id int,room_id int,user_id int,
             database_id int,start_at timestamp,end_at timestamp,status text,violation_count int);
           CREATE TEMP TABLE submissions(submission_id int,attempt_id int,question_id int,
@@ -33,7 +37,7 @@ def analytics_db():
           INSERT INTO students VALUES (1,'Sinh viên Một'),(2,'Sinh viên Hai');
           INSERT INTO practice_rooms VALUES
             (1,'Thi thật',1,60,NULL,NULL,'open'),(2,'Luyện tập',1,NULL,NULL,NULL,'open');
-          INSERT INTO sql_questions VALUES (1,1,5),(2,1,5);
+          INSERT INTO sql_questions(question_id,database_id,points) VALUES (1,1,5),(2,1,5);
           INSERT INTO practice_attempts VALUES
             (1,1,1,1,LOCALTIMESTAMP,LOCALTIMESTAMP,'submitted',0),
             (2,1,2,1,LOCALTIMESTAMP,NULL,'in_progress',0),
@@ -41,6 +45,12 @@ def analytics_db():
             (4,2,1,1,LOCALTIMESTAMP,LOCALTIMESTAMP,'submitted',0),
             (5,2,1,1,LOCALTIMESTAMP,LOCALTIMESTAMP,'submitted',0),
             (6,1,4,1,LOCALTIMESTAMP,LOCALTIMESTAMP,'submitted',0);
+          UPDATE sql_question_in_rooms f SET origin_question=
+            '{"_queryx":"exam.question.v1","question":' || to_jsonb(q)::text || '}'
+            FROM sql_questions q WHERE f.question_id=q.question_id;
+          INSERT INTO sql_question_in_rooms
+            SELECT q.question_id,2,'{"_queryx":"practice.question.v1","attempts":' ||
+              jsonb_build_object('4',to_jsonb(q),'5',to_jsonb(q))::text || '}' FROM sql_questions q;
           INSERT INTO submissions VALUES
             (1,1,1,LOCALTIMESTAMP,5),
             (2,2,1,LOCALTIMESTAMP,5),(3,2,2,LOCALTIMESTAMP,5),
@@ -93,7 +103,9 @@ def test_filter_preserves_room_totals_and_completed_ranking(analytics_db):
 
 def test_audit_finished_exam_keeps_its_original_maximum(analytics_db):
     before = next(e for e in statistics(analytics_db, 1)["entries"] if e["attemptId"] == "1")
-    analytics_db.execute(text("INSERT INTO sql_questions VALUES (3,1,10)"))
+    analytics_db.execute(
+        text("INSERT INTO sql_questions(question_id,database_id,points) VALUES (3,1,10)")
+    )
     after = next(e for e in statistics(analytics_db, 1)["entries"] if e["attemptId"] == "1")
     assert after["maxScore"] == before["maxScore"]
     assert after["scoreOutOf10"] == before["scoreOutOf10"]

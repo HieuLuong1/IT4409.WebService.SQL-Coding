@@ -1,6 +1,7 @@
 import { DropdownSelect } from '@/components/queryx/DropdownSelect'
 import '@/features/review/review.css'
 import '@/features/content/catalog.css'
+import '@/features/content/workspace-catalog.css'
 import { useSession } from '@/features/auth/session'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { MouseEvent } from 'react'
@@ -8,7 +9,14 @@ import { Link, useSearchParams } from 'react-router'
 import { Icon } from '@/components/queryx/Icon'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { modeLabels } from './design'
-import { apiError, dateLabel, roomClosedMessage, roomHasEnded, roomMode, workspaceApi } from './model'
+import {
+  apiError,
+  dateLabel,
+  roomClosedMessage,
+  roomHasEnded,
+  roomMode,
+  workspaceApi,
+} from './model'
 import type { Room } from './model'
 import { RoomBadge } from './components/RoomBadge'
 import { JoinRoomForm } from './components/JoinRoomForm'
@@ -65,7 +73,7 @@ export function RoomsWorkspace() {
     }
   }
   return (
-    <div className="qz-page catalog-page rooms-page">
+    <div className="qz-page catalog-page rooms-page workspace-catalog">
       <div className="qc-head workspace-heading">
         <div className="qc-head-top">
           <div className="qc-title">
@@ -130,7 +138,7 @@ export function RoomsWorkspace() {
           <div>
             <h2>
               <span className="qx-heading-line" />
-              Phòng học của bạn <small>{categoryRooms.length}</small>
+              Phòng học của bạn
             </h2>
           </div>
           <div className="rm-tabs qx-room-types" aria-label="Lọc loại phòng">
@@ -190,92 +198,105 @@ export function RoomsWorkspace() {
             <option value="closed">Đã đóng</option>
           </DropdownSelect>
         </div>
-        <div className="qx-room-grid">
+        <div className="rm-list workspace-room-list" aria-label="Danh sách phòng">
           {filtered.map((room) => (
-            <article key={room.id} className={`qx-room-card ${room.status}`}>
-              <div className="qx-card-top">
-                <RoomBadge room={room} />
-                {room.code && (
-                  <button
-                    className="qx-code-pill"
-                    title="Sao chép mã phòng"
-                    onClick={() => {
-                      void navigator.clipboard
-                        .writeText(room.code)
-                        .then(() => notify('Đã sao chép mã phòng.'))
-                        .catch(() => notify(room.code))
-                    }}
+            <article key={room.id} className={`rm-chapter workspace-room-row ${room.status}`}>
+              <div className="rm-chapter-head">
+                <div className="rm-chapter-main">
+                  <span className="rm-num">
+                    <Icon name="room" size={21} />
+                  </span>
+                  <div className="rm-chapter-text">
+                    <div className="rm-tags">
+                      <RoomBadge room={room} />
+                      <span className="rm-badge soft">{modeLabels[roomMode(room)]}</span>
+                      <span className="rm-mono">
+                        {room.visibility === 'private' ? 'Riêng tư' : 'Công khai'}
+                      </span>
+                      {room.code && (
+                        <button
+                          className="qx-code-pill"
+                          title="Sao chép mã phòng"
+                          onClick={() => {
+                            void navigator.clipboard
+                              .writeText(room.code)
+                              .then(() => notify('Đã sao chép mã phòng.'))
+                              .catch(() => notify(room.code))
+                          }}
+                        >
+                          {room.code}
+                          <Icon name="copy" size={12} />
+                        </button>
+                      )}
+                    </div>
+                    <h3>
+                      <Link
+                        to={`/workspace/${canManage ? 'rooms' : 'student'}/${room.id}`}
+                        onClick={(event) => checkRoomLink(event, room)}
+                      >
+                        {room.name}
+                      </Link>
+                    </h3>
+                    <p className="workspace-room-description">
+                      {room.description || 'Chưa có mô tả.'}
+                    </p>
+                  </div>
+                </div>
+                <div className="rm-actions workspace-room-actions">
+                  {canManage && (
+                    <button
+                      className="rm-btn soft sm"
+                      title="Chỉnh sửa phòng"
+                      onClick={() => editRoom(room)}
+                    >
+                      <Icon name="edit" size={16} />
+                      Chỉnh sửa
+                    </button>
+                  )}
+                  <Link
+                    className="rm-btn primary sm"
+                    to={`/workspace/${canManage ? 'rooms' : 'student'}/${room.id}`}
+                    onClick={(event) => checkRoomLink(event, room)}
                   >
-                    {room.code}
-                    <Icon name="copy" size={12} />
-                  </button>
-                )}
+                    {canManage
+                      ? 'Quản lý phòng'
+                      : room.status === 'closed'
+                        ? 'Phòng đã đóng'
+                        : room.joined
+                          ? 'Mở bài làm'
+                          : 'Vào phòng'}
+                    <Icon
+                      name={!canManage && room.status === 'closed' ? 'lock' : 'arrow'}
+                      size={16}
+                    />
+                  </Link>
+                  {canManage && (
+                    <button
+                      className="qx-icon-btn"
+                      title="Xóa phòng"
+                      aria-label={`Xóa phòng ${room.name}`}
+                      onClick={() => removeRoom(room.id)}
+                    >
+                      <Icon name="trash" size={16} />
+                    </button>
+                  )}
+                </div>
               </div>
-              <div className="qx-card-tags">
-                <span>{room.visibility === 'private' ? 'Riêng tư' : 'Công khai'}</span>
-                <span className="qx-local-tag">{modeLabels[roomMode(room)]}</span>
+              <div className="rm-meta">
+                <span>
+                  <Icon name="book" size={14} />
+                  {room.questionCount ?? room.questions.length} câu hỏi
+                </span>
+                <span>
+                  <Icon name="exam" size={14} />
+                  {room.submissionCount ?? room.submissions.length} bài nộp
+                </span>
+                <span>
+                  <Icon name="users" size={14} />
+                  {room.memberCount} sinh viên
+                </span>
                 <span>{room.duration ? `${room.duration} phút` : 'Không giới hạn thời lượng'}</span>
-              </div>
-              <Link
-                className="qx-card-title"
-                to={`/workspace/${canManage ? 'rooms' : 'student'}/${room.id}`}
-                onClick={(event) => checkRoomLink(event, room)}
-              >
-                {room.name}
-              </Link>
-              <p className="qx-card-description">{room.description || 'Chưa có mô tả.'}</p>
-              <div className="qx-card-metrics">
-                <div>
-                  <small>CÂU HỎI</small>
-                  <strong>{room.questionCount ?? room.questions.length}</strong>
-                </div>
-                <div>
-                  <small>DATABASE</small>
-                  <strong>{room.databases.length}</strong>
-                </div>
-                <div>
-                  <small>BÀI NỘP</small>
-                  <strong>{room.submissionCount ?? room.submissions.length}</strong>
-                </div>
-              </div>
-              <div className="qx-card-db">
-                <Icon name="users" size={14} />
-                {room.memberCount} sinh viên
-              </div>
-              <div className="qx-card-date">Tạo lúc {dateLabel(room.createdAt)}</div>
-              <div className="qx-card-actions">
-                <Link
-                  className="rm-btn soft sm"
-                  to={`/workspace/${canManage ? 'rooms' : 'student'}/${room.id}`}
-                  onClick={(event) => checkRoomLink(event, room)}
-                >
-                  {canManage
-                    ? 'Quản lý phòng'
-                    : room.status === 'closed'
-                      ? 'Phòng đã đóng'
-                      : room.joined
-                        ? 'Mở bài làm'
-                        : 'Vào phòng'}
-                  <Icon name={!canManage && room.status === 'closed' ? 'lock' : 'arrow'} size={14} />
-                </Link>
-                {canManage && (
-                  <button
-                    className="qx-icon-btn"
-                    title="Chỉnh sửa phòng"
-                    onClick={() => editRoom(room)}
-                  >
-                    <Icon name="edit" size={16} />
-                  </button>
-                )}
-                {canManage && (
-                  <button
-                    className="qx-icon-btn"
-                    title="Xóa phòng"
-                    onClick={() => removeRoom(room.id)}
-                  >
-                    <Icon name="trash" size={16} />
-                  </button>
-                )}
+                <span className="workspace-room-created">Tạo lúc {dateLabel(room.createdAt)}</span>
               </div>
             </article>
           ))}

@@ -1,18 +1,19 @@
 """Thống kê từ bài nộp mới nhất của từng câu; không coi chưa chấm là điểm 0."""
 
-from app.modules.workspace.repository import ROOM_QUESTIONS, rows
+from app.modules.workspace.repository import ATTEMPT_QUESTIONS, rows
 from app.modules.workspace.timing import serialize_dates
 
 ENTRIES = (
     "WITH room_questions AS ("
-    + ROOM_QUESTIONS
+    + ATTEMPT_QUESTIONS
     + """), question_totals AS (
-    SELECT assigned_room_id,count(*) AS question_count,COALESCE(sum(points),0) AS max_score
-    FROM room_questions GROUP BY assigned_room_id
+    SELECT assigned_attempt_id,bool_and(definition_saved) AS definition_saved,
+        count(*) AS question_count,COALESCE(sum(points),0) AS max_score
+    FROM room_questions GROUP BY assigned_attempt_id
 ), latest AS (
     SELECT DISTINCT ON (s.attempt_id,s.question_id) s.*
     FROM submissions s JOIN practice_attempts a USING(attempt_id)
-    JOIN room_questions q ON q.question_id=s.question_id AND q.assigned_room_id=a.room_id
+    JOIN room_questions q ON q.question_id=s.question_id AND q.assigned_attempt_id=a.attempt_id
     WHERE (CAST(:room AS integer) IS NULL OR a.room_id=:room)
     ORDER BY s.attempt_id,s.question_id,s.submitted_at DESC,s.submission_id DESC
 ), scores AS (
@@ -35,15 +36,14 @@ ENTRIES = (
         ((r.end_time IS NOT NULL AND LOCALTIMESTAMP>=r.end_time) OR
          (r.duration IS NOT NULL AND LOCALTIMESTAMP>=a.start_at+r.duration*INTERVAL '1 minute'))
         THEN 'expired' ELSE a.status END AS status,
-      CASE WHEN r.duration>0 AND NOT EXISTS(
-          SELECT 1 FROM sql_question_in_rooms f WHERE f.room_id=r.room_id) THEN 'unverified'
+      CASE WHEN NOT COALESCE(q.definition_saved,false) THEN 'unverified'
         WHEN a.end_at IS NOT NULL AND a.status IN ('submitted','expired')
           AND COALESCE(s.graded,0)=COALESCE(s.answered,0) THEN 'graded'
         WHEN COALESCE(s.graded,0)>0 THEN 'partial'
         WHEN COALESCE(s.answered,0)>0 THEN 'pending' ELSE 'empty' END AS grade_status
     FROM practice_attempts a JOIN practice_rooms r USING(room_id)
     JOIN users u ON u.user_id=a.user_id LEFT JOIN students st ON st.student_id=a.user_id
-    LEFT JOIN question_totals q ON q.assigned_room_id=a.room_id
+    LEFT JOIN question_totals q ON q.assigned_attempt_id=a.attempt_id
     LEFT JOIN scores s USING(attempt_id)
     LEFT JOIN submission_counts sc USING(attempt_id)
     WHERE (CAST(:room AS integer) IS NULL OR a.room_id=:room)
@@ -169,8 +169,11 @@ def statistics(db, room_id=None, page=1, page_size=25, search="", filter="all"):
 
 def activities(db, room_id=None, page=1, page_size=25):
     # Lịch sử nghiệp vụ lấy từ bản ghi đã commit, không suy đoán thời gian đăng nhập/chấm bài.
-    query = """
-    WITH activity AS (
+    query = (
+        """
+    WITH room_questions AS ("""
+        + ATTEMPT_QUESTIONS
+        + """), activity AS (
       SELECT 'room-'||room_id AS id,'room_created' AS type,room_id,NULL::int AS user_id,
         created_at AS occurred_at,NULL::text AS actor,NULL::text AS detail
       FROM practice_rooms
@@ -188,7 +191,7 @@ def activities(db, room_id=None, page=1, page_size=25):
         s.submitted_at,NULL::text,
         'Câu '||COALESCE(q.question_order::text,'?')||' · Bài #'||s.submission_id
       FROM submissions s JOIN practice_attempts a USING(attempt_id)
-      JOIN sql_questions q USING(question_id)
+      JOIN room_questions q ON q.question_id=s.question_id AND q.assigned_attempt_id=a.attempt_id
     ), filtered AS (
       SELECT a.*,r.title AS room_name,COALESCE(st.fullname,u.username) AS student_name
       FROM activity a JOIN practice_rooms r USING(room_id)
@@ -196,6 +199,7 @@ def activities(db, room_id=None, page=1, page_size=25):
       WHERE (CAST(:room AS integer) IS NULL OR a.room_id=:room)
     )
     """
+    )
     params = {"room": room_id}
     total = rows(db, query + "SELECT count(*) AS total FROM filtered", **params)[0]["total"]
     events = rows(

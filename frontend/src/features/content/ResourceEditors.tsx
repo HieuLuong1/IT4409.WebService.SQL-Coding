@@ -1,6 +1,9 @@
+import './workspace-catalog.css'
+import { PrerequisiteBadges } from '@/features/rooms/PrerequisiteBadges'
+import { prerequisiteClosure, questionPrompt, questionLabel } from '@/features/rooms/dependencies'
 import { DropdownSelect } from '@/components/queryx/DropdownSelect'
-import { useState } from 'react'
-import { Modal } from 'antd'
+import { useEffect, useState } from 'react'
+import { Modal, App as AntApp } from 'antd'
 import { Icon } from '@/components/queryx/Icon'
 import { SqlSourceEditor } from '@/features/databases/SqlSourceEditor'
 import { ExpectedResult } from '@/features/databases/ExpectedResult'
@@ -22,7 +25,13 @@ export function DatabaseEditor({
   const [note, setNote] = useState(initial?.note || '')
   const [source, setSource] = useState(emptySql)
   const [result, setResult] = useState<SqlResultData | null>(null)
+  const { modal } = AntApp.useApp()
   const [error, setError] = useState('')
+  useEffect(() => {
+    if (!error) return
+    modal.error({ centered: true, title: 'Không thể thực hiện thao tác', content: error })
+    setError('')
+  }, [error, modal])
   const [busy, setBusy] = useState(false)
   async function save() {
     setError('')
@@ -70,7 +79,7 @@ export function DatabaseEditor({
     <Modal
       open
       centered
-      className="qx-editor-modal resource-modal"
+      className="qx-editor-modal resource-modal workspace-catalog-modal"
       width="min(960px, calc(100vw - 32px))"
       footer={null}
       onCancel={() => {
@@ -87,11 +96,6 @@ export function DatabaseEditor({
     >
       <div className="qx-modal-body" role="region" aria-label="Nội dung database">
         <fieldset disabled={busy} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
-          {error && (
-            <div className="qx-alert error" role="alert">
-              {error}
-            </div>
-          )}
           <section className="qx-form-section">
             <label>
               Tên database *
@@ -156,13 +160,154 @@ export function QuestionEditor({
   onClose: () => void
   onSaved: () => void
 }) {
-  const [draft, setDraft] = useState(() => structuredClone(initial))
+  const [draft, setDraft] = useState(() => ({
+    ...structuredClone(initial),
+    prerequisiteIds: initial.prerequisiteIds ?? [],
+    dependenciesConfirmed: !initial.prerequisiteIds?.length,
+  }))
   const isNew = initial.id.startsWith('new-')
   const databaseId = draft.databaseId || ''
+  const { modal } = AntApp.useApp()
   const [error, setError] = useState('')
+  useEffect(() => {
+    if (!error) return
+    modal.error({ centered: true, title: 'Không thể thực hiện thao tác', content: error })
+    setError('')
+  }, [error, modal])
   const [busy, setBusy] = useState(false)
+  const sameDatabaseQuestions = questions.filter(
+    (q) => q.databaseId === databaseId && q.id !== draft.id,
+  )
+  const prerequisiteOptions = sameDatabaseQuestions
+    .filter((q) => q.order < draft.order)
+    .sort((a, b) => a.order - b.order)
+  const contextIds = prerequisiteClosure(sameDatabaseQuestions, draft.prerequisiteIds)
+  function changePrerequisites(ids: string[]) {
+    setDraft({
+      ...draft,
+      prerequisiteIds: ids,
+      dependenciesConfirmed: true,
+      expectedResult: null,
+      previewToken: undefined,
+    })
+  }
+  function prerequisiteDetails(ids: string[]) {
+    return (
+      <div className="question-dependency-dialog">
+        <ul>
+          {ids.map((id) => (
+            <li key={id}>
+              <strong>{questionLabel(sameDatabaseQuestions, id)}</strong>
+              <span>
+                {sameDatabaseQuestions.find((q) => q.id === id)?.content ??
+                  'Câu hỏi không còn trong database.'}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    )
+  }
+  function requestPrerequisite(id: string, checked: boolean) {
+    if (!checked) {
+      const affected = draft.prerequisiteIds.filter((root) =>
+        prerequisiteClosure(sameDatabaseQuestions, [root]).includes(id),
+      )
+      const remaining = draft.prerequisiteIds.filter((root) => !affected.includes(root))
+      const dependents = affected.filter((root) => root !== id)
+      if (dependents.length) {
+        modal.confirm({
+          centered: true,
+          width: 600,
+          title: 'Bỏ câu tiên quyết?',
+          content: (
+            <>
+              <p>Các câu sau đang cần {questionLabel(sameDatabaseQuestions, id)}:</p>
+              {prerequisiteDetails(dependents)}
+            </>
+          ),
+          okText: 'Bỏ cả nhóm phụ thuộc',
+          cancelText: 'Giữ câu tiên quyết',
+          onOk: () => changePrerequisites(remaining),
+        })
+      } else changePrerequisites(remaining)
+      return
+    }
+    const ids = [...new Set([...draft.prerequisiteIds, id])]
+    const closure = prerequisiteClosure(sameDatabaseQuestions, ids)
+    const unavailable = closure.filter(
+      (parent) =>
+        !sameDatabaseQuestions.some((q) => q.id === parent && q.order < draft.order && q.unlock),
+    )
+    if (unavailable.length) {
+      modal.warning({
+        centered: true,
+        width: 600,
+        title: 'Chưa thể chọn câu tiên quyết',
+        content: (
+          <>
+            <p>Có câu đang khóa hoặc không đứng trước câu đang soạn.</p>
+            {prerequisiteDetails(unavailable)}
+          </>
+        ),
+        okText: 'Đã hiểu',
+      })
+      return
+    }
+    const required = prerequisiteClosure(sameDatabaseQuestions, [id]).filter(
+      (parent) => parent !== id,
+    )
+    const additional = required.filter((parent) => !contextIds.includes(parent))
+    if (required.length) {
+      modal.confirm({
+        centered: true,
+        width: 600,
+        title: additional.length ? 'Bổ sung câu tiên quyết?' : 'Xác nhận câu tiên quyết',
+        content: (
+          <>
+            <p>
+              {questionLabel(sameDatabaseQuestions, id)} phụ thuộc các câu dưới đây. Các câu này
+              được giữ trong chuỗi chạy trước.
+            </p>
+            {prerequisiteDetails(required)}
+          </>
+        ),
+        okText: additional.length ? 'Bổ sung và chọn' : 'Xác nhận chọn',
+        cancelText: 'Hủy chọn',
+        onOk: () => changePrerequisites(ids),
+      })
+    } else changePrerequisites(ids)
+  }
+  function requestIndependent(checked: boolean) {
+    const apply = () =>
+      setDraft({
+        ...draft,
+        prerequisiteIds: [],
+        dependenciesConfirmed: checked,
+        expectedResult: null,
+        previewToken: undefined,
+      })
+    if (checked && draft.prerequisiteIds.length) {
+      modal.confirm({
+        centered: true,
+        width: 600,
+        title: 'Chuyển thành câu độc lập?',
+        content: (
+          <>
+            <p>Toàn bộ câu tiên quyết đang chọn sẽ được bỏ. Cần chạy lại SQL đáp án.</p>
+            {prerequisiteDetails(contextIds)}
+          </>
+        ),
+        okText: 'Bỏ tiên quyết',
+        cancelText: 'Giữ nguyên',
+        onOk: apply,
+      })
+    } else apply()
+  }
   async function run() {
     if (!databaseId || !draft.referenceSql.trim()) return
+    if (!draft.prerequisiteIds.length && !draft.dependenciesConfirmed)
+      return setError('Chọn câu tiên quyết hoặc xác nhận câu hỏi độc lập.')
     setBusy(true)
     setError('')
     try {
@@ -170,6 +315,7 @@ export function QuestionEditor({
       if (response.truncated) return setError('Kết quả chưa đầy đủ. Hãy chạy lại SQL đáp án.')
       setDraft({
         ...draft,
+        previewToken: response.previewToken,
         expectedResult: {
           columns: response.columns,
           rows: response.rows,
@@ -220,7 +366,7 @@ export function QuestionEditor({
     <Modal
       open
       centered
-      className="qx-editor-modal resource-modal"
+      className="qx-editor-modal resource-modal workspace-catalog-modal"
       width="min(900px, calc(100vw - 32px))"
       footer={null}
       onCancel={() => {
@@ -237,11 +383,6 @@ export function QuestionEditor({
     >
       <div className="qx-modal-body" role="region" aria-label="Nội dung câu hỏi ngân hàng">
         <fieldset disabled={busy} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
-          {error && (
-            <div className="qx-alert error" role="alert">
-              {error}
-            </div>
-          )}
           <section className="qx-form-section">
             <label>
               Nội dung câu hỏi *
@@ -275,6 +416,9 @@ export function QuestionEditor({
                       setDraft({
                         ...draft,
                         databaseId: value,
+                        prerequisiteIds: [],
+                        dependenciesConfirmed: true,
+                        previewToken: undefined,
                         order:
                           Math.max(
                             0,
@@ -329,6 +473,105 @@ export function QuestionEditor({
                 </DropdownSelect>
               </label>
             </div>
+            <section className="question-prerequisites" aria-label="Câu tiên quyết">
+              <div className="question-prerequisites-heading">
+                <h3>Câu tiên quyết</h3>
+                <span>
+                  {contextIds.length} câu · {draft.prerequisiteIds.length} trực tiếp
+                </span>
+              </div>
+              <div className="room-question-picker-list">
+                <label className="room-question-picker-item question-prerequisite-option">
+                  <input
+                    type="checkbox"
+                    disabled={busy}
+                    aria-label="Không có câu tiên quyết"
+                    checked={draft.dependenciesConfirmed && !draft.prerequisiteIds.length}
+                    onChange={(e) => requestIndependent(e.target.checked)}
+                  />
+                  <span className="room-question-picker-text">
+                    <strong>Không có câu tiên quyết</strong>
+                    <span className="room-question-picker-content">
+                      Câu hỏi chạy độc lập trên database mẫu.
+                    </span>
+                  </span>
+                </label>
+                {prerequisiteOptions.map((q) => {
+                  const selected = contextIds.includes(q.id)
+                  const direct = draft.prerequisiteIds.includes(q.id)
+                  return (
+                    <label
+                      key={q.id}
+                      className="room-question-picker-item question-prerequisite-option"
+                    >
+                      <input
+                        type="checkbox"
+                        aria-label={`Chọn câu tiên quyết ${q.order}: ${q.content}`}
+                        disabled={busy || (!q.unlock && !selected)}
+                        checked={selected}
+                        onChange={(e) => requestPrerequisite(q.id, e.target.checked)}
+                      />
+                      <span className="room-question-picker-text">
+                        <span className="room-question-picker-heading">
+                          <strong>
+                            Câu {q.order} · {q.points} điểm
+                          </strong>
+                          <PrerequisiteBadges questions={sameDatabaseQuestions} question={q} />
+                        </span>
+                        <span className="room-question-picker-content">{questionPrompt(q)}</span>
+                        {selected && (
+                          <span className="question-prerequisite-tag">
+                            {direct ? 'Tiên quyết trực tiếp' : 'Tiên quyết gián tiếp'}
+                          </span>
+                        )}
+                        {!q.unlock && (
+                          <span className="room-question-picker-dependencies">Đang khóa</span>
+                        )}
+                      </span>
+                    </label>
+                  )
+                })}
+                {draft.prerequisiteIds
+                  .filter((id) => !prerequisiteOptions.some((q) => q.id === id))
+                  .map((id) => (
+                    <label
+                      key={id}
+                      className="room-question-picker-item question-prerequisite-option"
+                    >
+                      <input
+                        type="checkbox"
+                        checked
+                        disabled={busy}
+                        aria-label={`Bỏ ${questionLabel(sameDatabaseQuestions, id)} không hợp lệ`}
+                        onChange={() => requestPrerequisite(id, false)}
+                      />
+                      <span className="room-question-picker-text">
+                        <strong>{questionLabel(sameDatabaseQuestions, id)}</strong>
+                        <span className="room-question-picker-content">
+                          {sameDatabaseQuestions.find((q) => q.id === id)?.content}
+                        </span>
+                        <span className="room-question-picker-dependencies">
+                          Không còn hợp lệ với database hoặc thứ tự hiện tại. Bỏ chọn để sửa quan
+                          hệ.
+                        </span>
+                      </span>
+                    </label>
+                  ))}
+              </div>
+              {contextIds.length > 0 && (
+                <p className="question-prerequisite-sequence">
+                  Chạy trước:{' '}
+                  {[...contextIds]
+                    .sort(
+                      (a, b) =>
+                        (sameDatabaseQuestions.find((q) => q.id === a)?.order ?? 0) -
+                        (sameDatabaseQuestions.find((q) => q.id === b)?.order ?? 0),
+                    )
+                    .map((id) => questionLabel(sameDatabaseQuestions, id))
+                    .join(' → ')}
+                </p>
+              )}
+            </section>
             {!databaseId && (
               <div className="qx-alert info">
                 Chưa xác định database của câu hỏi nên chưa thể chạy đáp án.
@@ -358,8 +601,7 @@ export function QuestionEditor({
               </button>
             </div>
             <p className="qx-muted">
-              Chạy trên bản sao tạm của DB; các SQL đáp án đứng trước được chạy trước để hỗ trợ
-              chuỗi câu hỏi.
+              Chạy trên bản sao tạm, chỉ thiết lập các câu tiên quyết đã chọn.
             </p>
             <div className="qx-answer-preview">
               <h4>Kết quả mong đợi</h4>

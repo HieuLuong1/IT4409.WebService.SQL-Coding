@@ -197,7 +197,7 @@ function SampleTable({ attempt, table }: { attempt: Attempt; table: DatabaseTabl
             <div className="qx-student-actions">
               <span className="qx-muted">
                 {page.rows.length
-                  ? `Dòng ${page.offset + 1}–${page.offset + page.rows.length}`
+                  ? `Dòng ${page.offset + 1}–${page.offset + page.rows.length}${page.totalRows != null ? ` / ${page.totalRows.toLocaleString('vi-VN')} bản ghi` : ''}`
                   : 'Trang này không có dữ liệu'}
               </span>
               <div>

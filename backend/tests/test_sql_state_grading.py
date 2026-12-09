@@ -168,3 +168,37 @@ def test_legacy_named_answer_can_reorder_columns_beyond_preview(template):
     result = actual(template, "SELECT g*2 AS value,g AS id FROM generate_series(1,30) g")
     assert len(result["rows"]) == 10
     assert grading.grade_result(expected, result, 2)[1] is True
+
+
+def test_legacy_decimal_reference_comparison_does_not_weaken_student_type_grading(template):
+    expected = {"columns": ["id", "price"], "rows": [[i, "10.00"] for i in range(1, 41)]}
+    actual = runner.preview(
+        template,
+        "SELECT g AS id,10.00::numeric AS price FROM generate_series(1,40) g ORDER BY g",
+        capture_state=True,
+    )
+    assert len(actual["rows"]) == 10 and actual["rowCount"] == 40
+    assert grading.reference_matches(expected, actual, 2) is True
+    assert grading.grade_result(expected, actual, 2)[1] is False
+    text_result = runner.preview(
+        template,
+        "SELECT g AS id,'10.00'::text AS price FROM generate_series(1,40) g ORDER BY g",
+        capture_state=True,
+    )
+    assert actual["rows"] == text_result["rows"]
+    assert grading.grade_result(actual, text_result, 2)[1] is False
+    wrong = {"columns": expected["columns"], "rows": [row[:] for row in expected["rows"]]}
+    wrong["rows"][-1][1] = "99.00"
+    assert grading.reference_matches(wrong, actual, 2) is False
+    assert grading.reference_matches({**actual, "tableDigest": "0" * 64}, actual, 2) is False
+
+
+def test_legacy_named_reference_preserves_column_mapping_and_duplicate_counts(template):
+    reference = [{"id": 1, "price": "10.00"}, {"id": 1, "price": "10.00"}]
+    actual = runner.preview(
+        template,
+        "SELECT 10.00::numeric AS price,1 AS id FROM generate_series(1,2)",
+        capture_state=True,
+    )
+    assert grading.reference_matches(reference, actual, 2) is True
+    assert grading.reference_matches(reference[:1], actual, 2) is False

@@ -193,6 +193,11 @@ def _data_page(conn, schema, table, oid, offset, limit):
     query = sql.SQL("SELECT * FROM {}.{} ORDER BY {} LIMIT %s OFFSET %s").format(
         sql.Identifier(schema), sql.Identifier(table), ordering
     )
+    total_rows = conn.execute(
+        sql.SQL("SELECT count(*) AS total_rows FROM {}.{}").format(
+            sql.Identifier(schema), sql.Identifier(table)
+        )
+    ).fetchone()["total_rows"]
     with conn.cursor(row_factory=psycopg.rows.tuple_row) as cursor:
         cursor.execute(query, (limit + 1, offset))
         records = cursor.fetchall()
@@ -202,6 +207,7 @@ def _data_page(conn, schema, table, oid, offset, limit):
             offset=offset,
             limit=limit,
             hasNext=len(records) > limit,
+            totalRows=total_rows,
             truncated=False,
             message="Dữ liệu mẫu.",
         )
