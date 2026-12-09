@@ -2,7 +2,7 @@ import './workspace-catalog.css'
 import { PrerequisiteBadges } from '@/features/rooms/PrerequisiteBadges'
 import { prerequisiteClosure, questionPrompt, questionLabel } from '@/features/rooms/dependencies'
 import { DropdownSelect } from '@/components/queryx/DropdownSelect'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Modal, App as AntApp } from 'antd'
 import { Icon } from '@/components/queryx/Icon'
 import { SqlSourceEditor } from '@/features/databases/SqlSourceEditor'
@@ -26,19 +26,14 @@ export function DatabaseEditor({
   const [source, setSource] = useState(emptySql)
   const [result, setResult] = useState<SqlResultData | null>(null)
   const { modal } = AntApp.useApp()
-  const [error, setError] = useState('')
-  useEffect(() => {
-    if (!error) return
-    modal.error({ centered: true, title: 'Không thể thực hiện thao tác', content: error })
-    setError('')
-  }, [error, modal])
+  const showError = (content: string) =>
+    modal.error({ centered: true, title: 'Không thể thực hiện thao tác', content })
   const [busy, setBusy] = useState(false)
   async function save() {
-    setError('')
-    if (!/^[a-z_][a-z0-9_]{0,62}$/.test(name))
-      return setError(
-        'Tên DB dùng chữ thường, số và gạch dưới; tối đa 63 ký tự, không bắt đầu bằng số.',
-      )
+    if (!/^[a-z_][a-z0-9_]{0,62}$/.test(name)) {
+      showError('Tên DB dùng chữ thường, số và gạch dưới; tối đa 63 ký tự, không bắt đầu bằng số.')
+      return
+    }
     setBusy(true)
     try {
       if (initial) await workspaceApi.updateDatabase({ ...initial, note })
@@ -52,14 +47,13 @@ export function DatabaseEditor({
       onSaved()
       onClose()
     } catch (e) {
-      setError(apiError(e))
+      showError(apiError(e))
     } finally {
       setBusy(false)
     }
   }
   async function check() {
     setBusy(true)
-    setError('')
     try {
       setResult(
         await workspaceApi.preview(
@@ -70,7 +64,7 @@ export function DatabaseEditor({
         ),
       )
     } catch (e) {
-      setError(apiError(e))
+      showError(apiError(e))
     } finally {
       setBusy(false)
     }
@@ -168,12 +162,8 @@ export function QuestionEditor({
   const isNew = initial.id.startsWith('new-')
   const databaseId = draft.databaseId || ''
   const { modal } = AntApp.useApp()
-  const [error, setError] = useState('')
-  useEffect(() => {
-    if (!error) return
-    modal.error({ centered: true, title: 'Không thể thực hiện thao tác', content: error })
-    setError('')
-  }, [error, modal])
+  const showError = (content: string) =>
+    modal.error({ centered: true, title: 'Không thể thực hiện thao tác', content })
   const [busy, setBusy] = useState(false)
   const sameDatabaseQuestions = questions.filter(
     (q) => q.databaseId === databaseId && q.id !== draft.id,
@@ -306,13 +296,17 @@ export function QuestionEditor({
   }
   async function run() {
     if (!databaseId || !draft.referenceSql.trim()) return
-    if (!draft.prerequisiteIds.length && !draft.dependenciesConfirmed)
-      return setError('Chọn câu tiên quyết hoặc xác nhận câu hỏi độc lập.')
+    if (!draft.prerequisiteIds.length && !draft.dependenciesConfirmed) {
+      showError('Chọn câu tiên quyết hoặc xác nhận câu hỏi độc lập.')
+      return
+    }
     setBusy(true)
-    setError('')
     try {
       const response = await workspaceApi.questionPreview(draft)
-      if (response.truncated) return setError('Kết quả chưa đầy đủ. Hãy chạy lại SQL đáp án.')
+      if (response.truncated) {
+        showError('Kết quả chưa đầy đủ. Hãy chạy lại SQL đáp án.')
+        return
+      }
       setDraft({
         ...draft,
         previewToken: response.previewToken,
@@ -331,33 +325,41 @@ export function QuestionEditor({
         },
       })
     } catch (e) {
-      setError(apiError(e))
+      showError(apiError(e))
     } finally {
       setBusy(false)
     }
   }
   async function save() {
-    if (isNew && !databaseId) return setError('Hãy chọn database của câu hỏi.')
+    if (isNew && !databaseId) {
+      showError('Hãy chọn database của câu hỏi.')
+      return
+    }
     if (
       !Number.isFinite(draft.points) ||
       draft.points < 0 ||
       draft.points > 999.99 ||
       !Number.isInteger(draft.order) ||
       draft.order < 1
-    )
-      return setError('Điểm từ 0 đến 999.99 và thứ tự phải là số nguyên dương.')
-    if (!draft.content.trim() || !draft.referenceSql.trim())
-      return setError('Hãy nhập nội dung câu hỏi và SQL đáp án.')
-    if (!draft.expectedResult)
-      return setError('Hãy chạy SQL đáp án để lấy kết quả tự chấm trước khi lưu.')
+    ) {
+      showError('Điểm từ 0 đến 999.99 và thứ tự phải là số nguyên dương.')
+      return
+    }
+    if (!draft.content.trim() || !draft.referenceSql.trim()) {
+      showError('Hãy nhập nội dung câu hỏi và SQL đáp án.')
+      return
+    }
+    if (!draft.expectedResult) {
+      showError('Hãy chạy SQL đáp án để lấy kết quả tự chấm trước khi lưu.')
+      return
+    }
     setBusy(true)
-    setError('')
     try {
       await workspaceApi.saveQuestion(draft)
       onSaved()
       onClose()
     } catch (e) {
-      setError(apiError(e))
+      showError(apiError(e))
     } finally {
       setBusy(false)
     }
