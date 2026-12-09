@@ -7,7 +7,9 @@ from uuid import uuid4
 
 import pytest
 from sqlalchemy import text
-from test_workspace import auth, workspace_client  # noqa: F401, F811
+from test_workspace import auth
+
+pytest_plugins = ["test_workspace"]
 
 pytestmark = pytest.mark.skipif(
     os.getenv("WORKSPACE_INTEGRATION") != "1", reason="Needs local Docker PostgreSQL"
