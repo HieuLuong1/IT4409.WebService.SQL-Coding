@@ -1,5 +1,6 @@
 """Thống kê từ bài nộp mới nhất của từng câu; không coi chưa chấm là điểm 0."""
 
+from app.modules.workspace import grade_proofs
 from app.modules.workspace.repository import ROOM_QUESTIONS, rows
 from app.modules.workspace.timing import serialize_dates
 
@@ -120,6 +121,9 @@ def statistics(db, room_id=None, page=1, page_size=25, search="", filter="all"):
         **params,
     )
     buckets = {r["bucket"]: r["count"] for r in distribution}
+    proofs = grade_proofs.for_attempts(
+        db, [entry["attempt_id"] for entry in entries if entry["is_exam"]]
+    )
     return serialize_dates(
         db,
         {
@@ -141,6 +145,8 @@ def statistics(db, room_id=None, page=1, page_size=25, search="", filter="all"):
                     "status": e["status"],
                     "score": e["score"],
                     "maxScore": e["max_score"],
+                    "isExam": e["is_exam"],
+                    "gradeProof": proofs.get(e["attempt_id"]),
                     "scoreOutOf10": round(e["score"] / e["max_score"] * 10, 2)
                     if e["score"] is not None
                     and e["max_score"]

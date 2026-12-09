@@ -36,6 +36,14 @@ cp deploy/.env.example deploy/.env
 
 Có thể tạo mật khẩu/khóa bằng `openssl rand -hex 32` và dán vào file; không đưa file vào Git hay chia sẻ connection string trên frontend. Docker Desktop cần được cấp RAM/CPU đủ cho PostgreSQL, backend và các container khác. Không tăng số truy vấn đồng thời chỉ dựa vào số DB; cần kiểm thử với đề thật.
 
+### Ghi mã băm điểm thi lên Sepolia
+
+1. Chuẩn bị một ví Ethereum riêng có ETH thử nghiệm và URL RPC Ethereum Sepolia. Điền `SEPOLIA_RPC_URL` và `SEPOLIA_PRIVATE_KEY` trong `deploy/.env` khi chạy server hoặc `backend/.env` khi chạy local. Khóa ví chỉ dùng trong backend. [Mạng Sepolia và các faucet](https://ethereum.org/developers/docs/networks/#sepolia)
+2. Build lại backend và nộp một lượt thi mới. Backend tự tạo SQLite trong `/app/storage/grade-proofs` trên volume `lecture_uploads`. Khi chạy local, file nằm trong `backend/storage/grade-proofs`. Tiến trình gửi đọc các lượt đã chốt từ Supabase và lưu bằng chứng, giao dịch đã ký và trạng thái gửi trong SQLite.
+3. Trong **Kết quả & Thống kê**, dòng điểm hiện **Chờ ghi Sepolia** sau khi tác vụ nền nhận lượt thi. Sau khi giao dịch được xác nhận, chọn **Xem giao dịch** và tìm mã SHA-256 trong **Input Data**. [Cách đọc Input Data](https://info.etherscan.com/understanding-transaction-input-data/)
+
+Giữ volume `lecture_uploads` khi tạo lại container. File SQLite lưu thời điểm bắt đầu ghi bằng chứng và các giao dịch cần gửi lại. Dùng một backend cho môi trường demo.
+
 ## 3. Chạy server
 
 ```bash

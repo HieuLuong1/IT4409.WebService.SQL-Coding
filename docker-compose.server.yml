@@ -36,6 +36,8 @@ services:
       SANDBOX_ADMIN_DATABASE_URL: postgresql://sandbox_admin@sandbox-db:5432/sqlarena_sandbox
       SANDBOX_ADMIN_PASSWORD: ${SANDBOX_ADMIN_PASSWORD:?Cần SANDBOX_ADMIN_PASSWORD}
       SANDBOX_MAX_CONCURRENT_OPERATIONS: ${SANDBOX_MAX_CONCURRENT_OPERATIONS:-2}
+      SEPOLIA_RPC_URL: ${SEPOLIA_RPC_URL:-}
+      SEPOLIA_PRIVATE_KEY: ${SEPOLIA_PRIVATE_KEY:-}
       FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
       # Gửi mật khẩu thẳng tới email người dùng; thiếu SMTP thì không tạo được tài khoản
       SMTP_HOST: ${SMTP_HOST:-}

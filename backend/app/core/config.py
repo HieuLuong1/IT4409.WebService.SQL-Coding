@@ -3,7 +3,7 @@
 import secrets
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     sandbox_admin_database_url: str = ""
     sandbox_admin_password: str = ""
     sandbox_max_concurrent_operations: int = Field(default=2, ge=1, le=32)
+    sepolia_rpc_url: SecretStr = SecretStr("")
+    sepolia_private_key: SecretStr = SecretStr("")
     # Giới hạn bảo vệ realtime của một process, không phải số đo sức tải thực tế.
     ws_max_connections: int = Field(default=1000, ge=1, le=100000)
     ws_max_students_per_room: int = Field(default=200, ge=1, le=100000)
@@ -43,6 +45,13 @@ class Settings(BaseSettings):
     @property
     def smtp_configured(self) -> bool:
         return bool(self.smtp_host and (self.smtp_from or self.smtp_username))
+
+    @property
+    def sepolia_configured(self) -> bool:
+        return bool(
+            self.sepolia_rpc_url.get_secret_value().strip()
+            and self.sepolia_private_key.get_secret_value().strip()
+        )
 
     @property
     def cors_origin_list(self) -> list[str]:

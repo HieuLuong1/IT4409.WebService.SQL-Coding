@@ -26,6 +26,12 @@ const gradeLabels: Record<string, string> = {
   pending: 'Chờ chấm',
   empty: 'Chưa nộp câu trả lời',
 }
+const gradeProofLabels = {
+  none: 'Chưa có giao dịch',
+  pending: 'Chờ ghi Sepolia',
+  confirmed: 'Đã ghi Sepolia',
+  failed: 'Giao dịch Sepolia lỗi',
+}
 const scoreLabel = (score: number | null | undefined) =>
   score == null ? '—' : Number(score).toFixed(2)
 
@@ -332,6 +338,22 @@ export function StatisticsPage({ embedded = false }: { embedded?: boolean }) {
                       {entry.score === null
                         ? 'Chờ chấm'
                         : `${scoreLabel(entry.score)} / ${entry.maxScore}`}
+                      {entry.isExam && entry.completed && (
+                        <small className="qx-cell-note">
+                          {entry.gradeProof?.transactionHash ? (
+                            <a
+                              href={`https://sepolia.etherscan.io/tx/${entry.gradeProof.transactionHash}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              title={`SHA-256 ${entry.gradeProof.gradeHash}`}
+                            >
+                              Xem giao dịch
+                            </a>
+                          ) : (
+                            gradeProofLabels[entry.gradeProof?.status ?? 'none']
+                          )}
+                        </small>
+                      )}
                     </td>
                     {!isPractice && (
                       <td>
