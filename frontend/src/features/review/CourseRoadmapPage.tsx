@@ -14,9 +14,9 @@ const pad = (n: number) => String(n).padStart(2, '0')
 const plain = (s: string) =>
   s
     .normalize('NFD')
+    .toLowerCase()
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/đ/g, 'd')
-    .toLowerCase()
 
 type Status = 'all' | 'ready' | 'empty'
 

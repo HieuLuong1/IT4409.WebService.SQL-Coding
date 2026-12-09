@@ -10,6 +10,14 @@ import { ChapterForm, LectureForm, SlideForm } from '@/features/review/component
 import '@/features/content/catalog.css'
 import '@/features/review/review.css'
 
+// Bỏ dấu để tìm "chuan hoa" vẫn ra "Chuẩn hóa"; "đại" / "dai" vẫn ra "Đại"
+const plain = (s: string) =>
+  s
+    .normalize('NFD')
+    .toLowerCase()
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+
 type Editing =
   | { kind: 'lecture'; lecture?: ManagedLecture }
   | { kind: 'chapter'; lecture: ManagedLecture; chapter?: ManagedChapter }
@@ -31,15 +39,19 @@ export function LectureManagerPage() {
 
   const lectures = data ?? []
   const editable = lectures.filter((l) => l.canEdit)
-  const q = query.trim().toLowerCase()
+  // Tìm theo tên bài giảng hoặc tên chương. Khớp tên bài giảng -> hiện cả bài giảng;
+  // chỉ khớp tên chương -> chỉ hiện những chương khớp.
+  const q = plain(query.trim())
   const shown = lectures
     .filter((l) => scope === 'all' || l.canEdit)
-    .filter(
-      (l) =>
-        !q ||
-        l.title.toLowerCase().includes(q) ||
-        l.chapters.some((c) => c.title.toLowerCase().includes(q)),
-    )
+    .map((lecture) => ({
+      lecture,
+      chapters:
+        !q || plain(lecture.title).includes(q)
+          ? lecture.chapters
+          : lecture.chapters.filter((c) => plain(c.title).includes(q)),
+    }))
+    .filter(({ lecture, chapters }) => !q || plain(lecture.title).includes(q) || chapters.length)
 
   const chapters = editable.flatMap((l) => l.chapters)
   const stats = [
@@ -175,7 +187,7 @@ export function LectureManagerPage() {
       )}
 
       <div className="mg-list">
-        {shown.map((lecture) => (
+        {shown.map(({ lecture, chapters }) => (
           <section key={lecture.id} className="mg-lecture">
             <header className="mg-lecture-head">
               <div>
@@ -225,9 +237,9 @@ export function LectureManagerPage() {
               )}
             </header>
 
-            {lecture.chapters.length === 0 && <p className="mg-empty">Chưa có chương nào.</p>}
+            {chapters.length === 0 && <p className="mg-empty">Chưa có chương nào.</p>}
             <ol className="mg-chapters">
-              {lecture.chapters.map((chapter) => (
+              {chapters.map((chapter) => (
                 <li key={chapter.id} className="mg-chapter">
                   <div className="mg-chapter-head">
                     <span className="mg-order">{String(chapter.order).padStart(2, '0')}</span>

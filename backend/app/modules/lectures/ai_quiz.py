@@ -7,9 +7,10 @@ theory_questions với status = 'ai'.
 Câu AI được lưu (status 'ai') để log phiên ôn tập (session_revision_questions) tham chiếu được,
 nhưng KHÔNG lẫn vào ngân hàng câu hỏi: mọi truy vấn ngân hàng đều lọc status = 'active'.
 
-Giới hạn lượt (AI miễn phí): mỗi sinh viên tạo tối đa AI_DAILY_LIMIT đề/ngày (giờ Việt Nam).
-Mỗi lần tạo đề thành công, backend tạo luôn 1 phiên ôn tập chứa các câu AI; số lượt đã dùng =
-số phiên trong ngày có câu status 'ai' -> không cần thêm bảng/cột. Giảng viên, admin không giới hạn.
+Giới hạn lượt (AI miễn phí): cột students.ai_quota_remaining lưu số lượt tạo đề AI còn lại trong
+ngày của sinh viên. Mỗi lần tạo đề THÀNH CÔNG trừ 1 (AI lỗi thì không trừ). 0h giờ Việt Nam,
+job pg_cron trong database đặt lại về 3 (xem backend/sql/ai_quota.sql).
+Giảng viên, admin không giới hạn.
 """
 
 import json
@@ -75,31 +76,36 @@ class AiStatus(BaseModel):
     remaining: int | None
 
 
-TODAY_VN = "(now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date"
-# start_at là TIMESTAMP theo giờ của database -> đổi sang ngày giờ Việt Nam để so sánh
-START_DATE_VN = (
-    "((s.start_at AT TIME ZONE current_setting('TimeZone')) AT TIME ZONE 'Asia/Ho_Chi_Minh')::date"
-)
-
-
 def is_limited(user: User) -> bool:
     return user.role == Role.STUDENT
 
 
-def used_today(db: Session, user_id: int) -> int:
-    """Số đề AI sinh viên đã tạo hôm nay (theo giờ Việt Nam)."""
-    result = rows(
-        db,
-        f"""
-        SELECT count(DISTINCT s.session_id) AS n
-        FROM session_revisions s
-        JOIN session_revision_questions sq ON sq.session_id = s.session_id
-        JOIN theory_questions q ON q.question_id = sq.question_id
-        WHERE s.user_id = :user AND q.status = 'ai' AND {START_DATE_VN} = {TODAY_VN}
-        """,
-        user=user_id,
+def remaining_today(db: Session, user_id: int) -> int:
+    """Số lượt tạo đề AI còn lại hôm nay của sinh viên (cột students.ai_quota_remaining)."""
+    found = rows(db, "SELECT ai_quota_remaining FROM students WHERE student_id = :id", id=user_id)
+    if not found:
+        raise HTTPException(403, "Tài khoản chưa có hồ sơ sinh viên nên chưa dùng được đề AI.")
+    return max(0, int(found[0]["ai_quota_remaining"] or 0))
+
+
+def use_one_turn(db: Session, user_id: int) -> bool:
+    """Trừ 1 lượt (trong cùng transaction lưu đề). False nếu đã hết lượt."""
+    return bool(
+        rows(
+            db,
+            "UPDATE students SET ai_quota_remaining = ai_quota_remaining - 1 "
+            "WHERE student_id = :id AND ai_quota_remaining > 0 RETURNING student_id",
+            id=user_id,
+        )
     )
-    return int(result[0]["n"])
+
+
+def out_of_turns() -> HTTPException:
+    return HTTPException(
+        429,
+        f"Hôm nay bạn đã dùng hết {settings.ai_daily_limit} lượt tạo đề AI. "
+        "Quay lại vào ngày mai hoặc làm đề từ ngân hàng câu hỏi.",
+    )
 
 
 @router.get("/ai/status", response_model=AiStatus)
@@ -115,7 +121,7 @@ def ai_status(db: Db, user: CurrentUser):
             "remaining": None,
         }
     try:
-        used = used_today(db, user.user_id)
+        remaining = remaining_today(db, user.user_id)
     except SQLAlchemyError as exc:
         db.rollback()
         raise HTTPException(503, "Không truy cập được database.") from exc
@@ -124,8 +130,8 @@ def ai_status(db: Db, user: CurrentUser):
         "enabled": True,
         "model": settings.gemini_model,
         "limit": limit,
-        "used": used,
-        "remaining": max(0, limit - used),
+        "used": max(0, limit - remaining),
+        "remaining": remaining,
     }
 
 
@@ -313,12 +319,8 @@ def ai_quiz(
     if not settings.gemini_api_key:
         raise HTTPException(503, "Chưa cấu hình GEMINI_API_KEY nên chưa dùng được đề AI.")
     try:
-        if is_limited(user) and used_today(db, user.user_id) >= settings.ai_daily_limit:
-            raise HTTPException(
-                429,
-                f"Hôm nay bạn đã dùng hết {settings.ai_daily_limit} lượt tạo đề AI. "
-                "Quay lại vào ngày mai hoặc làm đề từ ngân hàng câu hỏi.",
-            )
+        if is_limited(user) and remaining_today(db, user.user_id) <= 0:
+            raise out_of_turns()  # hết lượt thì không gọi AI
         chapter = chapter_record(db, chapter_id)
         slides = rows(
             db,
@@ -368,7 +370,12 @@ def ai_quiz(
                 correct=q["correct"],
                 source=source[:255],
             )
-        # Phiên ôn tập của đề này (cũng là 1 lượt AI trong ngày của sinh viên)
+        # Trừ 1 lượt cùng transaction với việc lưu đề: lưu lỗi thì lượt cũng không bị trừ.
+        # Điều kiện "> 0" trong UPDATE chặn trường hợp bấm tạo nhiều đề cùng lúc.
+        if is_limited(user) and not use_one_turn(db, user.user_id):
+            db.rollback()
+            raise out_of_turns()
+        # Phiên ôn tập của đề này (để log và để làm bài)
         session_id = rows(
             db,
             "INSERT INTO session_revisions (user_id, chapter_id) VALUES (:user, :chapter) "

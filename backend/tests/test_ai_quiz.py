@@ -31,7 +31,7 @@ def test_ai_status(client, make_user, login, monkeypatch):
 def test_student_status_shows_remaining(client, make_user, login, monkeypatch):
     monkeypatch.setattr(settings, "gemini_api_key", "demo-key")
     monkeypatch.setattr(settings, "ai_daily_limit", 3)
-    monkeypatch.setattr(ai_quiz, "used_today", lambda db, user_id: 1)
+    monkeypatch.setattr(ai_quiz, "remaining_today", lambda db, user_id: 2)
     make_user("sv_ai_status", Role.STUDENT)
     body = client.get("/api/v1/lectures/ai/status", headers=auth(login("sv_ai_status"))).json()
     assert (body["limit"], body["used"], body["remaining"]) == (3, 1, 2)
@@ -40,7 +40,7 @@ def test_student_status_shows_remaining(client, make_user, login, monkeypatch):
 def test_student_daily_limit(client, make_user, login, monkeypatch):
     monkeypatch.setattr(settings, "gemini_api_key", "demo-key")
     monkeypatch.setattr(settings, "ai_daily_limit", 3)
-    monkeypatch.setattr(ai_quiz, "used_today", lambda db, user_id: 3)
+    monkeypatch.setattr(ai_quiz, "remaining_today", lambda db, user_id: 0)
     called = []
     monkeypatch.setattr(ai_quiz, "call_gemini", lambda prompt: called.append(prompt) or [])
     make_user("sv_ai_limit", Role.STUDENT)

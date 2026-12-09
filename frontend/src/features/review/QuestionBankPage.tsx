@@ -11,6 +11,13 @@ import { QuestionForm } from '@/features/review/components/ManageForms'
 import '@/features/content/catalog.css'
 import '@/features/review/review.css'
 
+const plain = (s: string) =>
+  s
+    .normalize('NFD')
+    .toLowerCase()
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+
 type Filter = 'all' | QuestionStatus
 
 /** Màn "Ôn tập trắc nghiệm" của giáo viên: ngân hàng câu hỏi theo chương. */
@@ -47,9 +54,9 @@ export function QuestionBankPage() {
     (q) =>
       (filter === 'all' || q.status === filter) &&
       (!search.trim() ||
-        `${q.content} ${q.options.map((o) => o.text).join(' ')}`
-          .toLowerCase()
-          .includes(search.trim().toLowerCase())),
+        plain(`${q.content} ${q.options.map((o) => o.text).join(' ')}`).includes(
+          plain(search.trim()),
+        )),
   )
   const active = list.filter((q) => q.status === 'active').length
   const editableChapters = lectures.filter((l) => l.canEdit).flatMap((l) => l.chapters)

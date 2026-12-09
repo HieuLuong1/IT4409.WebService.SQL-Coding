@@ -12,7 +12,7 @@ import '@/features/content/catalog.css'
 const pad = (n: number) => String(n).padStart(2, '0')
 // Bỏ dấu để tìm "chuan hoa" vẫn ra "Chuẩn hóa"
 const MARKS = new RegExp('[\\u0300-\\u036f]', 'g')
-const plain = (s: string) => s.normalize('NFD').replace(MARKS, '').replace(/đ/g, 'd').toLowerCase()
+const plain = (s: string) => s.normalize('NFD').toLowerCase().replace(MARKS, '').replace(/đ/g, 'd')
 
 type Status = 'all' | 'ready' | 'empty'
 
