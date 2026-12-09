@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { App as AntApp } from 'antd'
+import { App as AntApp, ConfigProvider } from 'antd'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { RoomEditor } from './RoomEditor'
 import { blankRoom, roomPayload, workspaceApi } from './model'
@@ -167,15 +167,18 @@ it('vẫn chọn được câu đang mở từ database không thuộc sở hữ
 
 function showEditor(room = initial(), onSave = vi.fn().mockResolvedValue(true)) {
   render(
-    <AntApp>
-      <RoomEditor
-        initial={room}
-        initialStep={1}
-        initialDesign={{ ...blankDesign(), mode: 'exam' }}
-        onClose={vi.fn()}
-        onSave={onSave}
-      />
-    </AntApp>,
+    // jsdom does not complete the CSS transitions that remove closed Ant Design modals.
+    <ConfigProvider theme={{ token: { motion: false } }}>
+      <AntApp>
+        <RoomEditor
+          initial={room}
+          initialStep={1}
+          initialDesign={{ ...blankDesign(), mode: 'exam' }}
+          onClose={vi.fn()}
+          onSave={onSave}
+        />
+      </AntApp>
+    </ConfigProvider>,
   )
   return onSave
 }
