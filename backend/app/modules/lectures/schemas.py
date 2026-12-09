@@ -69,3 +69,5 @@ class QuizChapter(BaseModel):
 class ChapterQuiz(BaseModel):
     chapter: QuizChapter
     questions: list[TheoryQuestion]
+    # Đề AI: backend tạo sẵn phiên ôn tập (để đếm lượt/ngày), web không cần gọi /revision-sessions
+    sessionId: int | None = None

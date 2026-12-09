@@ -31,6 +31,8 @@ CREATE TABLE students (
     student_id INT PRIMARY KEY,
     fullname VARCHAR(150) NOT NULL,
     major VARCHAR(100),
+    -- Lượt tạo đề AI còn lại trong ngày; reset về 3 lúc 0h VN bằng pg_cron 
+    ai_quota_remaining INT NOT NULL DEFAULT 3 CHECK (ai_quota_remaining >= 0),
     CONSTRAINT fk_students_user FOREIGN KEY (student_id) REFERENCES users (user_id) ON DELETE CASCADE
 );
 

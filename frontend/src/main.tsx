@@ -10,9 +10,8 @@ import { RoomContentWorkspace } from '@/features/content/RoomContentWorkspace'
 import { RoomDetail } from '@/features/rooms/RoomDetail'
 import { RoomsWorkspace } from '@/features/rooms/RoomsWorkspace'
 import { StudentWorkspace } from '@/features/practice/StudentWorkspace'
-import { CourseRoadmapPage } from '@/features/review/CourseRoadmapPage'
+import { LecturesEntry, QuizEntry } from '@/features/review/RoleEntries'
 import { SlideViewerPage } from '@/features/review/SlideViewerPage'
-import { QuizChaptersPage } from '@/features/review/QuizChaptersPage'
 import { ChapterQuizPage } from '@/features/review/ChapterQuizPage'
 import { QuizSessionsPage } from '@/features/review/QuizSessionsPage'
 import { LoginPage } from '@/features/auth/LoginPage'
@@ -71,13 +70,13 @@ const router = createBrowserRouter([
       { path: 'databases', element: <Navigate to="/workspace/resources" replace /> },
       { path: 'questions', element: <Navigate to="/workspace/resources?view=questions" replace /> },
       { path: 'student/:id', element: <StudentWorkspace /> },
-      { path: 'lectures', element: <CourseRoadmapPage /> },
+      { path: 'lectures', element: <LecturesEntry /> },
       {
         path: 'lectures/chapters/:chapterId',
         element: <Navigate to="/workspace/lectures" replace />,
       },
       { path: 'lectures/slides/:slideId', element: <SlideViewerPage /> },
-      { path: 'quiz', element: <QuizChaptersPage /> },
+      { path: 'quiz', element: <QuizEntry /> },
       { path: 'quiz/:chapterId', element: <ChapterQuizPage /> },
       { path: 'quiz-sessions', element: <QuizSessionsPage /> },
     ],
