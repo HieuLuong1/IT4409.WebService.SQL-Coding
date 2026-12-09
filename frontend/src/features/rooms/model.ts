@@ -460,13 +460,6 @@ export function apiError(error: unknown): string {
   if (!axios.isAxiosError(error)) return error instanceof Error ? error.message : 'Có lỗi xảy ra.'
   const detail: unknown = error.response?.data?.detail
   if (typeof detail === 'string') return detail
-  if (
-    detail &&
-    typeof detail === 'object' &&
-    'message' in detail &&
-    typeof detail.message === 'string'
-  )
-    return detail.message
   if (Array.isArray(detail))
     return detail.map((item) => String(item.msg ?? 'Dữ liệu không hợp lệ')).join('; ')
   if (
@@ -478,7 +471,6 @@ export function apiError(error: unknown): string {
     return 'executionCode' in detail && detail.executionCode === -1
       ? `${detail.message} (mã -1)`
       : detail.message
-  return 'Không kết nối được backend. Hãy bật FastAPI tại cổng 8000.'
   if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT')
     return 'Yêu cầu quá thời gian chờ. Hãy tải lại dữ liệu; nếu vừa lưu, kiểm tra kết quả trước khi gửi lại vì máy chủ có thể vẫn đang xử lý.'
   if (error.response)

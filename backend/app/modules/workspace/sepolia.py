@@ -10,7 +10,6 @@ from urllib.request import Request, urlopen
 
 from eth_account import Account
 from eth_account.signers.local import LocalAccount
-from sqlalchemy import text
 
 from app.core.config import settings
 from app.core.database import SessionLocal

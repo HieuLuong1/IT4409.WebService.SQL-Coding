@@ -115,6 +115,7 @@ function StudentSession() {
       </>
     )
   const questions = attempt?.questions ?? room.questions
+  const questionCount = attempt?.questions?.length ?? room.questionCount ?? questions.length
   const mode = roomMode(room)
   const design = designs[room.id]
   const roomDatabase = room.databases[0]
@@ -192,7 +193,7 @@ function StudentSession() {
   function finish() {
     if (!attempt) return
     const submittedQueries = new Map(
-      graded.map(({ questionId, query }) => [questionId, query.trim()]),
+      [...latest.values()].map(({ questionId, query }) => [questionId, query.trim()]),
     )
     modal.confirm({
       centered: true,
@@ -209,16 +210,12 @@ function StudentSession() {
         setError('')
         try {
           if (canWork) {
-            for (const item of room?.questions || []) {
+            for (const item of questions) {
+              if (!item.unlock) continue
               const sql = (drafts[item.id] ?? readReceipt(attempt, item.id)?.query)?.trim()
               if (!sql || submittedQueries.get(item.id) === sql) continue
               await submitAnswer(attempt, item.id, sql)
               submittedQueries.set(item.id, sql)
-            for (const item of questions) {
-              const draft = drafts[item.id]
-              const cached = readReceipt(attempt, item.id)
-              const sql = draft === undefined ? cached?.query : draft
-              if (sql?.trim()) await saveAnswer(attempt, item.id, sql)
             }
           }
           const completed = await workspaceApi.finish(attempt)
@@ -371,7 +368,7 @@ function StudentSession() {
                 ? 'Hết giờ'
                 : 'Đã kết thúc'
               : remaining === null
-                ? `${questions.filter((q) => q.unlock).length} / ${questions.length}`
+                ? `${questions.filter((q) => q.unlock).length} / ${questionCount}`
                 : `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`}
           </strong>
         </div>

@@ -1,7 +1,6 @@
 """Thống kê từ bài nộp mới nhất của từng câu; không coi chưa chấm là điểm 0."""
 
 from app.modules.workspace import grade_proofs
-from app.modules.workspace.repository import ROOM_QUESTIONS, rows
 from app.modules.workspace.repository import ATTEMPT_QUESTIONS, rows
 from app.modules.workspace.timing import serialize_dates
 
