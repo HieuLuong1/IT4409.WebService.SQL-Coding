@@ -190,12 +190,17 @@ function StudentSession() {
   }
   function finish() {
     if (!attempt) return
+    const submittedQueries = new Map(
+      graded.map(({ questionId, query }) => [questionId, query.trim()]),
+    )
     modal.confirm({
       centered: true,
       className: 'qx-confirm-modal',
       width: 440,
       title: 'Nộp toàn bộ & kết thúc?',
-      content: 'Các câu đã soạn sẽ được lưu và chấm điểm. Sau khi nộp, bạn không thể sửa bài.',
+      content: canWork
+        ? 'Hệ thống sẽ nộp các bản nháp còn lại, chốt điểm và khóa lượt làm.'
+        : 'Hệ thống sẽ chốt điểm các câu đã nộp và khóa lượt làm.',
       okText: 'Nộp toàn bộ',
       cancelText: room?.status === 'closed' ? 'Quay lại' : 'Tiếp tục làm',
       onOk: async () => {
@@ -204,10 +209,10 @@ function StudentSession() {
         try {
           if (canWork) {
             for (const item of room?.questions || []) {
-              const draft = drafts[item.id]
-              const cached = readReceipt(attempt, item.id)
-              const sql = draft === undefined ? cached?.query : draft
-              if (sql?.trim()) await saveAnswer(attempt, item.id, sql)
+              const sql = (drafts[item.id] ?? readReceipt(attempt, item.id)?.query)?.trim()
+              if (!sql || submittedQueries.get(item.id) === sql) continue
+              await submitAnswer(attempt, item.id, sql)
+              submittedQueries.set(item.id, sql)
             }
           }
           const completed = await workspaceApi.finish(attempt)
@@ -221,6 +226,7 @@ function StudentSession() {
             /* optional cache */
           }
           await refresh().catch(() => {})
+          setLastSubmission(null)
           setResult(null)
           setDrafts({})
           setSuccess(
@@ -230,6 +236,7 @@ function StudentSession() {
           )
         } catch (error) {
           setError(apiError(error))
+          await refresh().catch(() => {})
           throw error
         } finally {
           setBusy(false)
@@ -267,7 +274,7 @@ function StudentSession() {
     }
     return receipt
   }
-  async function saveAnswer(current: Attempt, questionId: string, sql: string) {
+  async function submitAnswer(current: Attempt, questionId: string, sql: string) {
     let receipt = readReceipt(current, questionId)
     if (!receipt || receipt.query !== sql.trim() || !receipt.result?.executionToken)
       receipt = await executeQuery(current, questionId, sql)
@@ -287,18 +294,17 @@ function StudentSession() {
       setBusy(false)
     }
   }
-  async function submit() {
+  async function submitCurrentAnswer() {
     if (!attempt || !question || !canWork) return
-    if (!query.trim()) return setError('Hãy nhập câu SQL trước khi nộp bài.')
+    if (!query.trim()) return setError('Hãy nhập SQL trước khi nộp câu trả lời.')
     setBusy(true)
     setError('')
     setSuccess('')
     setLastSubmission(null)
     try {
-      const submitted = await saveAnswer(attempt, question.id, query)
+      const submitted = await submitAnswer(attempt, question.id, query)
       setLastSubmission({ ...submitted, attemptId: attempt.id, questionId: question.id })
       await refresh().catch(() => {})
-      setSuccess(submitted.message || 'Đã lưu câu trả lời. Chưa tính điểm.')
     } catch (error) {
       setError(apiError(error))
     } finally {
@@ -483,7 +489,7 @@ function StudentSession() {
             {graded.length
               ? `${score.toFixed(2)} / ${maxScore} điểm · Đã chấm ${graded.length}/${room.questions.length} câu`
               : 'Điểm: đang chờ chấm'}
-            {graded.length > 0 && graded.length < room.questions.length && ' · Điểm tạm tính'}
+            {graded.length > 0 && needsFinish && ' · Điểm tạm tính'}
           </p>
         )}
       </section>
@@ -604,9 +610,9 @@ function StudentSession() {
                 <button
                   className="qx-btn primary"
                   disabled={!canWork || !question.unlock || busy}
-                  onClick={() => void submit()}
+                  onClick={() => void submitCurrentAnswer()}
                 >
-                  {busy ? 'Đang lưu…' : 'Lưu câu trả lời'}
+                  Nộp câu trả lời
                 </button>
               </div>
             </div>

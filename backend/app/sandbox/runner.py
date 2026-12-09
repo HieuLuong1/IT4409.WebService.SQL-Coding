@@ -174,7 +174,7 @@ def query_database(name, query, setup="", *, read_only=False, capture_state=Fals
                     if capture_state
                     else None
                 )
-                # The grading request accepts one statement in a read-only transaction.
+                # Read-only callers accept a single statement.
                 cur.execute(query, prepare=read_only)
                 while cur.nextset():
                     pass
@@ -200,6 +200,8 @@ def query_database(name, query, setup="", *, read_only=False, capture_state=Fals
                             )
                 table_digest = state.digest(sorted(fingerprints)) if capture_state else None
                 after = state.capture(conn) if capture_state else None
+                if before is not None and after is not None:
+                    after["tableChecks"] = state.verify_table_changes(conn, before, after)
                 changed = bool(before and after and before["digest"] != after["digest"])
                 return {
                     **(
@@ -222,21 +224,31 @@ def query_database(name, query, setup="", *, read_only=False, capture_state=Fals
                     "rows": rows if read_only else json.loads(json.dumps(rows, default=str)),
                     "rowCount": row_count,
                     "truncated": False,
+                    "executionCode": 0,
                     "message": "Truy vấn thành công."
                     if columns
                     else "Lệnh đã thực thi thành công.",
                 }
+        except psycopg.errors.DependentObjectsStillExist as exc:
+            message = exc.diag.message_primary or "Đối tượng còn ràng buộc phụ thuộc."
+            if exc.diag.message_detail:
+                message = f"{message} {exc.diag.message_detail}"
+            raise HTTPException(
+                400, {"executionCode": -1, "message": f"PostgreSQL: {message}"}
+            ) from exc
         finally:
             timer.cancel()
 
 
-def create_template(name, ddl="", seed=""):
+def create_template(name, ddl="", seed="", *, if_missing=False):
     if name in ("postgres", "template0", "template1", admin_options()["dbname"]) or name.startswith(
         ("pg_", "db_attempt_", "qx_")
     ):
         raise HTTPException(400, "Tên database dành riêng cho hệ thống.")
     with operation(name) as admin:
         if exists(admin, name):
+            if if_missing:
+                return
             raise HTTPException(
                 409, "DB mẫu đã tồn tại trên Docker. Hãy chọn DB có sẵn hoặc tên khác."
             )

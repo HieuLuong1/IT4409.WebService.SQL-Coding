@@ -79,21 +79,18 @@ def test_submit_uses_receipt_without_executing_sql_again(monkeypatch, tmp_path):
     data = SubmissionInput(questionId=1, query="SELECT 1")
     data.executionToken = grading.sign_execution(attempt, data, "test", RESULT)
     db = SimpleNamespace(commit=lambda: None)
-    monkeypatch.setattr(service, "check_question", lambda *args, **kwargs: (attempt, {"points": 5}))
+    question = {"expected_result": RESULT, "points": 5}
+    monkeypatch.setattr(service, "check_question", lambda *args, **kwargs: (attempt, question))
     monkeypatch.setattr(execution_storage, "database_scope", lambda *args: "test")
     monkeypatch.setattr(execution_storage, "STORAGE_ROOT", tmp_path)
-    monkeypatch.setattr(
-        service.repo, "question", lambda *args: {"expected_result": RESULT, "points": 5}
-    )
     saved = {"submission_id": 1, "submitted_at": datetime(2026, 12, 4)}
     captured = []
     monkeypatch.setattr(service.repo, "submit", lambda *args: captured.append(args) or saved)
-    monkeypatch.setattr(service.repo, "update_total_score", lambda *args: None)
     monkeypatch.setattr(service.runner, "run_attempt", lambda *args: pytest.fail("SQL rerun"))
     response = service.submit(db, 10, data)
-    assert response["score"] is None
-    assert response["correct"] is None
-    assert captured[0][-2:] == (None, None)
+    assert response["score"] == 5
+    assert response["correct"] is True
+    assert captured[0][-2:] == (Decimal(5), True)
 
 
 def test_merged_main_legacy_answers_are_graded_from_saved_results():

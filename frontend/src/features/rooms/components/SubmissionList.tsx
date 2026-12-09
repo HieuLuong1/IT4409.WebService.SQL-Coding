@@ -26,8 +26,9 @@ export function SubmissionList({ room, canReview = false }: { room: Room; canRev
           <tbody>
             {[...room.submissions].reverse().map((s) => {
               const q = room.questions.find((item) => item.id === s.questionId)
-              const assessment = q && canReview ? assessAnswer(q, s) : null
+              const assessment = q ? assessAnswer(q, s) : null
               const score = assessment ? assessment.score : s.score
+              const correct = s.correct ?? (score != null && score > 0)
               return (
                 <tr key={s.id}>
                   <td>
@@ -41,7 +42,7 @@ export function SubmissionList({ room, canReview = false }: { room: Room; canRev
                   <td className="teacher-nowrap">{dateLabel(s.createdAt)}</td>
                   <td>
                     <span
-                      className={`qx-status ${score == null ? 'paused' : score > 0 ? 'open' : 'closed'}`}
+                      className={`qx-status ${score == null ? 'paused' : correct ? 'open' : 'closed'}`}
                     >
                       {assessment?.label || (score == null ? 'Chưa chấm' : 'Đã chấm')}
                       {score != null ? ` · ${score} điểm` : ''}

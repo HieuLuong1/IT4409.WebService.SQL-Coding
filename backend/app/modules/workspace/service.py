@@ -12,7 +12,7 @@ from app.modules.workspace.content import unpack
 from app.modules.workspace.repository import rows as rows
 from app.modules.workspace.schemas import JoinInput
 from app.modules.workspace.timing import serialize_dates
-from app.sandbox import catalog, runner
+from app.sandbox import catalog, runner, samples
 
 ROOM_CLOSED_MESSAGE = "Phòng đã đóng."
 
@@ -184,6 +184,8 @@ def save_room(db, data, room_id=None):
         and repo.room_used(db, room_id)
     ):
         raise HTTPException(409, "Phòng đã có lượt làm, không đổi loại phòng để giữ lịch sử.")
+    if data.design and data.design.databaseSql:
+        raise HTTPException(400, "Quản lý SQL đầu vào trong mục DB & Câu hỏi.")
     database_id = None
     if data.databases:
         selected = data.databases[0]
@@ -195,8 +197,8 @@ def save_room(db, data, room_id=None):
         if stored["database_name"] != selected.databaseName:
             raise HTTPException(400, "Database được chọn không khớp thông tin đã lưu.")
         database_id = selected.id
-    if data.design and data.design.databaseSql:
-        raise HTTPException(400, "Quản lý SQL đầu vào trong mục DB & Câu hỏi.")
+        if old_room is None or database_id != old_room["database_id"]:
+            samples.ensure_room_template(stored["database_name"])
     if (
         old_room
         and not repo.room_used(db, room_id)
@@ -420,8 +422,9 @@ def run_attempt(db, attempt_id, data):
         # Only SQL errors are an assessable result; capacity/connection errors must be retried.
         if exc.status_code != 400:
             raise
-        error = str(exc.detail)
-        result = dict(columns=[], rows=[], truncated=False, message=error)
+        detail = exc.detail
+        error = str(detail.get("message", detail) if isinstance(detail, dict) else detail)
+        result = dict(columns=[], rows=[], truncated=False, executionCode=-1, message=error)
     return {
         **result,
         "executionError": error,
@@ -433,11 +436,14 @@ def run_attempt(db, attempt_id, data):
 
 def submit(db, attempt_id, data):
     a, question = check_question(db, attempt_id, data, share=True)
-    result, error = grading.verify_execution(
-        data.executionToken, a, data, execution_storage.database_scope(db)
+    scope = execution_storage.database_scope(db)
+    result, error = grading.verify_execution(data.executionToken, a, data, scope)
+    max_score = question["points"] or 0
+    score, correct, message = grading.grade_result(
+        question["expected_result"], result, max_score, error
     )
-    saved = repo.submit(db, attempt_id, data, None, None)
-    archive = execution_storage.save(execution_storage.database_scope(db), saved, result, error)
+    saved = repo.submit(db, attempt_id, data, score, correct)
+    archive = execution_storage.save(scope, saved, result, error)
     try:
         db.commit()
     except BaseException:
@@ -448,19 +454,21 @@ def submit(db, attempt_id, data):
         id=str(submission_id),
         roomId=str(a["room_id"]),
         userId=str(a["user_id"]),
-        score=None,
-        maxScore=question["points"] or 0,
-        correct=None,
-        message="Đã lưu câu trả lời. Điểm được tính khi nộp toàn bộ bài.",
+        score=score,
+        maxScore=max_score,
+        correct=correct,
+        message=message,
     )
 
 
 def finish_attempt(db, attempt_id, user_id):
     a = attempt_record(db, attempt_id, user_id, lock=True)
     if a["status"] == "in_progress":
-        # Only final submission grades the latest saved answer for each question.
+        # Older submissions may still need to be graded from their archived execution.
         scope = execution_storage.database_scope(db)
         for answer in repo.latest_answers(db, attempt_id):
+            if answer["score"] is not None:
+                continue
             captured = execution_storage.load(scope, answer)
             expected = answer["expected_result"]
             score, correct, _ = grading.grade_result(

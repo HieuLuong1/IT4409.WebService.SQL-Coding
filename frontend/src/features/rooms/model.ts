@@ -91,9 +91,16 @@ export interface RoomAttempt {
   endedAt?: string | null
   endsAt?: string | null
 }
+export type SqlTableCheck = { schema: string; name: string } & (
+  | { kind: 'rows'; beforeRowCount: number; afterRowCount: number }
+  | { kind: 'columns'; columns: string[] }
+  | { kind: 'drop'; missing: boolean }
+)
+
 export interface DatabaseState {
   version: number
   digest: string
+  tableChecks?: SqlTableCheck[]
   tables: {
     schema: string
     name: string
@@ -109,6 +116,7 @@ export interface SqlResultData {
   templateDigest?: string
   databaseState?: DatabaseState
   databaseChanged?: boolean
+  executionCode?: -1 | 0
   executionToken?: string
   executionError?: string | null
   columns: string[]
@@ -393,6 +401,15 @@ export function apiError(error: unknown): string {
   if (typeof detail === 'string') return detail
   if (Array.isArray(detail))
     return detail.map((item) => String(item.msg ?? 'Dữ liệu không hợp lệ')).join('; ')
+  if (
+    detail &&
+    typeof detail === 'object' &&
+    'message' in detail &&
+    typeof detail.message === 'string'
+  )
+    return 'executionCode' in detail && detail.executionCode === -1
+      ? `${detail.message} (mã -1)`
+      : detail.message
   return 'Không kết nối được backend. Hãy bật FastAPI tại cổng 8000.'
 }
 

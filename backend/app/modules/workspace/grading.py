@@ -71,6 +71,22 @@ def verify_execution(token, attempt, data, scope):
     return payload["result"], payload.get("error")
 
 
+def valid_table_check(check):
+    if not isinstance(check, dict) or not all(
+        isinstance(check.get(key), str) for key in ("schema", "name", "kind")
+    ):
+        return False
+    if check["kind"] == "drop":
+        return isinstance(check.get("missing"), bool)
+    if check["kind"] == "rows":
+        return isinstance(check.get("dataDigest"), str)
+    return (
+        check["kind"] == "columns"
+        and isinstance(check.get("columns"), list)
+        and all(isinstance(column, str) for column in check["columns"])
+    )
+
+
 def valid_state(value):
     return (
         isinstance(value, dict)
@@ -78,6 +94,8 @@ def valid_state(value):
         and isinstance(value.get("digest"), str)
         and len(value["digest"]) == 64
         and all(c in "0123456789abcdef" for c in value["digest"])
+        and isinstance(value.get("tableChecks", []), list)
+        and all(valid_table_check(check) for check in value.get("tableChecks", []))
     )
 
 
@@ -93,6 +111,33 @@ def valid_answer(value):
     return table_answer(value) is not None
 
 
+def table_checks_match(expected, actual):
+    if "tableChecks" not in actual or not expected.get("tableChecks"):
+        # Older captures can still be compared using their complete database digest.
+        return True
+    tables = {(table["schema"], table["name"]): table for table in actual["tables"]}
+    readable = {
+        (check["schema"], check["name"])
+        for check in actual["tableChecks"]
+        if check["kind"] == "drop" and not check["missing"]
+    }
+    for check in expected["tableChecks"]:
+        key = (check["schema"], check["name"])
+        table = tables.get(key)
+        if check["kind"] == "drop":
+            if check["missing"] and (table is not None or key in readable):
+                return False
+        elif table is None:
+            return False
+        elif check["kind"] == "rows" and table["dataDigest"] != check["dataDigest"]:
+            return False
+        elif check["kind"] == "columns" and not set(check["columns"]).issubset(
+            column["name"] for column in table["columns"]
+        ):
+            return False
+    return True
+
+
 def grade_result(expected, actual, maximum, error=None):
     """Use the teacher's saved result/effects; never execute reference or submitted SQL here."""
     if isinstance(expected, TableAnswer):
@@ -104,17 +149,21 @@ def grade_result(expected, actual, maximum, error=None):
             "Giảng viên cần chạy lại SQL đáp án trước khi dùng câu hỏi.",
         )
     if error:
-        return Decimal(0), False, "SQL lỗi: 0 điểm."
+        return Decimal(0), False, "Lỗi SQL"
     if not isinstance(actual, dict):
-        raise HTTPException(409, "Thiếu kết quả chạy đã lưu. Hãy chạy và lưu lại câu trả lời.")
+        raise HTTPException(409, "Thiếu kết quả chạy đã lưu. Hãy chạy và nộp lại câu trả lời.")
     mode = expected.get("comparison", "table") if isinstance(expected, dict) else "table"
     state_matches = True
     if mode in ("state", "table_and_state"):
-        if not valid_state(actual.get("databaseState")):
+        expected_state, actual_state = expected["databaseState"], actual.get("databaseState")
+        if not valid_state(actual_state):
             raise HTTPException(
-                409, "Kết quả cũ chưa lưu trạng thái database. Hãy chạy và lưu lại câu trả lời."
+                409, "Kết quả cũ chưa lưu trạng thái database. Hãy chạy và nộp lại câu trả lời."
             )
-        state_matches = expected["databaseState"]["digest"] == actual["databaseState"]["digest"]
+        state_matches = (
+            table_checks_match(expected_state, actual_state)
+            and expected_state["digest"] == actual_state["digest"]
+        )
     elif actual.get("databaseChanged"):
         state_matches = False  # A read-only answer must not mutate the student's database.
 
@@ -163,7 +212,7 @@ def grade_result(expected, actual, maximum, error=None):
     return (
         Decimal(str(maximum or 0)) if correct else Decimal(0),
         correct,
-        "Kết quả khớp đáp án." if correct else "Kết quả chưa khớp đáp án.",
+        "Đúng" if correct else "Sai",
     )
 
 

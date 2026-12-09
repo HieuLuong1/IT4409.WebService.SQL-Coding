@@ -5,7 +5,7 @@ import json
 from decimal import Decimal
 
 from fastapi import HTTPException
-from psycopg import sql
+from psycopg import errors, sql
 
 MAX_TABLES = 200
 MAX_ROWS = 100_000
@@ -100,6 +100,8 @@ def capture(connection):
                         raise HTTPException(
                             400, "Dữ liệu vượt giới hạn chụp kết quả chấm (100.000 dòng / 32 MB)."
                         )
+            fingerprints.sort()
+            data_digest = hashlib.sha256("".join(fingerprints).encode("ascii")).hexdigest()
             objects.append(
                 [
                     schema,
@@ -111,7 +113,7 @@ def capture(connection):
                     columns,
                     constraints,
                     view,
-                    sorted(fingerprints),
+                    fingerprints,
                 ]
             )
             summary.append(
@@ -123,6 +125,7 @@ def capture(connection):
                         {"name": c[0], "type": c[1], "nullable": not c[2]} for c in columns
                     ],
                     "rowCount": len(fingerprints),
+                    "dataDigest": data_digest,
                 }
             )
         indexes = cur.execute(
@@ -180,3 +183,48 @@ def capture(connection):
             "sequences": sequences,
         }
         return {"version": 1, "digest": digest(value), "tables": summary}
+
+
+def verify_table_changes(connection, before, after):
+    """Report the postconditions observed by the data and catalog SELECTs."""
+    current_tables = {(table["schema"], table["name"]): table for table in after["tables"]}
+    checks = []
+    for previous in before["tables"]:
+        if previous["kind"] not in ("r", "p"):
+            continue
+        schema, name = previous["schema"], previous["name"]
+        current = current_tables.get((schema, name))
+        if current is None or current["kind"] not in ("r", "p"):
+            try:
+                # A savepoint keeps the expected missing-table error from aborting the run.
+                with connection.transaction():
+                    connection.execute(
+                        sql.SQL("SELECT * FROM {} LIMIT 0").format(sql.Identifier(schema, name))
+                    )
+            except (errors.UndefinedTable, errors.InvalidSchemaName):
+                missing = True
+            else:
+                missing = False
+            checks.append(dict(kind="drop", schema=schema, name=name, missing=missing))
+            continue
+
+        previous_columns = {column["name"] for column in previous["columns"]}
+        added_columns = [
+            column["name"]
+            for column in current["columns"]
+            if column["name"] not in previous_columns
+        ]
+        if added_columns:
+            checks.append(dict(kind="columns", schema=schema, name=name, columns=added_columns))
+        if current["dataDigest"] != previous["dataDigest"]:
+            checks.append(
+                dict(
+                    kind="rows",
+                    schema=schema,
+                    name=name,
+                    beforeRowCount=previous["rowCount"],
+                    afterRowCount=current["rowCount"],
+                    dataDigest=current["dataDigest"],
+                )
+            )
+    return checks

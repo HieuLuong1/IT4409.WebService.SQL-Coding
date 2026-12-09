@@ -55,6 +55,8 @@ curl http://localhost:8000/api/health
 
 Backend không chạy `alembic`, setup.sql hay mockdata.sql. Health HTTP chỉ kiểm tra API đang chạy; lệnh `manage check` xác nhận kết nối PostgreSQL thực hành. PostgreSQL chỉ nằm trong mạng Docker nội bộ, không publish cổng 5432. Bài giảng upload và ảnh chụp kết quả SQL đã nộp nằm trong volume `lecture_uploads` (`/app/storage`); cần backup volume này cùng dữ liệu quản lý.
 
+Khi tạo phòng hoặc đổi DB của phòng chưa sử dụng, backend kiểm tra DB mẫu trên cụm đang cấu hình. Nếu DB vật lý chưa có, backend nạp bộ SQL cùng tên từ `backend/sql/scenario-samples/<tên DB>/schema.sql` và `seed.sql`, hoặc từ cặp `<tên DB>.ddl.sql` và `<tên DB>.seed.sql` trong `backend/sql/samples`. Các file được đóng gói khi build image backend. Với DB chỉ có thông tin đăng ký, cần khôi phục DB vật lý đúng tên hoặc cung cấp đủ hai file trước khi tạo phòng.
+
 Không chạy song song backend local và backend server cho cùng buổi thi. Dùng một backend chính để realtime và DB sandbox nhất quán. Frontend không được tiếp tục gửi API tới localhost của máy sinh viên.
 
 ## 4. Kết nối frontend
