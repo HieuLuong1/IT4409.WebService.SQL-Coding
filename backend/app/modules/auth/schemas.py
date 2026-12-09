@@ -22,6 +22,14 @@ class LoginResponse(BaseModel):
     user: UserRead
 
 
+class ForgotPasswordRequest(BaseModel):
+    username: str = Field(min_length=1, max_length=100, description="Tên đăng nhập / mã sinh viên")
+
+
+class ForgotPasswordResponse(BaseModel):
+    detail: str
+
+
 class ChangePasswordRequest(BaseModel):
     current_password: str = Field(min_length=1, max_length=128)
     new_password: Password

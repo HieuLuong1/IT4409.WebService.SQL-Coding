@@ -9,16 +9,9 @@ import type {
   PracticeDatabase,
   SqlResultData,
 } from '@/features/rooms/model'
+import { DatabaseCreator } from './DatabaseCreator'
 import { SqlResult } from './SqlResult'
 import './database-inspector.css'
-
-function formatBytes(value: number | null) {
-  if (value === null) return '—'
-  if (value === 0) return '0 B'
-  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB']
-  const exponent = Math.min(Math.floor(Math.log(value) / Math.log(1024)), units.length - 1)
-  return `${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: exponent ? 2 : 0 }).format(value / 1024 ** exponent)} ${units[exponent]}`
-}
 
 export function DatabaseInspector({
   database,
@@ -35,7 +28,7 @@ export function DatabaseInspector({
   questionsPanel?: ReactNode
   questionCount?: number
 }) {
-  const [tab, setTab] = useState<'tables' | 'sql' | 'storage' | 'questions'>(initialTab)
+  const [tab, setTab] = useState<'tables' | 'sql' | 'questions'>(initialTab)
   const [inspection, setInspection] = useState<DatabaseInspection | null>(null)
   const [query, setQuery] = useState('SELECT current_database();')
   const [result, setResult] = useState<SqlResultData | null>(null)
@@ -106,6 +99,7 @@ export function DatabaseInspector({
     }
   }
   async function execute(initialize = false) {
+    if (readOnly) return setError('Bạn chỉ có quyền xem database này.')
     setBusy(true)
     setError('')
     setNotice('')
@@ -146,6 +140,7 @@ export function DatabaseInspector({
   if (!editable) return <p>Database đầu vào được sao chép riêng khi bắt đầu lượt làm.</p>
   return (
     <div className="qx-database-inspector db-manager">
+      <DatabaseCreator database={database} />
       <div className="db-toolbar">
         <div className="db-manager-top">
           <button
@@ -173,7 +168,6 @@ export function DatabaseInspector({
             [
               ['tables', 'Bảng & dữ liệu'],
               ...(!readOnly ? [['sql', 'Chạy SQL'] as const] : []),
-              ['storage', 'Dung lượng'],
               ...(questionsPanel ? [['questions', `Câu hỏi (${questionCount})`] as const] : []),
             ] as const
           ).map(([key, label]) => (
@@ -240,9 +234,7 @@ export function DatabaseInspector({
                       }}
                     >
                       <strong>{t.name}</strong>
-                      <span>
-                        {t.schema} · {formatBytes(t.bytes)}
-                      </span>
+                      <span>{t.schema}</span>
                     </button>
                   ))}
                 </nav>
@@ -292,7 +284,7 @@ export function DatabaseInspector({
                         <div className="db-pagination">
                           <span>
                             {page.rows.length
-                              ? `Dòng ${page.offset + 1}–${page.offset + page.rows.length}`
+                              ? `Dòng ${page.offset + 1}–${page.offset + page.rows.length}${page.totalRows != null ? ` / ${page.totalRows.toLocaleString('vi-VN')} bản ghi` : ''}`
                               : 'Chưa có dòng dữ liệu'}
                           </span>
                           <div>
@@ -331,9 +323,7 @@ export function DatabaseInspector({
                           <summary>Index ({activeTable.indexes.length})</summary>
                           {activeTable.indexes.map((i) => (
                             <div key={i.name}>
-                              <strong>
-                                {i.name} · {formatBytes(i.bytes)}
-                              </strong>
+                              <strong>{i.name}</strong>
                               <code>{i.definition}</code>
                             </div>
                           ))}
@@ -351,7 +341,7 @@ export function DatabaseInspector({
             )}
           </>
         )}
-        {tab === 'sql' && (
+        {tab === 'sql' && !readOnly && (
           <div className="db-sql-panel">
             <div className="db-section-heading">
               <label htmlFor="db-management-query">SQL quản lý DB mẫu</label>
@@ -411,63 +401,6 @@ export function DatabaseInspector({
               ) : null}
             </div>
             <SqlResult result={result} />
-          </div>
-        )}
-        {tab === 'storage' && (
-          <div className="db-storage-panel">
-            <div className="db-metrics">
-              {[
-                ['Tổng DB', formatBytes(inspection?.databaseBytes ?? null)],
-                ['Dữ liệu bảng', formatBytes(inspection?.available ? inspection.dataBytes : null)],
-                ['Index', formatBytes(inspection?.available ? inspection.indexBytes : null)],
-                ['Số bảng', inspection?.available ? inspection.tableCount : '—'],
-              ].map(([label, value]) => (
-                <div key={label}>
-                  <span>{label}</span>
-                  <strong>{value}</strong>
-                </div>
-              ))}
-            </div>
-            <p className="qx-muted">
-              Dung lượng trên ổ đĩa, không phải RAM. Tổng DB gồm cả dữ liệu hệ thống; số dòng dưới
-              đây là ước tính của PostgreSQL.
-            </p>
-            {inspection?.available && (
-              <div className="qx-table-scroll">
-                <table className="qx-table">
-                  <thead>
-                    <tr>
-                      <th>Bảng</th>
-                      <th>Dòng ước tính</th>
-                      <th>Dữ liệu</th>
-                      <th>Index</th>
-                      <th>Tổng</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {inspection.tables.map((t) => (
-                      <tr key={tableKey(t)}>
-                        <td>
-                          {t.schema}.{t.name}
-                        </td>
-                        <td>{t.estimatedRows ?? 'Chưa thống kê'}</td>
-                        <td>{formatBytes(t.dataBytes)}</td>
-                        <td>{formatBytes(t.indexBytes)}</td>
-                        <td>{formatBytes(t.bytes)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-            <details className="db-details">
-              <summary>Lưu trữ và khôi phục</summary>
-              <p>
-                DB mẫu được giữ trên volume PostgreSQL của máy chủ. Dừng container không xóa volume.
-                Bản sao lưu cần được giữ ở nơi khác máy chủ để khôi phục khi mất ổ đĩa.
-              </p>
-              <p>Xuất và khôi phục bản sao lưu hiện do người quản trị server thực hiện.</p>
-            </details>
           </div>
         )}
       </div>

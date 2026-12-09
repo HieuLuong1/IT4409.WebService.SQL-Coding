@@ -8,6 +8,7 @@ Trình duyệt không nhúng trực tiếp Drive nữa nên không phụ thuộc
 import re
 import time
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 import httpx
 from fastapi import APIRouter, HTTPException
@@ -47,21 +48,51 @@ def download(kind: str, file_id: str, resource_key: str | None) -> bytes:
     return data
 
 
-@router.get("/drive/{kind}/{file_id}.pdf", include_in_schema=False)
-def drive_pdf(kind: str, file_id: str, resourcekey: str | None = None):
-    """PDF của slide lưu trên Google Drive (kind: file | slides | document)."""
+def parse_drive_url(url: str) -> tuple[str, str, str | None] | None:
+    """Link Google Drive / Slides / Docs -> (kind, file_id, resourcekey). Không phải Drive -> None.
+
+    Cùng quy tắc với driveSource() ở frontend (features/review/pdf.ts).
+    """
+    try:
+        u = urlparse(url.strip())
+    except ValueError:
+        return None
+    key = (parse_qs(u.query).get("resourcekey") or [None])[0]
+    if u.hostname == "drive.google.com":
+        found = re.search(r"/file/d/([\w-]+)", u.path)
+        file_id = found.group(1) if found else (parse_qs(u.query).get("id") or [None])[0]
+        return ("file", file_id, key) if file_id else None
+    if u.hostname == "docs.google.com" and "/d/e/" not in u.path:
+        for kind, pattern in (
+            ("slides", r"/presentation/d/([\w-]+)"),
+            ("document", r"/document/d/([\w-]+)"),
+        ):
+            found = re.search(pattern, u.path)
+            if found:
+                return kind, found.group(1), key
+    return None
+
+
+def cached_pdf(kind: str, file_id: str, resource_key: str | None) -> Path:
+    """Đường dẫn file PDF đã tải về (tải lại khi cache quá 1 giờ)."""
     if kind not in SOURCES or not FILE_ID.match(file_id):
         raise HTTPException(404, "Link Google Drive không hợp lệ.")
     path = CACHE_DIR / f"{kind}-{file_id}.pdf"
     fresh = path.is_file() and time.time() - path.stat().st_mtime < CACHE_SECONDS
     if not fresh:
-        data = download(kind, file_id, resourcekey)
+        data = download(kind, file_id, resource_key)
         CACHE_DIR.mkdir(parents=True, exist_ok=True)
         temp = path.with_suffix(".tmp")
         temp.write_bytes(data)
         temp.replace(path)
+    return path
+
+
+@router.get("/drive/{kind}/{file_id}.pdf", include_in_schema=False)
+def drive_pdf(kind: str, file_id: str, resourcekey: str | None = None):
+    """PDF của slide lưu trên Google Drive (kind: file | slides | document)."""
     return FileResponse(
-        path,
+        cached_pdf(kind, file_id, resourcekey),
         media_type="application/pdf",
         headers={"Cache-Control": "public, max-age=3600"},
         content_disposition_type="inline",

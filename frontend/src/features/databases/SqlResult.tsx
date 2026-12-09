@@ -25,6 +25,12 @@ export function SqlResult({ result }: { result: SqlResultData | null }) {
       <p>
         {result.message} {result.columns.length ? `${totalRows} dòng` : ''}
         {result.executionCode === -1 && ' (mã -1)'}
+        {result.message}{' '}
+        {result.totalRows != null
+          ? `Hiển thị ${preview.length} / ${result.totalRows.toLocaleString('vi-VN')} bản ghi`
+          : result.columns.length
+            ? `${totalRows} dòng`
+            : ''}
         {result.truncated || totalRows > 10 ? ' (chỉ hiển thị 10 dòng đầu)' : ''}.
       </p>
       {result.databaseState && result.comparison !== 'table' && (

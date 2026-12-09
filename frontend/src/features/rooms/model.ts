@@ -3,6 +3,10 @@ import axios from 'axios'
 import { apiClient } from '@/api/client'
 
 export interface PracticeDatabase {
+  canEdit?: boolean
+  createdBy?: string | null
+  creatorName?: string | null
+  creatorUsername?: string | null
   id: string
   databaseName: string
   note: string
@@ -43,6 +47,8 @@ export interface AttemptSampleData {
   page: DatabasePage | null
 }
 export interface Question {
+  canEdit?: boolean
+  revision?: string
   databaseId?: string | null
   databaseName?: string | null
   id: string
@@ -52,6 +58,11 @@ export interface Question {
   points: number
   order: number
   unlock: boolean
+  isRequired?: boolean // Legacy snapshot metadata.
+  prerequisiteIds?: string[]
+  dependencyStatus?: 'needs_review' | 'reviewed' | 'stale' | 'legacy'
+  dependenciesConfirmed?: boolean
+  previewToken?: string
 }
 export interface BankQuestion extends Question {
   roomId: string | null
@@ -79,6 +90,8 @@ export interface SubmissionReceipt {
   message: string
 }
 export interface RoomAttempt {
+  questions?: Question[]
+  definitionSaved?: boolean
   id: string
   roomId: string
   userId: string
@@ -110,6 +123,8 @@ export interface DatabaseState {
   }[]
 }
 export interface SqlResultData {
+  totalRows?: number
+  previewToken?: string
   rowCount?: number
   comparison?: 'table' | 'state' | 'table_and_state'
   tableDigest?: string
@@ -125,6 +140,8 @@ export interface SqlResultData {
   message: string
 }
 export interface Room {
+  questionIds?: string[]
+  questionRevisions?: Record<string, string>
   design?: RoomDesign | null
   id: string
   code: string
@@ -156,6 +173,8 @@ export interface Student {
   username: string
 }
 export interface Attempt {
+  questions?: Question[]
+  definitionSaved?: boolean
   status?: 'active' | 'finished'
   state?: 'in_progress' | 'submitted' | 'expired'
   startedAt?: string
@@ -219,6 +238,15 @@ export function blankRoom(): Room {
 }
 export function roomPayload(room: Room) {
   return {
+    ...(room.questionIds !== undefined && room.duration
+      ? {
+          questionIds: room.questionIds.map(Number),
+          ...(room.questionRevisions &&
+          Object.keys(room.questionRevisions).length === room.questionIds.length
+            ? { questionRevisions: room.questionRevisions }
+            : {}),
+        }
+      : {}),
     code: room.code,
     name: room.name,
     description: room.description,
@@ -244,16 +272,29 @@ export const workspaceApi = {
         note: database.note,
       })
     ).data,
-  questions: async () => (await apiClient.get<BankQuestion[]>('/workspace/questions')).data,
+  questions: async (databaseId?: string, summary = false, signal?: AbortSignal) =>
+    (
+      await apiClient.get<BankQuestion[]>('/workspace/questions', {
+        params: { databaseId: databaseId ? Number(databaseId) : undefined, summary },
+        signal,
+      })
+    ).data,
   saveQuestion: async (question: Question) => {
     const { id } = question
     const data = {
+      revision: question.revision,
       content: question.content,
       referenceSql: question.referenceSql,
       expectedResult: question.expectedResult,
       points: question.points,
       order: question.order,
       unlock: question.unlock,
+      isRequired: question.isRequired ?? false,
+      prerequisiteIds: (question.prerequisiteIds ?? []).map(Number),
+      dependenciesConfirmed: Boolean(
+        question.dependenciesConfirmed || question.prerequisiteIds?.length,
+      ),
+      previewToken: question.previewToken,
     }
     return id.startsWith('new-')
       ? (
@@ -271,10 +312,22 @@ export const workspaceApi = {
         questionId: question.id.startsWith('new-') ? null : Number(question.id),
         query: question.referenceSql,
         order: question.order,
+        isRequired: question.isRequired ?? false,
+        prerequisiteIds: (question.prerequisiteIds ?? []).map(Number),
+        dependenciesConfirmed: Boolean(
+          question.dependenciesConfirmed || question.prerequisiteIds?.length,
+        ),
       })
     ).data,
   copyQuestion: async (id: string, roomId: string) =>
     (await apiClient.post(`/workspace/questions/${id}/use`, { roomId: Number(roomId) })).data,
+  setQuestionAvailability: async (id: string, unlock: boolean, revision?: string) =>
+    (
+      await apiClient.put<BankQuestion>(`/workspace/questions/${id}/availability`, {
+        unlock,
+        revision,
+      })
+    ).data,
   deleteQuestion: async (id: string) => {
     await apiClient.delete(`/workspace/questions/${id}`)
   },
@@ -363,16 +416,24 @@ export const workspaceApi = {
   save: async (room: Room, design?: RoomDesign) =>
     room.id.startsWith('new-')
       ? (
-          await apiClient.post<Room>('/workspace/rooms', {
-            ...roomPayload(room),
-            ...(design ? { design } : {}),
-          })
+          await apiClient.post<Room>(
+            '/workspace/rooms',
+            {
+              ...roomPayload(room),
+              ...(design ? { design } : {}),
+            },
+            { timeout: 180_000 },
+          )
         ).data
       : (
-          await apiClient.put<Room>(`/workspace/rooms/${room.id}`, {
-            ...roomPayload(room),
-            ...(design ? { design } : {}),
-          })
+          await apiClient.put<Room>(
+            `/workspace/rooms/${room.id}`,
+            {
+              ...roomPayload(room),
+              ...(design ? { design } : {}),
+            },
+            { timeout: 180_000 },
+          )
         ).data,
   remove: async (id: string) => {
     await apiClient.delete(`/workspace/rooms/${id}`)
@@ -399,6 +460,13 @@ export function apiError(error: unknown): string {
   if (!axios.isAxiosError(error)) return error instanceof Error ? error.message : 'Có lỗi xảy ra.'
   const detail: unknown = error.response?.data?.detail
   if (typeof detail === 'string') return detail
+  if (
+    detail &&
+    typeof detail === 'object' &&
+    'message' in detail &&
+    typeof detail.message === 'string'
+  )
+    return detail.message
   if (Array.isArray(detail))
     return detail.map((item) => String(item.msg ?? 'Dữ liệu không hợp lệ')).join('; ')
   if (
@@ -411,6 +479,11 @@ export function apiError(error: unknown): string {
       ? `${detail.message} (mã -1)`
       : detail.message
   return 'Không kết nối được backend. Hãy bật FastAPI tại cổng 8000.'
+  if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT')
+    return 'Yêu cầu quá thời gian chờ. Hãy tải lại dữ liệu; nếu vừa lưu, kiểm tra kết quả trước khi gửi lại vì máy chủ có thể vẫn đang xử lý.'
+  if (error.response)
+    return `Backend trả lỗi HTTP ${error.response.status}. Hãy kiểm tra log backend.`
+  return 'Không kết nối được backend. Hãy kiểm tra kết nối và dịch vụ FastAPI tại cổng 8000.'
 }
 
 /** Team convention: a positive duration identifies an exam; no duration is practice. */

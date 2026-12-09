@@ -31,6 +31,8 @@ CREATE TABLE students (
     student_id INT PRIMARY KEY,
     fullname VARCHAR(150) NOT NULL,
     major VARCHAR(100),
+    -- Lượt tạo đề AI còn lại trong ngày; reset về 3 lúc 0h VN bằng pg_cron 
+    ai_quota_remaining INT NOT NULL DEFAULT 3 CHECK (ai_quota_remaining >= 0),
     CONSTRAINT fk_students_user FOREIGN KEY (student_id) REFERENCES users (user_id) ON DELETE CASCADE
 );
 
@@ -310,3 +312,54 @@ WHERE r.role_id = u.role_id
   AND LOWER(r.role_name) = 'student'
   AND u.email IS NULL
   AND u.username ~ '^[a-z]+\.[a-z]*[0-9]{6}$';
+
+-- 2026-12-09: creator ownership, no automatic backfill.
+-- Nullable ownership: existing databases remain unassigned until reviewed by the team.
+ALTER TABLE practice_databases
+ADD COLUMN IF NOT EXISTS created_by INTEGER
+CONSTRAINT fk_practice_databases_created_by
+REFERENCES users(user_id) ON DELETE SET NULL;
+
+CREATE INDEX IF NOT EXISTS ix_practice_databases_created_by
+ON practice_databases(created_by);
+
+COMMENT ON COLUMN practice_databases.created_by IS
+'Creator account ID. NULL means ownership has not been assigned. Backend authorization is required.';
+
+-- Required questions are automatically included at the beginning of new exam definitions.
+ALTER TABLE sql_questions
+ADD COLUMN IF NOT EXISTS is_required BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- Additive migration: keep is_required and all historical definitions unchanged.
+ALTER TABLE sql_questions ADD COLUMN IF NOT EXISTS dependency_status VARCHAR(20)
+    NOT NULL DEFAULT 'needs_review';
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='ck_question_dependency_status'
+        AND conrelid='sql_questions'::regclass) THEN
+        ALTER TABLE sql_questions ADD CONSTRAINT ck_question_dependency_status
+        CHECK (dependency_status IN ('needs_review','reviewed','stale'));
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='uq_question_database_identity'
+        AND conrelid='sql_questions'::regclass) THEN
+        ALTER TABLE sql_questions ADD CONSTRAINT uq_question_database_identity
+        UNIQUE (database_id,question_id);
+    END IF;
+END $$;
+CREATE TABLE IF NOT EXISTS sql_question_dependencies (
+    database_id integer NOT NULL,
+    question_id integer NOT NULL,
+    prerequisite_question_id integer NOT NULL,
+    reason text,
+    PRIMARY KEY (question_id,prerequisite_question_id),
+    CONSTRAINT ck_dependency_not_self CHECK (question_id<>prerequisite_question_id),
+    CONSTRAINT fk_dependency_question FOREIGN KEY (database_id,question_id)
+        REFERENCES sql_questions(database_id,question_id) ON DELETE CASCADE,
+    CONSTRAINT fk_dependency_prerequisite FOREIGN KEY (database_id,prerequisite_question_id)
+        REFERENCES sql_questions(database_id,question_id)
+        ON DELETE NO ACTION DEFERRABLE INITIALLY IMMEDIATE
+);
+CREATE INDEX IF NOT EXISTS ix_dependency_prerequisite
+    ON sql_question_dependencies(prerequisite_question_id,question_id);
+-- No inference from is_required: existing bank questions require explicit owner review.
+-- Rollback policy: retain these additive tables/columns and revert application routing.
+-- Do not drop dependency data or rewrite origin_question / expected_result.
