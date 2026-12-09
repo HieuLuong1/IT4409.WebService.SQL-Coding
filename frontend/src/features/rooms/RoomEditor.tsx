@@ -3,7 +3,7 @@ import { DatabaseCreator } from '@/features/databases/DatabaseCreator'
 import { DatabaseInspector } from '@/features/databases/DatabaseInspector'
 import { ExpectedResult } from '@/features/databases/ExpectedResult'
 import { DropdownSelect } from '@/components/queryx/DropdownSelect'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Modal, App as AntApp } from 'antd'
 import {
   missingPrerequisites,
@@ -38,6 +38,11 @@ export function RoomEditor({
   onSave: (room: Room, design: RoomDesign) => Promise<boolean>
 }) {
   const { modal } = AntApp.useApp()
+  const showError = useCallback(
+    (content: string) =>
+      modal.error({ centered: true, title: 'Không thể thực hiện thao tác', content }),
+    [modal],
+  )
   const hasAttempts = (initial.attemptCount ?? initial.attempts?.length ?? 0) > 0
   const databaseLocked = hasAttempts
   const selectionLocked = Boolean(initial.duration && hasAttempts)
@@ -61,26 +66,22 @@ export function RoomEditor({
     databaseSql: {},
   })
   const [step, setStep] = useState(Math.min(initialStep, 1))
-  const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  useEffect(() => {
-    if (!error) return
-    modal.error({ centered: true, title: 'Không thể thực hiện thao tác', content: error })
-    setError('')
-  }, [error, modal])
   const [inspecting, setInspecting] = useState<PracticeDatabase | null>(null)
   useEffect(() => {
     if (scrollBody.current) scrollBody.current.scrollTop = 0
   }, [step])
-  const selectedDatabaseRef = useRef(draft.databases[0]?.id)
-  selectedDatabaseRef.current = draft.databases[0]?.id
+  const selectedDatabaseId = draft.databases[0]?.id
+  const selectedDatabaseRef = useRef(selectedDatabaseId)
+  useEffect(() => {
+    selectedDatabaseRef.current = selectedDatabaseId
+  }, [selectedDatabaseId])
   const [inspectorQuestions, setInspectorQuestions] = useState<Room['questions']>([])
   const [inspectorLoading, setInspectorLoading] = useState(false)
   useEffect(() => {
     if (!inspecting) return
     let controller: AbortController | undefined
     const databaseId = inspecting.id
-    setInspectorQuestions([])
     function loadQuestions() {
       controller?.abort()
       const request = new AbortController()
@@ -92,7 +93,7 @@ export function RoomEditor({
           if (!request.signal.aborted) setInspectorQuestions(data.filter((q) => q.unlock))
         })
         .catch((e) => {
-          if (!request.signal.aborted) setError(apiError(e))
+          if (!request.signal.aborted) showError(apiError(e))
         })
         .finally(() => {
           if (!request.signal.aborted) setInspectorLoading(false)
@@ -109,7 +110,7 @@ export function RoomEditor({
       window.removeEventListener('focus', loadQuestions)
       document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [inspecting])
+  }, [inspecting, showError])
   const [templates, setTemplates] = useState<PracticeDatabase[]>([])
   useEffect(() => {
     let active = true
@@ -147,7 +148,7 @@ export function RoomEditor({
           }
         })
       } catch (e) {
-        if (active && request === latestRequest) setError(apiError(e))
+        if (active && request === latestRequest) showError(apiError(e))
       }
     }
     const onFocus = () => void refreshDatabases()
@@ -162,14 +163,13 @@ export function RoomEditor({
       window.removeEventListener('focus', onFocus)
       document.removeEventListener('visibilitychange', onVisibilityChange)
     }
-  }, [selectionLocked])
+  }, [selectionLocked, showError])
   const update = <K extends keyof Room>(key: K, value: Room[K]) =>
     setDraft((previous) => ({ ...previous, [key]: value }))
   async function selectDatabase(database: PracticeDatabase) {
     if (databaseLocked) return
     if (database.id === draft.databases[0]?.id) return
     setBusy(true)
-    setError('')
     try {
       const questions = (await workspaceApi.questions(database.id, true)).filter(
         (q) => q.databaseId === database.id && q.unlock,
@@ -182,7 +182,7 @@ export function RoomEditor({
         questionRevisions: {},
       }))
     } catch (e) {
-      setError(apiError(e))
+      showError(apiError(e))
     } finally {
       setBusy(false)
     }
@@ -322,7 +322,6 @@ export function RoomEditor({
   }
   const missing = missingPrerequisites(draft.questions, draft.questionIds ?? [])
   function chooseQuestions(ids: string[], acceptLatest = false) {
-    setError('')
     setDraft((previous) => ({
       ...previous,
       questionIds: ids,
@@ -380,7 +379,7 @@ export function RoomEditor({
       if (problem) {
         setStep(target)
         if (target === 1 && missing.length) requestQuestions(draft.questionIds ?? [])
-        else setError(problem)
+        else showError(problem)
         return
       }
     }
@@ -429,10 +428,7 @@ export function RoomEditor({
               key={label}
               aria-current={step === i ? 'step' : undefined}
               className={step === i ? 'active' : ''}
-              onClick={() => {
-                setStep(i)
-                setError('')
-              }}
+              onClick={() => setStep(i)}
             >
               <span>{i + 1}</span>
               {label}
@@ -647,7 +643,10 @@ export function RoomEditor({
                     <button
                       type="button"
                       className="qx-btn"
-                      onClick={() => setInspecting(draft.databases[0])}
+                      onClick={() => {
+                        setInspectorQuestions([])
+                        setInspecting(draft.databases[0])
+                      }}
                     >
                       <Icon name="database" size={16} /> Xem chi tiết database
                     </button>
@@ -742,10 +741,8 @@ export function RoomEditor({
               disabled={busy}
               className="qx-btn"
               onClick={() => {
-                if (step) {
-                  setStep(step - 1)
-                  setError('')
-                } else onClose()
+                if (step) setStep(step - 1)
+                else onClose()
               }}
             >
               {step ? 'Quay lại' : 'Hủy bỏ'}
@@ -756,11 +753,8 @@ export function RoomEditor({
                 disabled={busy}
                 onClick={() => {
                   const problem = validate(step)
-                  if (problem) setError(problem)
-                  else {
-                    setStep(step + 1)
-                    setError('')
-                  }
+                  if (problem) showError(problem)
+                  else setStep(step + 1)
                 }}
               >
                 Tiếp tục
