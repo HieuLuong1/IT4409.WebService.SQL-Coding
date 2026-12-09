@@ -9,9 +9,11 @@ def rows(db, query, **params):
     return [dict(row) for row in db.execute(text(query), params).mappings()]
 
 
-QUESTION_SOURCE = """(SELECT source.*,source.question_order AS source_question_order,COALESCE(edges.ids,'[]'::jsonb) AS prerequisite_ids
+QUESTION_SOURCE = """(SELECT source.*,source.question_order AS source_question_order,
+    COALESCE(edges.ids,'[]'::jsonb) AS prerequisite_ids
     FROM sql_questions source LEFT JOIN (
-      SELECT question_id,jsonb_agg(prerequisite_question_id ORDER BY prerequisite_question_id) AS ids
+      SELECT question_id,
+      jsonb_agg(prerequisite_question_id ORDER BY prerequisite_question_id) AS ids
       FROM sql_question_dependencies GROUP BY question_id
     ) edges ON edges.question_id=source.question_id)"""
 
@@ -151,7 +153,9 @@ def attempt_questions(db, attempt_id):
     return rows(
         db,
         "SELECT * FROM (" + ATTEMPT_QUESTIONS + ") q "
-        "WHERE assigned_attempt_id=:id ORDER BY CASE WHEN dependency_status IS NULL THEN is_required ELSE false END DESC NULLS LAST,question_order,question_id",
+        "WHERE assigned_attempt_id=:id "
+        "ORDER BY CASE WHEN dependency_status IS NULL THEN is_required ELSE false END "
+        "DESC NULLS LAST,question_order,question_id",
         id=attempt_id,
     )
 
@@ -254,7 +258,9 @@ def room_questions(db, room_id):
     return rows(
         db,
         "SELECT * FROM (" + ROOM_QUESTIONS + ") q "
-        "WHERE assigned_room_id=:room ORDER BY CASE WHEN dependency_status IS NULL THEN is_required ELSE false END DESC NULLS LAST,question_order,question_id",
+        "WHERE assigned_room_id=:room "
+        "ORDER BY CASE WHEN dependency_status IS NULL THEN is_required ELSE false END "
+        "DESC NULLS LAST,question_order,question_id",
         room=room_id,
     )
 
@@ -347,7 +353,8 @@ def snapshot(db, room_id=None, user=None):
         rows(
             db,
             "SELECT * FROM (" + ROOM_QUESTIONS + ") q WHERE assigned_room_id=ANY(:ids) "
-            "ORDER BY CASE WHEN dependency_status IS NULL THEN is_required ELSE false END DESC NULLS LAST,question_order,question_id",
+            "ORDER BY CASE WHEN dependency_status IS NULL THEN is_required ELSE false END "
+            "DESC NULLS LAST,question_order,question_id",
             ids=ids,
         )
         if ids
@@ -385,7 +392,9 @@ def snapshot(db, room_id=None, user=None):
             db,
             "SELECT * FROM ("
             + ATTEMPT_QUESTIONS
-            + ") q WHERE assigned_attempt_id=ANY(:ids) ORDER BY CASE WHEN dependency_status IS NULL THEN is_required ELSE false END DESC NULLS LAST,question_order,question_id",
+            + ") q WHERE assigned_attempt_id=ANY(:ids) "
+            "ORDER BY CASE WHEN dependency_status IS NULL THEN is_required ELSE false END "
+            "DESC NULLS LAST,question_order,question_id",
             ids=[a["attempt_id"] for a in attempts],
         )
         if attempts
@@ -734,15 +743,19 @@ def save_bank_question(db, data, question_id=None):
         values["database"] = data.databaseId
         return db.execute(
             text("""INSERT INTO sql_questions
-            (database_id,content,reference_sql,expected_result,points,question_order,unlock,is_required,dependency_status)
-            VALUES (:database,:content,:sql,CAST(:expected AS jsonb),:points,:order,:unlock,:required,:dependency_status)
+            (database_id,content,reference_sql,expected_result,points,
+            question_order,unlock,is_required,dependency_status)
+            VALUES (:database,:content,:sql,CAST(:expected AS jsonb),:points,
+            :order,:unlock,:required,:dependency_status)
             RETURNING question_id"""),
             values,
         ).scalar_one()
     values["id"] = question_id
     db.execute(
         text("""UPDATE sql_questions SET content=:content,reference_sql=:sql,
-        expected_result=CAST(:expected AS jsonb),points=:points,question_order=:order,unlock=:unlock,is_required=:required,dependency_status=:dependency_status
+        expected_result=CAST(:expected AS jsonb),points=:points,
+        question_order=:order,unlock=:unlock,is_required=:required,
+        dependency_status=:dependency_status
         WHERE question_id=:id"""),
         values,
     )
@@ -804,7 +817,8 @@ def save_dependencies(db, question_id, database_id, ids):
     if ids:
         db.execute(
             text(
-                "INSERT INTO sql_question_dependencies(database_id,question_id,prerequisite_question_id) "
+                "INSERT INTO sql_question_dependencies"
+                "(database_id,question_id,prerequisite_question_id) "
                 "VALUES (:database,:question,:parent)"
             ),
             [dict(database=database_id, question=question_id, parent=i) for i in ids],
