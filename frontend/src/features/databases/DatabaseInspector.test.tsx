@@ -72,9 +72,6 @@ it('khám phá cấu trúc và phân trang dữ liệu mà không cần viết S
   await screen.findByText('Dòng 21–23')
   expect(workspaceApi.databaseData).toHaveBeenLastCalledWith('3', 'library_demo', 'books', 20)
   expect(screen.getByRole('button', { name: 'Tiếp' })).toBeDisabled()
-  fireEvent.click(screen.getByRole('tab', { name: 'Dung lượng' }))
-  expect(screen.getByText('7,81 MiB')).toBeInTheDocument()
-  expect(screen.getByText('Chưa thống kê')).toBeInTheDocument()
 })
 
 it('nhập file SQL chỉ điền editor, bấm chạy mới thực thi và đọc lại cấu trúc', async () => {

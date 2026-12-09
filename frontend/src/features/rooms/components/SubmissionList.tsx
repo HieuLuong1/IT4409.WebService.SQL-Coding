@@ -29,7 +29,7 @@ export function SubmissionList({ room, canReview = false }: { room: Room; canRev
           <tbody>
             {[...room.submissions].reverse().map((s) => {
               const q = questionsFor(s.attemptId).find((item) => item.id === s.questionId)
-              const assessment = q && canReview ? assessAnswer(q, s) : null
+              const assessment = q && (canReview || s.score != null) ? assessAnswer(q, s) : null
               const score = assessment ? assessment.score : s.score
               const correct = s.correct ?? (score != null && score > 0)
               return (

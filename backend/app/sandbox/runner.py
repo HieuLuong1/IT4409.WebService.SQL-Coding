@@ -150,7 +150,10 @@ def set_default_schema(cur, preferred):
     return schema
 
 
-def query_database(name, query, setup="", *, read_only=False, capture_state=False):
+def query_database(
+    name, query, setup="", *, read_only=False, capture_state=False, capture_changes=False
+):
+    capture_state = capture_state or capture_changes
     role, password = credentials(name)
     with psycopg.connect(
         **{**admin_options(), "dbname": name, "user": role, "password": password}
@@ -164,15 +167,22 @@ def query_database(name, query, setup="", *, read_only=False, capture_state=Fals
                 set_default_schema(cur, name)
                 from app.sandbox import state
 
-                initial_state = state.capture(conn) if capture_state else None
-                if setup.strip():
+                has_setup = bool(setup.strip())
+                before_rows = {} if capture_changes else None
+                after_rows = {} if capture_changes else None
+                initial_state = (
+                    state.capture(conn, row_snapshots=None if has_setup else before_rows)
+                    if capture_state
+                    else None
+                )
+                if has_setup:
                     cur.execute(setup, prepare=False)
                     # Initial DDL may have just created the database's teaching schema.
                     set_default_schema(cur, name)
                 before = (
-                    (state.capture(conn) if setup.strip() else initial_state)
-                    if capture_state
-                    else None
+                    state.capture(conn, row_snapshots=before_rows)
+                    if capture_state and has_setup
+                    else initial_state
                 )
                 # Read-only callers accept a single statement.
                 cur.execute(query, prepare=read_only)
@@ -205,9 +215,11 @@ def query_database(name, query, setup="", *, read_only=False, capture_state=Fals
                                 400, "Kết quả vượt giới hạn 100.000 dòng hoặc 32 MB."
                             )
                 table_digest = state.digest(sorted(fingerprints)) if capture_state else None
-                after = state.capture(conn) if capture_state else None
+                after = state.capture(conn, row_snapshots=after_rows) if capture_state else None
                 if before is not None and after is not None:
-                    after["tableChecks"] = state.verify_table_changes(conn, before, after)
+                    after["tableChecks"] = state.verify_table_changes(
+                        conn, before, after, before_rows=before_rows, after_rows=after_rows
+                    )
                 changed = bool(before and after and before["digest"] != after["digest"])
                 return {
                     **(
@@ -385,7 +397,9 @@ def run_template(name, query):
         return query_database(name, query)
 
 
-def run_attempt(name, query, *, read_only=False, capture_state=False, setup=""):
+def run_attempt(
+    name, query, *, read_only=False, capture_state=False, capture_changes=False, setup=""
+):
     with operation(name) as admin:
         if not exists(admin, name):
             raise HTTPException(
@@ -393,7 +407,12 @@ def run_attempt(name, query, *, read_only=False, capture_state=False, setup=""):
             )
         try:
             return query_database(
-                name, query, setup, read_only=read_only, capture_state=capture_state
+                name,
+                query,
+                setup,
+                read_only=read_only,
+                capture_state=capture_state,
+                capture_changes=capture_changes,
             )
         except psycopg.errors.ReadOnlySqlTransaction:
             if not read_only:
@@ -408,11 +427,13 @@ def drop_attempt(name):
         drop(admin, name)
 
 
-def preview(template, query, *, setup="", capture_state=False):
+def preview(template, query, *, setup="", capture_state=False, capture_changes=False):
     name = "qx_preview_" + uuid4().hex
     clone_template(template, name)
     try:
-        return run_attempt(name, query, setup=setup, capture_state=capture_state)
+        return run_attempt(
+            name, query, setup=setup, capture_state=capture_state, capture_changes=capture_changes
+        )
     finally:
         drop_attempt(name)
 

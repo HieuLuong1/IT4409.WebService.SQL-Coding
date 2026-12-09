@@ -559,7 +559,7 @@ def run_attempt(db, attempt_id, data):
         raise HTTPException(409, "Lượt cũ chưa có sandbox. Liên hệ giảng viên để xử lý.")
     error = None
     try:
-        result = runner.run_attempt(a["sandbox_db_name"], data.query, capture_state=True)
+        result = runner.run_attempt(a["sandbox_db_name"], data.query, capture_changes=True)
     except HTTPException as exc:
         # Only SQL errors are an assessable result; capacity/connection errors must be retried.
         if exc.status_code != 400:
@@ -901,7 +901,7 @@ def preview_bank_question(
     ids = prerequisite_ids or []
     context = dependencies.draft_context(db, database_id, question_id, order, ids)
     setup = "\n;\n".join(q["reference_sql"] or "" for q in context)
-    result = runner.preview(template["database_name"], query, setup=setup, capture_state=True)
+    result = runner.preview(template["database_name"], query, setup=setup, capture_changes=True)
     if actor_id is not None:
         key = dependencies.context_key(database_id, question_id, order, query, ids, context)
         return {**result, "previewToken": dependencies.sign_preview(actor_id, key, result)}

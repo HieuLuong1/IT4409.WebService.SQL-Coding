@@ -211,7 +211,8 @@ class GradeProofPublisher:
         block = self._rpc("eth_getBlockByNumber", hex(high), True)
         replacement = next(
             (
-                tx for tx in block["transactions"]
+                tx
+                for tx in block["transactions"]
                 if tx["from"].lower() == address and int(tx["nonce"], 16) == nonce
             ),
             None,

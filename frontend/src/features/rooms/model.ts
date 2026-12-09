@@ -104,8 +104,23 @@ export interface RoomAttempt {
   endedAt?: string | null
   endsAt?: string | null
 }
+export interface SqlRowChanges {
+  primaryKey: string[]
+  count: number
+  rows: {
+    columns: string[]
+    before: (string | null)[] | null
+    after: (string | null)[] | null
+    columnsTruncated: boolean
+  }[]
+}
 export type SqlTableCheck = { schema: string; name: string } & (
-  | { kind: 'rows'; beforeRowCount: number; afterRowCount: number }
+  | {
+      kind: 'rows'
+      beforeRowCount: number
+      afterRowCount: number
+      rowChanges?: SqlRowChanges | null
+    }
   | { kind: 'columns'; columns: string[] }
   | { kind: 'drop'; missing: boolean }
 )

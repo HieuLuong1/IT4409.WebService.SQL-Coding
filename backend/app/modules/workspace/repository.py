@@ -390,9 +390,7 @@ def snapshot(db, room_id=None, user=None):
     definition_rows = (
         rows(
             db,
-            "SELECT * FROM ("
-            + ATTEMPT_QUESTIONS
-            + ") q WHERE assigned_attempt_id=ANY(:ids) "
+            "SELECT * FROM (" + ATTEMPT_QUESTIONS + ") q WHERE assigned_attempt_id=ANY(:ids) "
             "ORDER BY CASE WHEN dependency_status IS NULL THEN is_required ELSE false END "
             "DESC NULLS LAST,question_order,question_id",
             ids=[a["attempt_id"] for a in attempts],
