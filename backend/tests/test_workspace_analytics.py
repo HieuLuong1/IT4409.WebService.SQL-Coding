@@ -25,7 +25,8 @@ def analytics_db():
           CREATE TEMP TABLE sql_question_in_rooms(question_id int,room_id int,origin_question text);
           INSERT INTO sql_question_in_rooms VALUES (1,1,'Câu 1'),(2,1,'Câu 2');
           CREATE TEMP TABLE sql_questions(question_id int,database_id int,points numeric,
-            question_order int DEFAULT 1,content text DEFAULT 'Câu',reference_sql text DEFAULT 'SELECT 1',
+            question_order int DEFAULT 1,content text DEFAULT 'Câu',
+            reference_sql text DEFAULT 'SELECT 1',
             expected_result jsonb,unlock boolean DEFAULT true,is_required boolean DEFAULT false,
             dependency_status text);
           CREATE TEMP TABLE sql_question_dependencies(question_id int,prerequisite_question_id int);
