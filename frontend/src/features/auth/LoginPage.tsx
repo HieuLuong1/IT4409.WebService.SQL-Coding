@@ -5,7 +5,7 @@ import { Navigate, useLocation, useNavigate } from 'react-router'
 import type { Location } from 'react-router'
 import { Icon } from '@/components/queryx/Icon'
 import { authApi, loginErrorMessage } from './api'
-import { postLoginPath, ROLE_LABELS, saveSession, useSession } from './session'
+import { postLoginPath, saveSession, useSession } from './session'
 import type { Role } from './session'
 import './login.css'
 
@@ -13,30 +13,6 @@ const ROLE_TABS: { role: Role; label: string; icon: string }[] = [
   { role: 'student', label: 'Sinh viên', icon: 'user' },
   { role: 'teacher', label: 'Giảng viên', icon: 'book' },
   { role: 'admin', label: 'Quản trị', icon: 'settings' },
-]
-
-const USERNAME_HINT: Record<Role, { label: string; example: string }> = {
-  student: { label: 'Tên đăng nhập / Mã sinh viên', example: '20213342' },
-  teacher: { label: 'Tên đăng nhập / Mã giảng viên', example: 'oanh.nguyen' },
-  admin: { label: 'Tên đăng nhập quản trị', example: 'admin' },
-}
-
-const ROLE_CARDS = [
-  {
-    code: 'SV',
-    role: 'Sinh viên',
-    text: 'Luyện tập SQL thực chiến, xem sơ đồ quan hệ và làm bài kiểm tra.',
-  },
-  {
-    code: 'GV',
-    role: 'Giảng viên',
-    text: 'Tạo phòng thi, sinh câu hỏi với AI và giám sát gian lận trực tiếp.',
-  },
-  {
-    code: 'QT',
-    role: 'Quản trị viên',
-    text: 'Quản trị tài khoản đồng bộ, phân quyền và giám sát hệ thống.',
-  },
 ]
 
 // Khối SQL trang trí: [loại token, chữ] — k = từ khoá, f = hàm, s = chuỗi
@@ -133,40 +109,10 @@ export function LoginPage() {
     })
   }
 
-  const hint = USERNAME_HINT[role]
   return (
     <div className="qx-login">
-      <header className="qx-login-topbar">
-        <span className="qx-login-school">
-          <Icon name="cap" size={15} />
-          ĐẠI HỌC BÁCH KHOA HÀ NỘI • KHOA CNTT
-        </span>
-        <span className="qx-login-status">
-          <span className="qx-login-dot" />
-          Hệ thống Đào tạo &amp; Khảo thí Cơ sở Dữ liệu IT3290
-        </span>
-        <span className="qx-login-node">
-          PostgreSQL Node: <code>hust-edu-pg16</code>
-        </span>
-        <span className="qx-login-help">
-          <Icon name="help" size={14} />
-          Trợ giúp kỹ thuật
-        </span>
-      </header>
-
       <main className="qx-login-main">
         <section className="qx-login-hero">
-          <div className="qx-login-brand">
-            <span className="qx-login-logo">
-              <Icon name="database" size={26} />
-            </span>
-            <div>
-              <strong>
-                QueryX <span className="qx-login-version">V2.4 LTS</span>
-              </strong>
-              <span className="qx-login-tagline">THINK. QUERY. CONQUER.</span>
-            </div>
-          </div>
           <h1>
             Nền tảng Thực hành &amp; Giám sát Thi <em className="qx-login-wavy">SQL</em>{' '}
             <em>Chuẩn Học thuật</em>
@@ -211,36 +157,15 @@ export function LoginPage() {
               </span>
             </div>
           </div>
-
-          <ul className="qx-login-roles">
-            {ROLE_CARDS.map((card) => (
-              <li key={card.code}>
-                <strong>
-                  <span>{card.code}</span>
-                  {card.role}
-                </strong>
-                <p>{card.text}</p>
-              </li>
-            ))}
-          </ul>
         </section>
 
         <section className="qx-login-card" aria-labelledby="qx-login-title">
           <div className="qx-login-card-head">
             <h2 id="qx-login-title">Đăng nhập tài khoản</h2>
-            <span className="qx-login-internal">
-              <Icon name="lock" size={12} /> Hệ thống nội bộ HUST
-            </span>
           </div>
-          <p className="qx-login-sub">
-            Nhập thông tin xác thực do Quản trị viên cấp để truy cập đúng phân hệ.
-          </p>
 
           <form onSubmit={submit} noValidate>
-            <span className="qx-login-label" id="qx-role-label">
-              Vai trò đăng nhập
-            </span>
-            <div className="qx-login-tabs" role="radiogroup" aria-labelledby="qx-role-label">
+            <div className="qx-login-tabs" role="radiogroup" aria-label="Vai trò đăng nhập">
               {ROLE_TABS.map((tab) => (
                 <button
                   key={tab.role}
@@ -261,9 +186,8 @@ export function LoginPage() {
 
             <div className="qx-login-field">
               <label htmlFor="qx-username">
-                {hint.label} <span className="req">*</span>
+                Tên đăng nhập <span className="req">*</span>
               </label>
-              <small>Ví dụ: {hint.example}</small>
             </div>
             <div className="qx-login-input">
               <Icon name="user" size={16} />
@@ -273,7 +197,6 @@ export function LoginPage() {
                 autoComplete="username"
                 autoCapitalize="none"
                 spellCheck={false}
-                placeholder={hint.example}
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
               />
@@ -326,8 +249,8 @@ export function LoginPage() {
             </button>
           </form>
 
-          <div className="qx-login-feedback">
-            {error && (
+          {error && (
+            <div className="qx-login-feedback">
               <div className="qx-login-error" role="alert">
                 <Icon name="alert" size={16} />
                 <div>
@@ -335,34 +258,10 @@ export function LoginPage() {
                   <p>{error}</p>
                 </div>
               </div>
-            )}
-            <div className="qx-login-policy">
-              <p>
-                <span>Chính sách:</span> Tài khoản do Admin cấp, không đăng ký tự do. Đăng nhập với
-                vai trò <b>{ROLE_LABELS[role]}</b>.
-              </p>
-              <strong>
-                Hỗ trợ:
-                <br />
-                IT Helpdesk
-              </strong>
             </div>
-          </div>
+          )}
         </section>
       </main>
-
-      <footer className="qx-login-footer">
-        <p>
-          <b>QueryX</b> © {new Date().getFullYear()} Đại học Bách khoa Hà Nội (HUST). Bản quyền
-          thuộc về Bộ môn Hệ thống Thông tin - Viện CNTT&amp;TT.
-        </p>
-        <span className="qx-login-status">
-          <span className="qx-login-dot" />
-          Hệ thống Khảo thí IT3290 • Trực tuyến
-        </span>
-        <span>Điều khoản sử dụng</span>
-        <span>Chính sách bảo mật phòng thi</span>
-      </footer>
     </div>
   )
 }

@@ -16,6 +16,7 @@ class DatabaseInput(Payload):
 
 
 class QuestionInput(Payload):
+    revision: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     id: int | None = None
     content: str = Field(min_length=1, max_length=20000)
     referenceSql: str = Field(default="", max_length=20000)
@@ -23,6 +24,23 @@ class QuestionInput(Payload):
     points: Decimal = Field(default=0, ge=0, le=999.99, decimal_places=2)
     order: int = Field(ge=1)
     unlock: bool = False
+    isRequired: bool = False  # Legacy metadata, no longer auto-selects questions.
+    prerequisiteIds: list[int] = Field(default_factory=list, max_length=200)
+    dependenciesConfirmed: bool = False
+    previewToken: str | None = Field(default=None, max_length=10000000)
+
+    @model_validator(mode="after")
+    def validate_dependencies(self):
+        if any(i <= 0 for i in self.prerequisiteIds) or len(set(self.prerequisiteIds)) != len(
+            self.prerequisiteIds
+        ):
+            raise ValueError("Danh sách câu tiên quyết không hợp lệ hoặc bị trùng.")
+        return self
+
+
+class QuestionAvailability(Payload):
+    revision: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    unlock: bool
 
 
 class BankQuestionCreate(QuestionInput):
@@ -30,10 +48,21 @@ class BankQuestionCreate(QuestionInput):
 
 
 class BankQuestionPreview(Payload):
+    isRequired: bool = False  # Accepted for old clients; not used to infer dependencies.
+    prerequisiteIds: list[int] = Field(default_factory=list, max_length=200)
+    dependenciesConfirmed: bool = False
     databaseId: int = Field(gt=0)
     query: str = Field(min_length=1, max_length=20000)
     order: int = Field(ge=1)
     questionId: int | None = Field(default=None, gt=0)
+
+    @model_validator(mode="after")
+    def validate_dependencies(self):
+        if any(i <= 0 for i in self.prerequisiteIds) or len(set(self.prerequisiteIds)) != len(
+            self.prerequisiteIds
+        ):
+            raise ValueError("Danh sách câu tiên quyết không hợp lệ hoặc bị trùng.")
+        return self
 
 
 class SqlSource(Payload):
@@ -71,9 +100,21 @@ class RoomInput(Payload):
     endsAt: datetime | None = None
     databases: list[DatabaseInput] = Field(default_factory=list, max_length=1)
     questions: list[QuestionInput] = Field(default_factory=list, max_length=0)
+    questionIds: list[int] | None = Field(default=None, max_length=200)
+    questionRevisions: dict[str, str] | None = Field(default=None, max_length=200)
 
     @model_validator(mode="after")
     def validate_relations(self):
+        if self.questionIds is not None:
+            if any(q <= 0 for q in self.questionIds) or len(set(self.questionIds)) != len(
+                self.questionIds
+            ):
+                raise ValueError("Danh sách câu hỏi có ID không hợp lệ hoặc bị trùng.")
+        if self.questionRevisions is not None:
+            if self.questionIds is None or set(self.questionRevisions) != set(
+                map(str, self.questionIds)
+            ):
+                raise ValueError("Phiên bản phải khớp với danh sách câu hỏi đã chọn.")
         if self.duration is not None and (self.startsAt is None or self.endsAt is None):
             raise ValueError("Phòng thi cần giờ bắt đầu, giờ kết thúc và thời lượng làm bài.")
         if self.duration is None and (self.startsAt is not None or self.endsAt is not None):

@@ -1,0 +1,60 @@
+[
+  {
+    "order": 1,
+    "points": 1,
+    "isRequired": false,
+    "content": "Tạo bảng customer_summary gồm customer_id integer PRIMARY KEY REFERENCES customers(customer_id), total_paid numeric(14,2) NOT NULL và segment text NOT NULL DEFAULT 'standard'. Đây là câu đầu tiên trong chuỗi tiên quyết; không thêm cột hoặc ràng buộc khác.",
+    "sql": "CREATE TABLE customer_summary(customer_id integer PRIMARY KEY REFERENCES customers(customer_id), total_paid numeric(14,2) NOT NULL, segment text NOT NULL DEFAULT 'standard')",
+    "prerequisiteOrders": []
+  },
+  {
+    "order": 2,
+    "points": 1,
+    "isRequired": false,
+    "content": "Phụ thuộc câu 1. Thêm vào customer_summary một dòng cho mỗi khách hàng. total_paid là tổng amount của các đơn paid; khách không có đơn paid nhận 0. Không truyền segment để dùng giá trị mặc định. Chỉ INSERT thành công một lần.",
+    "sql": "INSERT INTO customer_summary(customer_id,total_paid) SELECT c.customer_id,coalesce(sum(s.amount) FILTER (WHERE s.status='paid'),0) FROM customers c LEFT JOIN sales s USING(customer_id) GROUP BY c.customer_id",
+    "prerequisiteOrders": [
+      1
+    ]
+  },
+  {
+    "order": 3,
+    "points": 1,
+    "isRequired": false,
+    "content": "Phụ thuộc câu 1 và 2. Cập nhật segment của tất cả dòng customer_summary: 'vip' nếu total_paid >= 2000000, còn lại 'standard'. Không thay đổi total_paid.",
+    "sql": "UPDATE customer_summary SET segment=CASE WHEN total_paid>=2000000 THEN 'vip' ELSE 'standard' END",
+    "prerequisiteOrders": [
+      2
+    ]
+  },
+  {
+    "order": 4,
+    "points": 2,
+    "isRequired": false,
+    "content": "Sau khi hoàn thành câu 1 → 2 → 3: liệt kê customer_id, customer_name, region, total_paid, segment của toàn bộ khách hàng; sắp xếp customer_id. Kết quả 120 dòng, giao diện chỉ hiển thị 10 dòng đầu. Câu này độc lập với các câu tùy chọn khác.",
+    "sql": "SELECT c.customer_id,c.customer_name,c.region,s.total_paid,s.segment FROM customers c JOIN customer_summary s USING(customer_id) ORDER BY c.customer_id",
+    "prerequisiteOrders": [
+      3
+    ]
+  },
+  {
+    "order": 5,
+    "points": 2,
+    "isRequired": false,
+    "content": "Sau khi hoàn thành câu 1 → 2 → 3: thống kê theo region gồm region, customer_count, vip_count và total_paid. vip_count là số khách có segment vip. Sắp xếp region. Câu này độc lập với các câu tùy chọn khác.",
+    "sql": "SELECT c.region,count(*) AS customer_count,count(*) FILTER (WHERE s.segment='vip') AS vip_count,sum(s.total_paid) AS total_paid FROM customers c JOIN customer_summary s USING(customer_id) GROUP BY c.region ORDER BY c.region",
+    "prerequisiteOrders": [
+      3
+    ]
+  },
+  {
+    "order": 6,
+    "points": 3,
+    "isRequired": false,
+    "content": "Sau khi hoàn thành câu 1 → 2 → 3: lấy 10 khách có total_paid cao nhất, gồm customer_id, customer_name, total_paid, segment. Sắp xếp total_paid giảm dần, khi bằng nhau thì customer_id tăng dần. Câu này độc lập với các câu tùy chọn khác.",
+    "sql": "SELECT c.customer_id,c.customer_name,s.total_paid,s.segment FROM customers c JOIN customer_summary s USING(customer_id) ORDER BY s.total_paid DESC,c.customer_id LIMIT 10",
+    "prerequisiteOrders": [
+      3
+    ]
+  }
+]

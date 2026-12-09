@@ -56,6 +56,7 @@ export function QueryXLayout() {
       ? activeRoomId
       : undefined
   const activeRoomRef = useRef(activeRoomId)
+  const roomSaveVersion = useRef(0)
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const mounted = useRef(false)
   const refreshState = useRef<{ pending: Promise<void> | null; again: boolean }>({
@@ -75,10 +76,16 @@ export function QueryXLayout() {
         do {
           state.again = false
           const roomId = activeRoomRef.current
+          const saveVersion = roomSaveVersion.current
           const index = await workspaceApi.rooms()
           const detail =
             roomId && index.some((r) => r.id === roomId) ? await workspaceApi.room(roomId) : null
           const data = detail ? index.map((r) => (r.id === detail.id ? detail : r)) : index
+          // A GET started before a successful save must not restore the old question selection.
+          if (saveVersion !== roomSaveVersion.current) {
+            state.again = true
+            continue
+          }
           if (mounted.current && roomId === activeRoomRef.current) {
             setRooms(data)
             setDesigns(
@@ -167,6 +174,7 @@ export function QueryXLayout() {
   async function saveRoom(room: Room, design?: RoomDesign) {
     try {
       const saved = await workspaceApi.save(room, design)
+      roomSaveVersion.current += 1
       setRooms((previous) =>
         previous.some((r) => r.id === saved.id)
           ? previous.map((r) => (r.id === saved.id ? saved : r))
@@ -176,8 +184,8 @@ export function QueryXLayout() {
       setError('')
       return true
     } catch (error) {
-      setError(apiError(error))
-      void message.error(apiError(error))
+      setError('')
+      modal.error({ centered: true, title: 'Không lưu được phòng', content: apiError(error) })
       return false
     }
   }
@@ -216,16 +224,8 @@ export function QueryXLayout() {
             <strong>
               QueryX <small>EDU</small>
             </strong>
-            <span>HUST · SoICT Portal</span>
           </div>
         </Link>
-        <div className="qx-portal">
-          <Icon name="settings" size={13} />
-          {student ? 'CỔNG SINH VIÊN' : 'CỔNG GIẢNG VIÊN'} <code>POSTGRESQL</code>
-        </div>
-        <div className="qx-nav-label">
-          {student ? 'KHÔNG GIAN HỌC TẬP' : 'KHÔNG GIAN GIẢNG DẠY'}
-        </div>
         <nav>
           {navigation
             .filter(
@@ -267,12 +267,6 @@ export function QueryXLayout() {
             </nav>
           </>
         )}
-        <div className="qx-sidebar-bottom">
-          <span className={`qx-dot ${error ? 'amber' : 'green'}`} />
-          <strong>KHÔNG GIAN THỰC HÀNH</strong>
-          <p>Quản lý phòng và bài nộp SQL</p>
-          <span>QueryX · SQL Learning Workspace</span>
-        </div>
       </aside>
       {mobileMenu && (
         <button
@@ -322,31 +316,32 @@ export function QueryXLayout() {
               )}
             </div>
           )}
-          <span className="qx-school">⌂ ĐHBK Hà Nội · SoICT</span>
-          <span className="qx-separator" />
-          <div className="qx-profile">
-            <div>
-              <strong>
-                {session?.user.full_name ?? session?.user.username ?? 'QueryX Workspace'}
-              </strong>
-              <small>
-                {session?.user.role ? ROLE_LABELS[session.user.role] : 'Môi trường phát triển'}
-              </small>
+          <div className="qx-topbar-account">
+            <span className="qx-separator" />
+            <div className="qx-profile">
+              <div>
+                <strong>
+                  {session?.user.full_name ?? session?.user.username ?? 'QueryX Workspace'}
+                </strong>
+                <small>
+                  {session?.user.role ? ROLE_LABELS[session.user.role] : 'Môi trường phát triển'}
+                </small>
+              </div>
+              <span className="qx-avatar">{session ? initials(session.user) : 'QX'}</span>
+              {session && (
+                <button
+                  className="qx-icon-btn"
+                  aria-label="Đăng xuất"
+                  title="Đăng xuất"
+                  onClick={() => {
+                    clearSession()
+                    navigate('/login', { replace: true })
+                  }}
+                >
+                  <Icon name="logout" size={17} />
+                </button>
+              )}
             </div>
-            <span className="qx-avatar">{session ? initials(session.user) : 'QX'}</span>
-            {session && (
-              <button
-                className="qx-icon-btn"
-                aria-label="Đăng xuất"
-                title="Đăng xuất"
-                onClick={() => {
-                  clearSession()
-                  navigate('/login', { replace: true })
-                }}
-              >
-                <Icon name="logout" size={17} />
-              </button>
-            )}
           </div>
         </header>
         <main className="qx-content">
@@ -408,12 +403,6 @@ export function QueryXLayout() {
             />
           )}
         </main>
-        <footer className="qx-page-footer">
-          <span>
-            QueryX <b>EDU</b> · Think. Query. Conquer.
-          </span>
-          <span>Không gian học SQL dành cho lớp học</span>
-        </footer>
       </div>
       {editor && (
         <RoomEditor

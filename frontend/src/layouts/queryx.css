@@ -802,7 +802,7 @@
 }
 .qx-card-metrics {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   margin-top: auto;
   padding: 12px;
   border-radius: var(--radius-control);
@@ -2757,5 +2757,107 @@
   .workspace-heading .qc-head-actions > button {
     flex: 1 1 150px;
     justify-content: center;
+  }
+}
+
+.qx-editor-modal input.qx-required-question-toggle {
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+  padding: 0;
+  margin-right: 6px;
+  vertical-align: middle;
+  accent-color: var(--color-primary);
+}
+
+/* Checkbox rows must override the modal's single-column field-label layout. */
+.qx-editor-modal label.room-question-picker-item,
+.qx-editor-modal label.question-prerequisite-option {
+  display: grid !important;
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-items: start;
+  column-gap: 12px !important;
+  row-gap: 0;
+}
+.qx-editor-modal label.room-question-picker-item > input[type='checkbox'],
+.qx-editor-modal label.question-prerequisite-option > input[type='checkbox'] {
+  grid-column: 1;
+  grid-row: 1;
+  width: 18px !important;
+  height: 18px;
+  min-height: 18px;
+  margin: 2px 0 0;
+  padding: 0;
+}
+.qx-editor-modal label.room-question-picker-item > span,
+.qx-editor-modal label.question-prerequisite-option > span {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+  line-height: 1.6;
+}
+.room-question-picker-text > strong {
+  color: var(--color-ink);
+}
+.room-question-picker-dependencies {
+  display: block;
+  margin-top: 8px;
+  color: var(--color-primary);
+  font-size: 13px;
+  font-weight: 500;
+}
+.question-dependency-dialog ul {
+  max-height: 320px;
+  overflow-y: auto;
+  padding-left: 22px;
+}
+.question-dependency-dialog li {
+  margin: 12px 0;
+}
+.question-dependency-dialog li > span {
+  display: block;
+  margin-top: 4px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--color-secondary);
+}
+
+.room-question-picker-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.room-question-picker-heading > strong {
+  color: var(--color-ink);
+}
+.question-dependency-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border: 1px solid #f1bebe;
+  border-radius: 6px;
+  background: #fff0f0;
+  color: #a71919;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+}
+.question-dependency-badge.indirect {
+  border-color: #d8dee8;
+  background: #f1f5f9;
+  color: #526074;
+}
+
+.qx-topbar-account {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+@media (max-width: 640px) {
+  .qx-topbar-account {
+    gap: 8px;
   }
 }

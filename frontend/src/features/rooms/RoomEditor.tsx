@@ -1,8 +1,16 @@
+import { PrerequisiteBadges } from '@/features/rooms/PrerequisiteBadges'
+import { DatabaseCreator } from '@/features/databases/DatabaseCreator'
 import { DatabaseInspector } from '@/features/databases/DatabaseInspector'
 import { ExpectedResult } from '@/features/databases/ExpectedResult'
 import { DropdownSelect } from '@/components/queryx/DropdownSelect'
 import { useEffect, useRef, useState } from 'react'
-import { Modal } from 'antd'
+import { Modal, App as AntApp } from 'antd'
+import {
+  missingPrerequisites,
+  prerequisiteClosure,
+  questionPrompt,
+  questionLabel,
+} from './dependencies'
 import { apiError, workspaceApi } from './model'
 import type { Room, PracticeDatabase } from './model'
 import { blankDesign } from './design'
@@ -29,50 +37,113 @@ export function RoomEditor({
   onClose: () => void
   onSave: (room: Room, design: RoomDesign) => Promise<boolean>
 }) {
-  const databaseLocked =
-    initial.canChangeDatabase === false ||
-    (initial.attemptCount ?? initial.attempts?.length ?? 0) > 0
+  const { modal } = AntApp.useApp()
+  const hasAttempts = (initial.attemptCount ?? initial.attempts?.length ?? 0) > 0
+  const databaseLocked = hasAttempts
+  const selectionLocked = Boolean(initial.duration && hasAttempts)
   const scrollBody = useRef<HTMLDivElement>(null)
   const [draft, setDraft] = useState<Room>(() => ({
     ...structuredClone(initial),
     status: initial.configuredStatus ?? initial.status,
     startsAt: localDateTime(initial.startsAt),
     endsAt: localDateTime(initial.endsAt),
+    questionIds: initial.id.startsWith('new-') ? [] : initial.questions.map((q) => q.id),
+    questionRevisions: Object.fromEntries(
+      initial.questions.filter((q) => q.revision).map((q) => [q.id, q.revision!]),
+    ),
   }))
   const [design, setDesign] = useState<RoomDesign>(() => structuredClone(initialDesign))
   const designPayload = (): RoomDesign => ({
     ...design,
     topic: draft.description,
-    questionCount: draft.questions.length,
+    questionCount:
+      design.mode === 'exam' ? (draft.questionIds?.length ?? 0) : draft.questions.length,
     databaseSql: {},
   })
   const [step, setStep] = useState(Math.min(initialStep, 1))
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (!error) return
+    modal.error({ centered: true, title: 'Không thể thực hiện thao tác', content: error })
+    setError('')
+  }, [error, modal])
   const [inspecting, setInspecting] = useState<PracticeDatabase | null>(null)
   useEffect(() => {
     if (scrollBody.current) scrollBody.current.scrollTop = 0
-  }, [step, error])
+  }, [step])
+  const selectedDatabaseRef = useRef(draft.databases[0]?.id)
+  selectedDatabaseRef.current = draft.databases[0]?.id
+  const [inspectorQuestions, setInspectorQuestions] = useState<Room['questions']>([])
+  const [inspectorLoading, setInspectorLoading] = useState(false)
+  useEffect(() => {
+    if (!inspecting) return
+    let controller: AbortController | undefined
+    const databaseId = inspecting.id
+    setInspectorQuestions([])
+    function loadQuestions() {
+      controller?.abort()
+      const request = new AbortController()
+      controller = request
+      setInspectorLoading(true)
+      workspaceApi
+        .questions(databaseId, false, request.signal)
+        .then((data) => {
+          if (!request.signal.aborted) setInspectorQuestions(data.filter((q) => q.unlock))
+        })
+        .catch((e) => {
+          if (!request.signal.aborted) setError(apiError(e))
+        })
+        .finally(() => {
+          if (!request.signal.aborted) setInspectorLoading(false)
+        })
+    }
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') loadQuestions()
+    }
+    loadQuestions()
+    window.addEventListener('focus', loadQuestions)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      controller?.abort()
+      window.removeEventListener('focus', loadQuestions)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [inspecting])
   const [templates, setTemplates] = useState<PracticeDatabase[]>([])
   useEffect(() => {
     let active = true
     let latestRequest = 0
     async function refreshDatabases() {
       const request = ++latestRequest
+      const databaseId = selectedDatabaseRef.current
       try {
         const [databases, questions] = await Promise.all([
           workspaceApi.databases(),
-          workspaceApi.questions(),
+          databaseId && !selectionLocked
+            ? workspaceApi.questions(databaseId, true)
+            : Promise.resolve([]),
         ])
         if (!active || request !== latestRequest) return
         setTemplates(databases)
         setDraft((previous) => {
           const database = databases.find((d) => d.id === previous.databases[0]?.id)
-          if (!database) return previous
+          if (!database || database.id !== databaseId) return previous
           return {
             ...previous,
             databases: [database],
-            questions: questions.filter((q) => q.databaseId === database.id),
+            questions: selectionLocked
+              ? previous.questions
+              : questions.filter((q) => q.databaseId === database.id && q.unlock),
+            questionIds: previous.questionIds,
+            questionRevisions: {
+              ...Object.fromEntries(
+                questions
+                  .filter((q) => previous.questionIds?.includes(q.id) && q.revision)
+                  .map((q) => [q.id, q.revision!]),
+              ),
+              ...previous.questionRevisions,
+            },
           }
         })
       } catch (e) {
@@ -91,7 +162,7 @@ export function RoomEditor({
       window.removeEventListener('focus', onFocus)
       document.removeEventListener('visibilitychange', onVisibilityChange)
     }
-  }, [])
+  }, [selectionLocked])
   const update = <K extends keyof Room>(key: K, value: Room[K]) =>
     setDraft((previous) => ({ ...previous, [key]: value }))
   async function selectDatabase(database: PracticeDatabase) {
@@ -100,13 +171,172 @@ export function RoomEditor({
     setBusy(true)
     setError('')
     try {
-      const questions = (await workspaceApi.questions()).filter((q) => q.databaseId === database.id)
-      setDraft((previous) => ({ ...previous, databases: [database], questions }))
+      const questions = (await workspaceApi.questions(database.id, true)).filter(
+        (q) => q.databaseId === database.id && q.unlock,
+      )
+      setDraft((previous) => ({
+        ...previous,
+        databases: [database],
+        questions,
+        questionIds: [],
+        questionRevisions: {},
+      }))
     } catch (e) {
       setError(apiError(e))
     } finally {
       setBusy(false)
     }
+  }
+  function requestQuestions(ids: string[], acceptLatest = false) {
+    const removed = (draft.questionIds ?? []).filter((id) => !ids.includes(id))
+    const affected = ids.filter((id) =>
+      prerequisiteClosure(draft.questions, [id]).some((parent) => removed.includes(parent)),
+    )
+    if (removed.length) {
+      const prerequisiteRemoved = draft.questions.some(
+        (q) =>
+          !removed.includes(q.id) &&
+          prerequisiteClosure(draft.questions, [q.id]).some((parent) => removed.includes(parent)),
+      )
+      const nextIds = ids.filter((id) => !affected.includes(id))
+      modal.confirm({
+        centered: true,
+        width: 600,
+        title: prerequisiteRemoved || affected.length ? 'Bỏ câu tiên quyết?' : 'Bỏ chọn câu hỏi?',
+        content: (
+          <div className="question-dependency-dialog">
+            <p>
+              Bạn đang bỏ chọn {removed.map((id) => questionLabel(draft.questions, id)).join(', ')}.
+            </p>
+            {affected.length > 0 ? (
+              <>
+                <p>
+                  Các câu dưới đây phụ thuộc trực tiếp hoặc gián tiếp vào câu vừa bỏ và cũng sẽ bị
+                  bỏ khỏi đề:
+                </p>
+                <ul>
+                  {affected.map((id) => (
+                    <li key={id}>
+                      <strong>{questionLabel(draft.questions, id)}</strong>
+                      <span>{draft.questions.find((q) => q.id === id)?.content}</span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <p>Không có câu phụ thuộc nào còn được chọn trong đề.</p>
+            )}
+            <p>Lựa chọn mới sẽ áp dụng cho phòng khi bấm Lưu phòng.</p>
+          </div>
+        ),
+        okText: affected.length ? 'Bỏ cả nhóm phụ thuộc' : 'Bỏ chọn',
+        cancelText: 'Giữ nguyên',
+        onOk: () => chooseQuestions(nextIds, acceptLatest),
+      })
+      return
+    }
+    const absent = missingPrerequisites(draft.questions, ids)
+    if (absent.length) {
+      const unavailable = absent.some((id) => !draft.questions.some((q) => q.id === id && q.unlock))
+      const content = (
+        <div className="question-dependency-dialog">
+          <p>Các câu đã chọn cần thêm:</p>
+          <ul>
+            {absent.map((id) => (
+              <li key={id}>
+                <strong>{questionLabel(draft.questions, id)}</strong>
+                <span>
+                  {draft.questions.find((q) => q.id === id)?.content ??
+                    'Không có trong danh sách câu đang mở.'}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {unavailable && <p>Có câu tiên quyết đang khóa hoặc không còn trong danh sách.</p>}
+        </div>
+      )
+      const dropDependent = () =>
+        chooseQuestions(
+          ids.filter(
+            (id) =>
+              !prerequisiteClosure(draft.questions, [id]).some((parent) => absent.includes(parent)),
+          ),
+          acceptLatest,
+        )
+      if (unavailable) {
+        modal.warning({
+          centered: true,
+          width: 600,
+          title: 'Chưa thể chọn câu hỏi',
+          content,
+          okText: 'Bỏ câu phụ thuộc',
+          onOk: dropDependent,
+        })
+      } else {
+        modal.confirm({
+          centered: true,
+          width: 600,
+          title: 'Bổ sung câu tiên quyết?',
+          content,
+          okText: 'Bổ sung và chọn',
+          cancelText: 'Bỏ câu phụ thuộc',
+          onOk: () => chooseQuestions([...new Set([...ids, ...absent])], acceptLatest),
+          onCancel: dropDependent,
+        })
+      }
+      return
+    }
+    const added = ids.filter((id) => !draft.questionIds?.includes(id))
+    const required = [
+      ...new Set(
+        added.flatMap((id) =>
+          prerequisiteClosure(draft.questions, [id]).filter((parent) => parent !== id),
+        ),
+      ),
+    ]
+    if (required.length) {
+      modal.confirm({
+        centered: true,
+        width: 600,
+        title: 'Xác nhận câu tiên quyết',
+        content: (
+          <div className="question-dependency-dialog">
+            <p>Câu vừa chọn có các tiên quyết sau. Giữ đầy đủ các câu này trong đề:</p>
+            <ul>
+              {required.map((id) => (
+                <li key={id}>
+                  <strong>{questionLabel(draft.questions, id)}</strong>
+                  <span>{draft.questions.find((q) => q.id === id)?.content}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ),
+        okText: 'Xác nhận chọn',
+        cancelText: 'Hủy chọn',
+        onOk: () => chooseQuestions(ids, acceptLatest),
+      })
+      return
+    }
+    chooseQuestions(ids, acceptLatest)
+  }
+  const missing = missingPrerequisites(draft.questions, draft.questionIds ?? [])
+  function chooseQuestions(ids: string[], acceptLatest = false) {
+    setError('')
+    setDraft((previous) => ({
+      ...previous,
+      questionIds: ids,
+      questionRevisions: Object.fromEntries(
+        previous.questions
+          .filter((q) => ids.includes(q.id) && q.revision)
+          .map((q) => [
+            q.id,
+            !acceptLatest && previous.questionIds?.includes(q.id)
+              ? (previous.questionRevisions?.[q.id] ?? q.revision!)
+              : q.revision!,
+          ]),
+      ),
+    }))
   }
   function validate(target: number) {
     if (target === 0) {
@@ -122,6 +352,26 @@ export function RoomEditor({
       if (draft.startsAt && draft.endsAt && draft.endsAt <= draft.startsAt)
         return 'Giờ kết thúc phải sau giờ bắt đầu.'
     }
+    if (target === 1 && design.mode === 'exam' && draft.databases.length) {
+      if (!draft.questionIds?.length) return 'Chọn ít nhất một câu hỏi cho đề thi.'
+      if (!selectionLocked && missing.length)
+        return 'Bộ đề thiếu câu tiên quyết. Hãy bổ sung hoặc bỏ câu phụ thuộc.'
+      if (!selectionLocked) {
+        const chosen = draft.questions.filter((q) => draft.questionIds?.includes(q.id))
+
+        if (chosen.length !== draft.questionIds.length)
+          return 'Có câu đã bị khóa hoặc không còn trong danh sách. Hãy chọn lại.'
+        if (
+          chosen.some(
+            (q) =>
+              q.revision &&
+              draft.questionRevisions?.[q.id] &&
+              q.revision !== draft.questionRevisions[q.id],
+          )
+        )
+          return 'Có câu đã được cập nhật. Hãy bỏ chọn rồi chọn lại câu đó.'
+      }
+    }
     return ''
   }
   async function save() {
@@ -129,14 +379,14 @@ export function RoomEditor({
       const problem = validate(target)
       if (problem) {
         setStep(target)
-        setError(problem)
+        if (target === 1 && missing.length) requestQuestions(draft.questionIds ?? [])
+        else setError(problem)
         return
       }
     }
     setBusy(true)
     try {
       if (await onSave(draft, designPayload())) onClose()
-      else setError('Chưa lưu được. Xem thông báo lỗi từ backend để sửa dữ liệu rồi thử lại.')
     } finally {
       setBusy(false)
     }
@@ -153,7 +403,7 @@ export function RoomEditor({
         mask={{ closable: !busy }}
         footer={null}
         width="min(1040px, calc(100vw - 32px))"
-        className="qx-editor-modal qx-room-metadata-editor"
+        className="qx-editor-modal qx-room-metadata-editor workspace-catalog-modal"
         title={
           <div className="qx-modal-title">
             <span className="qx-square soft">
@@ -196,11 +446,6 @@ export function RoomEditor({
           aria-label="Nội dung chỉnh sửa phòng"
         >
           <fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-            {error && (
-              <div className="qx-alert error" role="alert">
-                {error}
-              </div>
-            )}
             {step === 0 && (
               <section className="qx-form-section">
                 <h3>Thông tin & quyền truy cập</h3>
@@ -362,7 +607,14 @@ export function RoomEditor({
                     onChange={(value) => {
                       const database = templates.find((d) => d.id === value)
                       if (database) void selectDatabase(database)
-                      else setDraft((previous) => ({ ...previous, databases: [], questions: [] }))
+                      else
+                        setDraft((previous) => ({
+                          ...previous,
+                          databases: [],
+                          questions: [],
+                          questionIds: [],
+                          questionRevisions: {},
+                        }))
                     }}
                   >
                     <option value="">Chưa chọn database</option>
@@ -385,7 +637,13 @@ export function RoomEditor({
                       {draft.databases[0].databaseName}
                     </strong>
                     {draft.databases[0].note && <p>{draft.databases[0].note}</p>}
-                    <span className="room-database-count">{draft.questions.length} câu hỏi</span>
+                    <DatabaseCreator database={draft.databases[0]} />
+                    <span className="room-database-count">
+                      {draft.questions.length} câu trong database
+                      {design.mode === 'exam'
+                        ? ` · ${draft.questionIds?.length ?? 0} câu đã chọn`
+                        : ''}
+                    </span>
                     <button
                       type="button"
                       className="qx-btn"
@@ -394,6 +652,85 @@ export function RoomEditor({
                       <Icon name="database" size={16} /> Xem chi tiết database
                     </button>
                   </div>
+                )}
+                {draft.databases[0] && design.mode === 'exam' && (
+                  <section className="room-question-picker" aria-label="Chọn câu hỏi cho phòng thi">
+                    <div className="qx-section-line">
+                      <h3>{selectionLocked ? 'Đề đã lưu' : 'Chọn câu hỏi'}</h3>
+                      <span>
+                        {draft.questionIds?.length ?? 0} câu ·{' '}
+                        {draft.questions
+                          .filter((q) => draft.questionIds?.includes(q.id))
+                          .reduce((sum, q) => sum + Number(q.points), 0)}{' '}
+                        điểm
+                      </span>
+                    </div>
+                    {selectionLocked ? (
+                      <p className="qx-muted">
+                        Phòng đã có lượt làm. Bộ đề được giữ nguyên để bảo toàn bài làm và điểm.
+                      </p>
+                    ) : (
+                      <>
+                        <p className="qx-muted">
+                          Chọn câu hỏi và bổ sung đầy đủ các câu tiên quyết.
+                        </p>
+                        <div className="room-question-picker-actions">
+                          <button
+                            type="button"
+                            className="qx-btn"
+                            onClick={() =>
+                              requestQuestions(
+                                draft.questions.map((q) => q.id),
+                                true,
+                              )
+                            }
+                          >
+                            Chọn tất cả
+                          </button>
+                          <button
+                            type="button"
+                            className="qx-btn"
+                            onClick={() => requestQuestions([])}
+                          >
+                            Bỏ chọn tất cả
+                          </button>
+                        </div>
+                      </>
+                    )}
+                    {!draft.questions.length && <p>Database chưa có câu hỏi đang mở.</p>}
+                    <div className="room-question-picker-list">
+                      {[...draft.questions]
+                        .sort((a, b) => a.order - b.order)
+                        .map((q) => (
+                          <label key={q.id} className="room-question-picker-item">
+                            <input
+                              type="checkbox"
+                              aria-label={`Chọn câu ${q.order}: ${q.content}`}
+                              checked={draft.questionIds?.includes(q.id) ?? false}
+                              disabled={selectionLocked || busy}
+                              onChange={(e) =>
+                                requestQuestions(
+                                  e.target.checked
+                                    ? [...(draft.questionIds ?? []), q.id]
+                                    : (draft.questionIds ?? []).filter((id) => id !== q.id),
+                                )
+                              }
+                            />
+                            <span className="room-question-picker-text">
+                              <span className="room-question-picker-heading">
+                                <strong>
+                                  Câu {q.order} · {q.points} điểm
+                                </strong>
+                                <PrerequisiteBadges questions={draft.questions} question={q} />
+                              </span>
+                              <span className="room-question-picker-content">
+                                {questionPrompt(q)}
+                              </span>
+                            </span>
+                          </label>
+                        ))}
+                    </div>
+                  </section>
                 )}
               </section>
             )}
@@ -441,7 +778,7 @@ export function RoomEditor({
           open
           centered
           width="min(1180px, calc(100vw - 32px))"
-          className="room-database-detail-modal"
+          className="room-database-detail-modal workspace-catalog-modal"
           styles={{ body: { maxHeight: '72vh', overflowY: 'auto', paddingRight: 8 } }}
           title={`Chi tiết database: ${inspecting.databaseName}`}
           onCancel={() => setInspecting(null)}
@@ -456,11 +793,13 @@ export function RoomEditor({
             database={inspecting}
             editable
             readOnly
-            questionCount={draft.questions.length}
+            questionCount={inspectorQuestions.length}
             questionsPanel={
               <div className="room-database-questions">
-                {draft.questions.length ? (
-                  [...draft.questions]
+                {inspectorLoading ? (
+                  <p>Đang tải câu hỏi…</p>
+                ) : inspectorQuestions.length ? (
+                  [...inspectorQuestions]
                     .sort((a, b) => a.order - b.order)
                     .map((q) => (
                       <section key={q.id} className="room-database-question">
@@ -482,7 +821,7 @@ export function RoomEditor({
                       </section>
                     ))
                 ) : (
-                  <p>Database này chưa có câu hỏi.</p>
+                  <p>Database này chưa có câu hỏi đang mở.</p>
                 )}
               </div>
             }

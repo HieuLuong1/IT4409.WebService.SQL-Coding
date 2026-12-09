@@ -167,6 +167,44 @@ def grade_result(expected, actual, maximum, error=None):
     )
 
 
+def reference_matches(expected, actual, maximum):
+    """Validate teacher reference SQL, allowing legacy JSON transport only here.
+
+    Never use display hashes to grade student SQL: its numeric/text types remain distinct.
+    A successful reference is recaptured as a fully typed answer for the new room.
+    """
+    if grade_result(expected, actual, maximum)[1]:
+        return True
+    if isinstance(expected, dict) and (
+        expected.get("tableDigest") or expected.get("comparison", "table") != "table"
+    ):
+        return False
+    if (
+        actual.get("comparison") != "table"
+        or actual.get("databaseChanged")
+        or actual.get("truncated")
+    ):
+        return False
+    answer = table_answer(expected)
+    if answer is None or actual.get("rowCount", len(actual.get("rows", []))) != len(answer.rows):
+        return False
+    from app.sandbox.state import digest
+
+    if answer.named_rows:
+        if len(actual["columns"]) != len(answer.columns) or set(actual["columns"]) != set(
+            answer.columns
+        ):
+            return False
+        key = "displayNamedTableDigest"
+        rows = [dict(zip(answer.columns, row, strict=True)) for row in answer.rows]
+    else:
+        if actual["columns"] != answer.columns:
+            return False
+        key = "displayTableDigest"
+        rows = answer.rows
+    return actual.get(key) == digest(sorted(digest(row) for row in rows))
+
+
 @dataclass(frozen=True)
 class TableAnswer:
     columns: list[str]
