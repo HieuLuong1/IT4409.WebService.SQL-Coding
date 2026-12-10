@@ -150,7 +150,10 @@ def set_default_schema(cur, preferred):
     return schema
 
 
-def query_database(name, query, setup="", *, read_only=False, capture_state=False):
+def query_database(
+    name, query, setup="", *, read_only=False, capture_state=False, capture_changes=False
+):
+    capture_state = capture_state or capture_changes
     role, password = credentials(name)
     with psycopg.connect(
         **{**admin_options(), "dbname": name, "user": role, "password": password}
@@ -164,17 +167,24 @@ def query_database(name, query, setup="", *, read_only=False, capture_state=Fals
                 set_default_schema(cur, name)
                 from app.sandbox import state
 
-                initial_state = state.capture(conn) if capture_state else None
-                if setup.strip():
+                has_setup = bool(setup.strip())
+                before_rows = {} if capture_changes else None
+                after_rows = {} if capture_changes else None
+                initial_state = (
+                    state.capture(conn, row_snapshots=None if has_setup else before_rows)
+                    if capture_state
+                    else None
+                )
+                if has_setup:
                     cur.execute(setup, prepare=False)
                     # Initial DDL may have just created the database's teaching schema.
                     set_default_schema(cur, name)
                 before = (
-                    (state.capture(conn) if setup.strip() else initial_state)
-                    if capture_state
-                    else None
+                    state.capture(conn, row_snapshots=before_rows)
+                    if capture_state and has_setup
+                    else initial_state
                 )
-                # The grading request accepts one statement in a read-only transaction.
+                # Read-only callers accept a single statement.
                 cur.execute(query, prepare=read_only)
                 while cur.nextset():
                     pass
@@ -205,7 +215,11 @@ def query_database(name, query, setup="", *, read_only=False, capture_state=Fals
                                 400, "Kết quả vượt giới hạn 100.000 dòng hoặc 32 MB."
                             )
                 table_digest = state.digest(sorted(fingerprints)) if capture_state else None
-                after = state.capture(conn) if capture_state else None
+                after = state.capture(conn, row_snapshots=after_rows) if capture_state else None
+                if before is not None and after is not None:
+                    after["tableChecks"] = state.verify_table_changes(
+                        conn, before, after, before_rows=before_rows, after_rows=after_rows
+                    )
                 changed = bool(before and after and before["digest"] != after["digest"])
                 return {
                     **(
@@ -232,38 +246,56 @@ def query_database(name, query, setup="", *, read_only=False, capture_state=Fals
                     "rows": rows if read_only else json.loads(json.dumps(rows, default=str)),
                     "rowCount": row_count,
                     "truncated": False,
+                    "executionCode": 0,
                     "message": "Truy vấn thành công."
                     if columns
                     else "Lệnh đã thực thi thành công.",
                 }
+        except psycopg.errors.DependentObjectsStillExist as exc:
+            message = exc.diag.message_primary or "Đối tượng còn ràng buộc phụ thuộc."
+            if exc.diag.message_detail:
+                message = f"{message} {exc.diag.message_detail}"
+            raise HTTPException(
+                400, {"executionCode": -1, "message": f"PostgreSQL: {message}"}
+            ) from exc
         finally:
             timer.cancel()
 
 
-def create_template(name, ddl="", seed=""):
+def _validate_template_name(name):
     if name in ("postgres", "template0", "template1", admin_options()["dbname"]) or name.startswith(
         ("pg_", "db_attempt_", "qx_")
     ):
         raise HTTPException(400, "Tên database dành riêng cho hệ thống.")
+
+
+def _create_template(admin, name, ddl, seed):
+    role = create_role(admin, name)
+    try:
+        admin.execute(
+            sql.SQL("CREATE DATABASE {} OWNER {} TEMPLATE template0").format(
+                sql.Identifier(name), sql.Identifier(role)
+            )
+        )
+        admin.execute(
+            sql.SQL("REVOKE CONNECT ON DATABASE {} FROM PUBLIC").format(sql.Identifier(name))
+        )
+        query_database(name, "SELECT 1", "\n;\n".join([ddl, seed]))
+    except BaseException:
+        drop(admin, name)
+        raise
+
+
+def create_template(name, ddl="", seed="", *, if_missing=False):
+    _validate_template_name(name)
     with operation(name) as admin:
         if exists(admin, name):
+            if if_missing:
+                return
             raise HTTPException(
                 409, "DB mẫu đã tồn tại trên Docker. Hãy chọn DB có sẵn hoặc tên khác."
             )
-        role = create_role(admin, name)
-        try:
-            admin.execute(
-                sql.SQL("CREATE DATABASE {} OWNER {} TEMPLATE template0").format(
-                    sql.Identifier(name), sql.Identifier(role)
-                )
-            )
-            admin.execute(
-                sql.SQL("REVOKE CONNECT ON DATABASE {} FROM PUBLIC").format(sql.Identifier(name))
-            )
-            query_database(name, "SELECT 1", "\n;\n".join([ddl, seed]))
-        except BaseException:
-            drop(admin, name)
-            raise
+        _create_template(admin, name, ddl, seed)
 
 
 def transfer_objects(name, role):
@@ -329,12 +361,17 @@ def transfer_objects(name, role):
                 )
 
 
-def clone_template(template, target):
+def clone_template(template, target, *, load_missing=None):
     with operation(template) as admin:
         if not exists(admin, template):
-            raise HTTPException(
-                409, "DB mẫu chưa có trên Docker này. Giảng viên cần chuẩn bị DB trước."
-            )
+            if load_missing is None:
+                raise HTTPException(
+                    409, "DB mẫu chưa có trên Docker này. Giảng viên cần chuẩn bị DB trước."
+                )
+            _validate_template_name(template)
+            # Keep the source locked until both loading and cloning have finished.
+            ddl, seed = load_missing(template)
+            _create_template(admin, template, ddl, seed)
         if exists(admin, target):
             raise HTTPException(409, "Database của lượt làm đã tồn tại.")
         role = create_role(admin, target)
@@ -373,7 +410,9 @@ def run_template(name, query):
         return query_database(name, query)
 
 
-def run_attempt(name, query, *, read_only=False, capture_state=False, setup=""):
+def run_attempt(
+    name, query, *, read_only=False, capture_state=False, capture_changes=False, setup=""
+):
     with operation(name) as admin:
         if not exists(admin, name):
             raise HTTPException(
@@ -381,7 +420,12 @@ def run_attempt(name, query, *, read_only=False, capture_state=False, setup=""):
             )
         try:
             return query_database(
-                name, query, setup, read_only=read_only, capture_state=capture_state
+                name,
+                query,
+                setup,
+                read_only=read_only,
+                capture_state=capture_state,
+                capture_changes=capture_changes,
             )
         except psycopg.errors.ReadOnlySqlTransaction:
             if not read_only:
@@ -396,11 +440,13 @@ def drop_attempt(name):
         drop(admin, name)
 
 
-def preview(template, query, *, setup="", capture_state=False):
+def preview(template, query, *, setup="", capture_state=False, capture_changes=False):
     name = "qx_preview_" + uuid4().hex
     clone_template(template, name)
     try:
-        return run_attempt(name, query, setup=setup, capture_state=capture_state)
+        return run_attempt(
+            name, query, setup=setup, capture_state=capture_state, capture_changes=capture_changes
+        )
     finally:
         drop_attempt(name)
 

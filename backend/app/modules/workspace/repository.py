@@ -390,9 +390,7 @@ def snapshot(db, room_id=None, user=None):
     definition_rows = (
         rows(
             db,
-            "SELECT * FROM ("
-            + ATTEMPT_QUESTIONS
-            + ") q WHERE assigned_attempt_id=ANY(:ids) "
+            "SELECT * FROM (" + ATTEMPT_QUESTIONS + ") q WHERE assigned_attempt_id=ANY(:ids) "
             "ORDER BY CASE WHEN dependency_status IS NULL THEN is_required ELSE false END "
             "DESC NULLS LAST,question_order,question_id",
             ids=[a["attempt_id"] for a in attempts],
@@ -587,6 +585,24 @@ def attempt(db, attempt_id, lock=False):
         id=attempt_id,
     )
     return records[0] if records else None
+
+
+def expired_exam_attempts(db, after_id, limit):
+    return rows(
+        db,
+        """
+        SELECT a.attempt_id, a.user_id
+        FROM practice_attempts a JOIN practice_rooms r USING (room_id)
+        WHERE a.status='in_progress' AND a.attempt_id>:after_id AND r.duration>0
+          AND (r.end_time<=LOCALTIMESTAMP
+               OR a.start_at+r.duration*INTERVAL '1 minute'<=LOCALTIMESTAMP)
+          AND (
+        """
+        + COMPLETE_DEFINITION
+        + ") ORDER BY a.attempt_id LIMIT :limit",
+        after_id=after_id,
+        limit=limit,
+    )
 
 
 def finish_attempt(db, attempt_id, status="submitted"):

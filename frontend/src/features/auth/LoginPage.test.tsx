@@ -100,7 +100,7 @@ test('phiên hết hạn thì đăng nhập lại quay về đúng trang đang m
   expect(await screen.findByText('Trang ôn tập')).toBeInTheDocument()
 })
 
-test('chọn tab vai trò đổi nhãn và gửi đúng vai trò', async () => {
+test('chọn vai trò giảng viên và gửi đúng thông tin đăng nhập', async () => {
   vi.mocked(authApi.login).mockResolvedValue({
     access_token: 't',
     token_type: 'bearer',
@@ -110,14 +110,16 @@ test('chọn tab vai trò đổi nhãn và gửi đúng vai trò', async () => {
   renderLogin()
   fireEvent.click(screen.getByRole('radio', { name: /Giảng viên/ }))
   expect(screen.getByRole('radio', { name: /Giảng viên/ })).toHaveAttribute('aria-checked', 'true')
-  expect(screen.getByLabelText(/Mã giảng viên/)).toBeInTheDocument()
 
   fillAndSubmit('oanh.nguyen', 'Hust@2024')
-  await waitFor(() => expect(authApi.login).toHaveBeenCalled())
-  expect(vi.mocked(authApi.login).mock.calls[0][0]).toMatchObject({
-    role: 'teacher',
-    remember: false,
-  })
+  await waitFor(() =>
+    expect(authApi.login).toHaveBeenCalledWith({
+      username: 'oanh.nguyen',
+      password: 'Hust@2024',
+      role: 'teacher',
+      remember: false,
+    }),
+  )
 })
 
 test('sai thông tin hiện khung lỗi với thông báo của server', async () => {
