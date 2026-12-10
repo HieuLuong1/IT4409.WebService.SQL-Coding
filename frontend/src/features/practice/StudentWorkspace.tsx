@@ -14,7 +14,7 @@ import {
   workspaceApi,
   roomMode,
 } from '@/features/rooms/model'
-import type { Attempt, Student } from '@/features/rooms/model'
+import type { Attempt, Room, Student } from '@/features/rooms/model'
 import { modeLabels } from '@/features/rooms/design'
 import { RoomClosed } from '@/features/rooms/components/RoomClosed'
 import { RoomMissing } from '@/features/rooms/components/RoomMissing'
@@ -24,17 +24,26 @@ import { AttemptDatabase } from './AttemptDatabase'
 
 export function StudentWorkspace() {
   const { id } = useParams()
-  return <StudentSession key={id} />
+  const { rooms, roomLoadStatus, student } = useWorkspace()
+  const room = rooms.find((entry) => entry.id === id)
+  if (roomLoadStatus !== 'ready' || !room) {
+    const missing = roomLoadStatus === 'ready' ? <RoomMissing /> : null
+    return student ? (
+      <JoinRoomForm loadingRoom={roomLoadStatus === 'loading'}>{missing}</JoinRoomForm>
+    ) : (
+      missing
+    )
+  }
+  return <StudentSession key={room.id} room={room} />
 }
 
-function StudentSession() {
-  const { id } = useParams()
+function StudentSession({ room }: { room: Room }) {
+  const id = room.id
   const { modal } = AntApp.useApp()
   const session = useSession()
   const ownAccount = session?.user.role === 'student'
   const [restoring, setRestoring] = useState(true)
-  const { rooms, designs, refresh } = useWorkspace()
-  const room = rooms.find((r) => r.id === id)
+  const { designs, refresh } = useWorkspace()
   const [result, setResult] = useState<SqlResultData | null>(null)
   const executions = useRef(new Map<string, { query: string; result: SqlResultData }>())
   const [students, setStudents] = useState<Student[]>([])
@@ -51,13 +60,13 @@ function StudentSession() {
   >(null)
   const [busy, setBusy] = useState(false)
   const [now, setNow] = useState(Date.now)
-  const serverAttempt = ownAccount ? room?.attempts?.find((a) => a.userId === user) : undefined
+  const serverAttempt = ownAccount ? room.attempts?.find((a) => a.userId === user) : undefined
   const serverAttemptId = serverAttempt?.id
   const endsAt = attempt?.endsAt ? new Date(attempt.endsAt).getTime() : null
   const expired = endsAt !== null && now >= endsAt
   const finished = attempt?.status === 'finished'
   const needsFinish = !!attempt && (!finished || (attempt.state === 'expired' && !attempt.endedAt))
-  const canWork = !!attempt && !finished && !expired && room?.status === 'open'
+  const canWork = !!attempt && !finished && !expired && room.status === 'open'
   useEffect(() => {
     if (!endsAt || finished) return
     const timer = setInterval(() => setNow(Date.now()), 1000)
@@ -87,7 +96,7 @@ function StudentSession() {
           previous = {
             id: serverAttemptId,
             userId: String(session?.user.id),
-            roomId: id!,
+            roomId: id,
           }
         if (!previous) return
         const current = await workspaceApi.attempt(previous)
@@ -106,14 +115,15 @@ function StudentSession() {
     return () => {
       active = false
     }
-  }, [id, session?.user.id, serverAttemptId, serverAttempt?.status, serverAttempt?.endsAt])
-  if (!room)
-    return (
-      <>
-        {ownAccount && <JoinRoomForm />}
-        <RoomMissing />
-      </>
-    )
+  }, [
+    id,
+    session?.user.id,
+    serverAttemptId,
+    serverAttempt?.status,
+    serverAttempt?.endsAt,
+    serverAttempt?.endedAt,
+  ])
+  if (ownAccount && restoring && serverAttemptId) return <JoinRoomForm loadingRoom />
   const questions = attempt?.questions ?? room.questions
   const questionCount = attempt?.questions?.length ?? room.questionCount ?? questions.length
   const mode = roomMode(room)
@@ -143,6 +153,37 @@ function StudentSession() {
   const graded = [...latest.values()].filter((s) => s.score !== null)
   const score = graded.reduce((total, s) => total + Number(s.score), 0)
   const maxScore = questions.reduce((total, q) => total + Number(q.points), 0)
+  const showFinalScore = ownAccount && finished && !needsFinish
+  const finalScore =
+    !serverAttempt?.endedAt || serverAttempt.id !== attempt?.id
+      ? 'Đang cập nhật…'
+      : questions.length && graded.length === latest.size
+        ? `${score.toFixed(2)} / ${maxScore}`
+        : 'Đang chờ chấm'
+  const roomProgress = (
+    <div className="qx-student-metrics">
+      <div className="qx-progress-box">
+        <span>
+          {finished ? 'TRẠNG THÁI' : remaining === null ? 'CÂU HỎI ĐÃ MỞ' : 'THỜI GIAN CÒN LẠI'}
+        </span>
+        <strong>
+          {finished
+            ? attempt?.state === 'expired'
+              ? 'Hết giờ'
+              : 'Đã kết thúc'
+            : remaining === null
+              ? `${questions.filter((q) => q.unlock).length} / ${questionCount}`
+              : `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`}
+        </strong>
+      </div>
+      {showFinalScore && (
+        <div className="qx-progress-box">
+          <span>ĐIỂM</span>
+          <strong>{finalScore}</strong>
+        </div>
+      )}
+    </div>
+  )
   const feedback =
     lastSubmission &&
     lastSubmission.attemptId === attempt?.id &&
@@ -163,7 +204,7 @@ function StudentSession() {
     </div>
   )
   async function join() {
-    if (!room || !canStart) return
+    if (!canStart) return
     setBusy(true)
     setError('')
     try {
@@ -316,6 +357,7 @@ function StudentSession() {
   if (room.status === 'closed') {
     return (
       <RoomClosed>
+        {showFinalScore && roomProgress}
         {needsFinish && (
           <button className="qx-btn" disabled={busy} onClick={finish}>
             Hoàn tất lượt làm
@@ -350,28 +392,17 @@ function StudentSession() {
             <Icon name="database" size={23} />
           </span>
           <div>
-            <span className="qx-eyebrow">{room.code}</span>
+            {!ownAccount && <span className="qx-eyebrow">{room.code}</span>}
             <h1>{room.name}</h1>
-            <span className="qx-muted">
-              {room.visibility === 'private' ? 'Phòng riêng tư' : 'Phòng công khai'} ·{' '}
-              {statusLabels[room.status] || room.status}
-            </span>
+            {!ownAccount && (
+              <span className="qx-muted">
+                {room.visibility === 'private' ? 'Phòng riêng tư' : 'Phòng công khai'} ·{' '}
+                {statusLabels[room.status] || room.status}
+              </span>
+            )}
           </div>
         </div>
-        <div className="qx-progress-box">
-          <span>
-            {finished ? 'TRẠNG THÁI' : remaining === null ? 'CÂU HỎI ĐÃ MỞ' : 'THỜI GIAN CÒN LẠI'}
-          </span>
-          <strong>
-            {finished
-              ? attempt?.state === 'expired'
-                ? 'Hết giờ'
-                : 'Đã kết thúc'
-              : remaining === null
-                ? `${questions.filter((q) => q.unlock).length} / ${questionCount}`
-                : `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`}
-          </strong>
-        </div>
+        {roomProgress}
       </div>
       {
         <div className="qx-draft-notice">
@@ -380,10 +411,7 @@ function StudentSession() {
             <strong>{modeLabels[mode]}</strong>
             {design?.topic && <p>Chủ đề: {design.topic}</p>}
             {mode === 'exam' ? (
-              <p>
-                Thời lượng: {room.duration ?? 'chưa đặt'} phút. Máy chủ kiểm tra hạn làm bài khi
-                chạy SQL và nộp câu trả lời.
-              </p>
+              <p>Thời lượng: {room.duration ? `${room.duration} phút` : 'chưa đặt'}</p>
             ) : (
               <p>
                 Luyện tập theo thứ tự câu hỏi. Việc mở khóa hiện theo cài đặt của giảng viên; chưa
@@ -394,12 +422,12 @@ function StudentSession() {
         </div>
       }
       <section className="qx-panel" style={{ marginBottom: 20 }}>
-        <h2>{ownAccount ? 'Bài làm của bạn' : 'Thử luồng sinh viên'}</h2>
-        <p className="qx-muted">
-          {ownAccount
-            ? 'Bạn đang làm bài bằng tài khoản đã đăng nhập.'
-            : 'Giảng viên có thể chọn sinh viên để kiểm tra luồng bài làm.'}
-        </p>
+        {!ownAccount && (
+          <>
+            <h2>Thử luồng sinh viên</h2>
+            <p className="qx-muted">Giảng viên có thể chọn sinh viên để kiểm tra luồng bài làm.</p>
+          </>
+        )}
         <div className="qx-form-grid">
           {ownAccount || attempt ? (
             <div className="qx-field-label">
@@ -486,7 +514,7 @@ function StudentSession() {
         {attempt && finished && mode === 'practice' && !roomDatabase && (
           <p className="qx-muted" style={{ marginTop: 16 }}>{missingDatabaseMessage}</p>
         )}
-        {attempt && (
+        {!ownAccount && attempt && (
           <p className="qx-muted" style={{ marginTop: 16 }}>
             {graded.length
               ? `${score.toFixed(2)} / ${maxScore} điểm · Đã chấm ${graded.length}/${questions.length} câu`

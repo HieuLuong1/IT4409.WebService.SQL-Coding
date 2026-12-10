@@ -40,7 +40,7 @@ Có thể tạo mật khẩu/khóa bằng `openssl rand -hex 32` và dán vào f
 
 1. Chuẩn bị một ví Ethereum riêng có ETH thử nghiệm và URL RPC Ethereum Sepolia. Điền `SEPOLIA_RPC_URL` và `SEPOLIA_PRIVATE_KEY` trong `deploy/.env` khi chạy server hoặc `backend/.env` khi chạy local. Khóa ví chỉ dùng trong backend. [Mạng Sepolia và các faucet](https://ethereum.org/developers/docs/networks/#sepolia)
 2. Build lại backend và nộp một lượt thi mới. Backend tự tạo SQLite trong `/app/storage/grade-proofs` trên volume `lecture_uploads`. Khi chạy local, file nằm trong `backend/storage/grade-proofs`. Tiến trình gửi đọc các lượt đã chốt từ Supabase và lưu bằng chứng, giao dịch đã ký và trạng thái gửi trong SQLite.
-3. Trong **Kết quả & Thống kê**, dòng điểm hiện **Chờ ghi Sepolia** sau khi tác vụ nền nhận lượt thi. Sau khi giao dịch được xác nhận, chọn **Xem giao dịch** và tìm mã SHA-256 trong **Input Data**. [Cách đọc Input Data](https://info.etherscan.com/understanding-transaction-input-data/)
+3. Khi demo, mở lịch sử giao dịch của ví backend trên Sepolia Etherscan. Chọn giao dịch ghi điểm và xem mã SHA-256 trong **Input Data**. [Cách đọc Input Data](https://info.etherscan.com/understanding-transaction-input-data/)
 
 Giữ volume `lecture_uploads` khi tạo lại container. File SQLite lưu thời điểm bắt đầu ghi bằng chứng và các giao dịch cần gửi lại. Dùng một backend cho môi trường demo.
 
@@ -55,7 +55,7 @@ curl http://localhost:8000/api/health
 
 Backend không chạy `alembic`, setup.sql hay mockdata.sql. Health HTTP chỉ kiểm tra API đang chạy; lệnh `manage check` xác nhận kết nối PostgreSQL thực hành. PostgreSQL chỉ nằm trong mạng Docker nội bộ, không publish cổng 5432. Bài giảng upload và ảnh chụp kết quả SQL đã nộp nằm trong volume `lecture_uploads` (`/app/storage`); cần backup volume này cùng dữ liệu quản lý.
 
-Khi tạo phòng hoặc đổi DB của phòng chưa sử dụng, backend kiểm tra DB mẫu trên cụm đang cấu hình. Nếu DB vật lý chưa có, backend nạp bộ SQL cùng tên từ `backend/sql/scenario-samples/<tên DB>/schema.sql` và `seed.sql`, hoặc từ cặp `<tên DB>.ddl.sql` và `<tên DB>.seed.sql` trong `backend/sql/samples`. Các file được đóng gói khi build image backend. Với DB chỉ có thông tin đăng ký, cần khôi phục DB vật lý đúng tên hoặc cung cấp đủ hai file trước khi tạo phòng.
+Khi tạo phòng, đổi DB của phòng chưa sử dụng hoặc bắt đầu lượt làm mới, backend tự nạp DB mẫu nếu DB vật lý chưa có. Tìm cặp `schema.sql` và `seed.sql` trong `backend/sql/scenario-samples/<tên DB>/`, hoặc cặp `<tên DB>.ddl.sql` và `<tên DB>.seed.sql` trong `backend/sql/samples/` hay `backend/sql/manual-samples/<tên DB>/`. Các file được đóng gói khi build image backend. Với DB tự tạo, khôi phục bản sao lưu đúng tên hoặc cung cấp bộ SQL tương ứng.
 
 Không chạy song song backend local và backend server cho cùng buổi thi. Dùng một backend chính để realtime và DB sandbox nhất quán. Frontend không được tiếp tục gửi API tới localhost của máy sinh viên.
 

@@ -86,20 +86,6 @@
   color: var(--color-muted);
   font-size: 11px;
 }
-.qx-score-summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 24px;
-  border-top: 1px solid var(--color-line);
-  padding-top: 16px;
-  font-size: 12px;
-  color: var(--color-muted);
-}
-.qx-score-summary b {
-  display: block;
-  margin-top: 5px;
-  color: var(--color-ink);
-}
 .qx-capacity-number {
   display: flex;
   flex-wrap: wrap;
@@ -264,9 +250,6 @@
 .qx-statistics-page .qx-stat {
   padding: 20px;
   min-height: 112px;
-}
-.qx-statistics-page .qx-stat small {
-  margin-top: 4px;
 }
 .qx-statistics-page .qx-statistics-filter .qx-field-label {
   display: flex;

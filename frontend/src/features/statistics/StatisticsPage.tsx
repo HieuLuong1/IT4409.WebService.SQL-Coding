@@ -19,18 +19,11 @@ const statusLabels: Record<string, string> = {
   submitted: 'Đã kết thúc',
   expired: 'Hết giờ',
 }
-const gradeLabels: Record<string, string> = {
+const gradeLabels = {
   unverified: 'Chưa xác nhận bộ đề',
-  graded: 'Đã chấm đủ',
   partial: 'Điểm tạm tính',
   pending: 'Chờ chấm',
   empty: 'Chưa nộp câu trả lời',
-}
-const gradeProofLabels = {
-  none: 'Chưa có giao dịch',
-  pending: 'Chờ ghi Sepolia',
-  confirmed: 'Đã ghi Sepolia',
-  failed: 'Giao dịch Sepolia lỗi',
 }
 const scoreLabel = (score: number | null | undefined) =>
   score == null ? '—' : Number(score).toFixed(2)
@@ -146,21 +139,16 @@ export function StatisticsPage({ embedded = false }: { embedded?: boolean }) {
           {
             label: isPractice ? 'SINH VIÊN THAM GIA' : 'THÍ SINH THAM GIA',
             value: summary?.students,
-            note: `${summary?.attempts ?? 0} lượt làm`,
             icon: 'users',
           },
           {
             label: 'ĐANG TRỰC TUYẾN',
             value: online,
-            note: '',
             icon: 'activity',
           },
           {
             label: isPractice ? 'TỔNG LƯỢT LUYỆN TẬP' : 'ĐIỂM TRUNG BÌNH / 10',
             value: isPractice ? summary?.attempts : scoreLabel(summary?.average_score),
-            note: isPractice
-              ? `${summary?.in_progress ?? 0} lượt đang làm`
-              : `${summary?.fully_graded ?? 0} bài đã chấm xong`,
             icon: 'chart',
           },
           {
@@ -168,9 +156,6 @@ export function StatisticsPage({ embedded = false }: { embedded?: boolean }) {
             value: isPractice
               ? (summary?.finished ?? 0) + (summary?.expired ?? 0)
               : summary?.submissions,
-            note: isPractice
-              ? `${summary?.submissions ?? 0} lần nộp câu trả lời`
-              : `${summary?.awaiting_grading ?? 0} bài đang chờ chấm`,
             icon: 'exam',
           },
         ].map((item) => (
@@ -178,7 +163,6 @@ export function StatisticsPage({ embedded = false }: { embedded?: boolean }) {
             <div>
               <span>{item.label}</span>
               <strong>{item.value ?? '—'}</strong>
-              {item.note && <small>{item.note}</small>}
             </div>
             <span className="qx-stat-icon">
               <Icon name={item.icon} size={24} />
@@ -194,12 +178,6 @@ export function StatisticsPage({ embedded = false }: { embedded?: boolean }) {
                 <Icon name="chart" />
                 Phân bố điểm
               </h2>
-              <span
-                className="qx-muted"
-                title="Chỉ tính bài đã kết thúc và chấm xong; câu không trả lời tính 0"
-              >
-                Thang 10 · Đã nộp và chấm xong
-              </span>
             </div>
             {summary && !bars.some((bar) => bar.count > 0) && (
               <p className="qx-muted">Chưa có bài đã kết thúc và chấm xong để thống kê điểm.</p>
@@ -219,20 +197,6 @@ export function StatisticsPage({ embedded = false }: { embedded?: boolean }) {
                 </div>
               ))}
             </div>
-            <div className="qx-score-summary">
-              <span>
-                Cao nhất <b>{scoreLabel(summary?.highest_score)} / 10</b>
-              </span>
-              <span>
-                Đạt từ 5/10 <b>{summary?.passed ?? 0} lượt</b>
-              </span>
-              <span>
-                Đã kết thúc <b>{summary?.finished ?? 0}</b>
-              </span>
-              <span>
-                Hết giờ <b>{summary?.expired ?? 0}</b>
-              </span>
-            </div>
           </section>
         </div>
       )}
@@ -242,9 +206,6 @@ export function StatisticsPage({ embedded = false }: { embedded?: boolean }) {
             <Icon name="exam" />
             {isPractice ? 'Các lượt luyện tập' : 'Bảng điểm thí sinh'}
           </h2>
-          <span className="qx-muted">
-            {summary?.fully_graded ?? 0} đã chấm đủ · {summary?.in_progress ?? 0} đang làm
-          </span>
         </div>
         <div className="room-results-filters">
           <label>
@@ -328,32 +289,14 @@ export function StatisticsPage({ embedded = false }: { embedded?: boolean }) {
                         ? entry.questionCount
                         : entry.gradedQuestions}
                       /{entry.questionCount}
-                      <small className="qx-cell-note">
-                        {entry.completed && entry.gradeStatus === 'graded'
-                          ? 'Đã chấm xong'
-                          : gradeLabels[entry.gradeStatus]}
-                      </small>
+                      {entry.gradeStatus !== 'graded' && (
+                        <small className="qx-cell-note">{gradeLabels[entry.gradeStatus]}</small>
+                      )}
                     </td>
                     <td>
                       {entry.score === null
                         ? 'Chờ chấm'
                         : `${scoreLabel(entry.score)} / ${entry.maxScore}`}
-                      {entry.isExam && entry.completed && (
-                        <small className="qx-cell-note">
-                          {entry.gradeProof?.transactionHash ? (
-                            <a
-                              href={`https://sepolia.etherscan.io/tx/${entry.gradeProof.transactionHash}`}
-                              target="_blank"
-                              rel="noreferrer"
-                              title={`SHA-256 ${entry.gradeProof.gradeHash}`}
-                            >
-                              Xem giao dịch
-                            </a>
-                          ) : (
-                            gradeProofLabels[entry.gradeProof?.status ?? 'none']
-                          )}
-                        </small>
-                      )}
                     </td>
                     {!isPractice && (
                       <td>

@@ -587,6 +587,24 @@ def attempt(db, attempt_id, lock=False):
     return records[0] if records else None
 
 
+def expired_exam_attempts(db, after_id, limit):
+    return rows(
+        db,
+        """
+        SELECT a.attempt_id, a.user_id
+        FROM practice_attempts a JOIN practice_rooms r USING (room_id)
+        WHERE a.status='in_progress' AND a.attempt_id>:after_id AND r.duration>0
+          AND (r.end_time<=LOCALTIMESTAMP
+               OR a.start_at+r.duration*INTERVAL '1 minute'<=LOCALTIMESTAMP)
+          AND (
+        """
+        + COMPLETE_DEFINITION
+        + ") ORDER BY a.attempt_id LIMIT :limit",
+        after_id=after_id,
+        limit=limit,
+    )
+
+
 def finish_attempt(db, attempt_id, status="submitted"):
     db.execute(
         text(

@@ -444,7 +444,9 @@ def join_room(db, room_id, data):
     name = f"db_attempt_{attempt_id}_{data.userId}_{suffix}"
     created = False
     try:
-        runner.clone_template(template["database_name"], name)
+        runner.clone_template(
+            template["database_name"], name, load_missing=samples.room_template_sql
+        )
         created = True
         fingerprints = {
             q["expected_result"].get("templateDigest")
@@ -603,12 +605,23 @@ def submit(db, attempt_id, data):
     )
 
 
-def finish_attempt(db, attempt_id, user_id):
+def finish_attempt(db, attempt_id, user_id, *, expired_only=False):
     a = attempt_record(db, attempt_id, user_id, lock=True)
-    if a["status"] == "in_progress":
+    in_progress = a["status"] == "in_progress"
+    if expired_only and not in_progress:
+        return None
+    if in_progress:
+        room = room_record(db, a["room_id"])
+        # Recheck the deadline under the room and attempt locks.
+        if expired_only and (
+            (room["duration"] or 0) <= 0 or timing.state(room, a, timing.now(db)) != "expired"
+        ):
+            return None
         if not repo.complete_attempt_definition(db, attempt_id):
+            if expired_only:
+                return None
             raise HTTPException(409, "Lượt làm cũ chưa lưu đầy đủ đề và đáp án để chấm.")
-        # Only final submission grades the latest saved answer for each question.
+        # Both manual submission and expiry grade the latest saved answer for each question.
         scope = execution_storage.database_scope(db)
         for answer in repo.latest_answers(db, attempt_id):
             if answer["score"] is not None:
@@ -625,10 +638,9 @@ def finish_attempt(db, attempt_id, user_id):
         repo.update_total_score(db, attempt_id)
     if a["sandbox_db_name"]:
         runner.drop_attempt(a["sandbox_db_name"])
-    if a["status"] == "in_progress":
-        room = room_record(db, a["room_id"])
-        state = timing.state(room, a, timing.now(db))
-        repo.finish_attempt(db, attempt_id, "expired" if state == "expired" else "submitted")
+    if in_progress:
+        expired = expired_only or timing.state(room, a, timing.now(db)) == "expired"
+        repo.finish_attempt(db, attempt_id, "expired" if expired else "submitted")
     result = get_attempt(db, attempt_id, user_id)
     db.commit()
     return result

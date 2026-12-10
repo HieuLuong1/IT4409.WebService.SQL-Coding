@@ -262,11 +262,32 @@ def query_database(
             timer.cancel()
 
 
-def create_template(name, ddl="", seed="", *, if_missing=False):
+def _validate_template_name(name):
     if name in ("postgres", "template0", "template1", admin_options()["dbname"]) or name.startswith(
         ("pg_", "db_attempt_", "qx_")
     ):
         raise HTTPException(400, "Tên database dành riêng cho hệ thống.")
+
+
+def _create_template(admin, name, ddl, seed):
+    role = create_role(admin, name)
+    try:
+        admin.execute(
+            sql.SQL("CREATE DATABASE {} OWNER {} TEMPLATE template0").format(
+                sql.Identifier(name), sql.Identifier(role)
+            )
+        )
+        admin.execute(
+            sql.SQL("REVOKE CONNECT ON DATABASE {} FROM PUBLIC").format(sql.Identifier(name))
+        )
+        query_database(name, "SELECT 1", "\n;\n".join([ddl, seed]))
+    except BaseException:
+        drop(admin, name)
+        raise
+
+
+def create_template(name, ddl="", seed="", *, if_missing=False):
+    _validate_template_name(name)
     with operation(name) as admin:
         if exists(admin, name):
             if if_missing:
@@ -274,20 +295,7 @@ def create_template(name, ddl="", seed="", *, if_missing=False):
             raise HTTPException(
                 409, "DB mẫu đã tồn tại trên Docker. Hãy chọn DB có sẵn hoặc tên khác."
             )
-        role = create_role(admin, name)
-        try:
-            admin.execute(
-                sql.SQL("CREATE DATABASE {} OWNER {} TEMPLATE template0").format(
-                    sql.Identifier(name), sql.Identifier(role)
-                )
-            )
-            admin.execute(
-                sql.SQL("REVOKE CONNECT ON DATABASE {} FROM PUBLIC").format(sql.Identifier(name))
-            )
-            query_database(name, "SELECT 1", "\n;\n".join([ddl, seed]))
-        except BaseException:
-            drop(admin, name)
-            raise
+        _create_template(admin, name, ddl, seed)
 
 
 def transfer_objects(name, role):
@@ -353,12 +361,17 @@ def transfer_objects(name, role):
                 )
 
 
-def clone_template(template, target):
+def clone_template(template, target, *, load_missing=None):
     with operation(template) as admin:
         if not exists(admin, template):
-            raise HTTPException(
-                409, "DB mẫu chưa có trên Docker này. Giảng viên cần chuẩn bị DB trước."
-            )
+            if load_missing is None:
+                raise HTTPException(
+                    409, "DB mẫu chưa có trên Docker này. Giảng viên cần chuẩn bị DB trước."
+                )
+            _validate_template_name(template)
+            # Keep the source locked until both loading and cloning have finished.
+            ddl, seed = load_missing(template)
+            _create_template(admin, template, ddl, seed)
         if exists(admin, target):
             raise HTTPException(409, "Database của lượt làm đã tồn tại.")
         role = create_role(admin, target)

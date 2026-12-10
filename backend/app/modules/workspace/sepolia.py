@@ -183,14 +183,45 @@ class GradeProofPublisher:
             )
         return proof
 
-    def _release_consumed_nonce(self, path: Path, proof: dict) -> bool:
+    @staticmethod
+    def _matches_grade_proof(proof: dict, transaction: dict) -> bool:
+        return (
+            transaction["from"].lower() == proof["signer_address"]
+            and (transaction["to"] or "").lower() == proof["signer_address"]
+            and int(transaction["value"], 16) == 0
+            and transaction["input"].lower() == f"0x{proof['grade_hash']}"
+        )
+
+    @staticmethod
+    def _save_finalized_proof(path: Path, proof: dict, tx_hash: str, status: str) -> None:
+        with grade_proofs.connection(path, write=True) as db:
+            db.execute(
+                """
+                UPDATE exam_grade_proofs
+                SET status = :status, transaction_hash = :new_hash,
+                    signed_transaction = CASE
+                        WHEN transaction_hash = :new_hash THEN signed_transaction ELSE NULL
+                    END
+                WHERE attempt_id = :attempt_id AND transaction_hash = :old_hash
+                    AND status = 'pending'
+                """,
+                {
+                    "attempt_id": proof["attempt_id"],
+                    "old_hash": proof["transaction_hash"],
+                    "new_hash": tx_hash,
+                    "status": status,
+                },
+            )
+
+    def _recover_consumed_nonce(self, path: Path, proof: dict) -> bool:
         address, nonce = proof["signer_address"], proof["signer_nonce"]
         if int(self._rpc("eth_getTransactionCount", address, "finalized"), 16) <= nonce:
             return False
 
-        # Advance past the old signed transaction only with canonical evidence that
-        # another transaction consumed its nonce. An absent receipt alone is ambiguous.
+        # Find the finalized transaction that consumed the nonce before changing the proof.
         head = self._rpc("eth_getBlockByNumber", "finalized", False)
+        if head is None:
+            return True
         high = int(head["number"], 16)
         distance = 64
         low = max(0, high - distance)
@@ -209,6 +240,8 @@ class GradeProofPublisher:
             else:
                 low = middle
         block = self._rpc("eth_getBlockByNumber", hex(high), True)
+        if block is None:
+            return True
         replacement = next(
             (
                 tx
@@ -217,12 +250,22 @@ class GradeProofPublisher:
             ),
             None,
         )
-        if (
-            replacement is None
-            or replacement["hash"].lower() == proof["transaction_hash"]
-            or replacement["input"].lower() == f"0x{proof['grade_hash']}"
-        ):
+        if replacement is None:
             return True
+        replacement_hash = replacement["hash"].lower()
+        if replacement_hash == proof["transaction_hash"]:
+            return True
+        if self._matches_grade_proof(proof, replacement):
+            receipt = self._rpc("eth_getTransactionReceipt", replacement_hash)
+            if (
+                receipt is None
+                or receipt["blockHash"] != block["hash"]
+                or receipt["transactionHash"].lower() != replacement_hash
+            ):
+                return True
+            if receipt["status"] == "0x1":
+                self._save_finalized_proof(path, proof, replacement_hash, "confirmed")
+                return True
 
         with grade_proofs.connection(path, write=True) as db:
             db.execute(
@@ -241,9 +284,9 @@ class GradeProofPublisher:
         tx_hash = proof["transaction_hash"]
         receipt = self._rpc("eth_getTransactionReceipt", tx_hash)
         if receipt is None:
-            if self._rpc("eth_getTransactionByHash", tx_hash) is None and not (
-                self._release_consumed_nonce(path, proof)
-            ):
+            if self._recover_consumed_nonce(path, proof):
+                return
+            if self._rpc("eth_getTransactionByHash", tx_hash) is None:
                 sent_hash = self._rpc("eth_sendRawTransaction", proof["signed_transaction"])
                 if sent_hash.lower() != tx_hash:
                     raise SepoliaRPCError("Unexpected transaction hash")
@@ -263,25 +306,10 @@ class GradeProofPublisher:
             "confirmed"
             if receipt["status"] == "0x1"
             and transaction["hash"].lower() == tx_hash
-            and transaction["from"].lower() == proof["signer_address"]
-            and (transaction["to"] or "").lower() == proof["signer_address"]
-            and int(transaction["value"], 16) == 0
-            and transaction["input"].lower() == f"0x{proof['grade_hash']}"
+            and self._matches_grade_proof(proof, transaction)
             else "failed"
         )
-        with grade_proofs.connection(path, write=True) as db:
-            db.execute(
-                """
-                    UPDATE exam_grade_proofs SET status = :status
-                    WHERE attempt_id = :attempt_id AND transaction_hash = :transaction_hash
-                      AND status = 'pending'
-                """,
-                {
-                    "attempt_id": proof["attempt_id"],
-                    "transaction_hash": tx_hash,
-                    "status": status,
-                },
-            )
+        self._save_finalized_proof(path, proof, tx_hash, status)
 
 
 async def publish_grade_proofs(stop: asyncio.Event, started_at: datetime) -> None:

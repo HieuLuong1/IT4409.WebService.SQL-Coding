@@ -10,6 +10,7 @@ export interface Workspace {
   notify: (text: string) => void
   refresh: () => Promise<void>
   loading: boolean
+  roomLoadStatus: 'loading' | 'ready' | 'error'
   search: string
   student: boolean
   realtimeVersion?: number
