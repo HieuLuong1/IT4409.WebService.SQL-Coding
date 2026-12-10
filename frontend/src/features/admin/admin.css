@@ -2,9 +2,6 @@
    File này chỉ thêm những phần khung chung chưa có. */
 
 /* ---------- Khung ---------- */
-.qx-admin-spacer {
-  flex: 1;
-}
 .qx-nav-count {
   margin-left: auto;
   min-width: 20px;
