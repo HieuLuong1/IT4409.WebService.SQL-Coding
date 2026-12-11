@@ -104,9 +104,31 @@ export interface RoomAttempt {
   endedAt?: string | null
   endsAt?: string | null
 }
+export interface SqlRowChanges {
+  primaryKey: string[]
+  count: number
+  rows: {
+    columns: string[]
+    before: (string | null)[] | null
+    after: (string | null)[] | null
+    columnsTruncated: boolean
+  }[]
+}
+export type SqlTableCheck = { schema: string; name: string } & (
+  | {
+      kind: 'rows'
+      beforeRowCount: number
+      afterRowCount: number
+      rowChanges?: SqlRowChanges | null
+    }
+  | { kind: 'columns'; columns: string[] }
+  | { kind: 'drop'; missing: boolean }
+)
+
 export interface DatabaseState {
   version: number
   digest: string
+  tableChecks?: SqlTableCheck[]
   tables: {
     schema: string
     name: string
@@ -124,6 +146,7 @@ export interface SqlResultData {
   templateDigest?: string
   databaseState?: DatabaseState
   databaseChanged?: boolean
+  executionCode?: -1 | 0
   executionToken?: string
   executionError?: string | null
   columns: string[]
@@ -452,15 +475,17 @@ export function apiError(error: unknown): string {
   if (!axios.isAxiosError(error)) return error instanceof Error ? error.message : 'Có lỗi xảy ra.'
   const detail: unknown = error.response?.data?.detail
   if (typeof detail === 'string') return detail
+  if (Array.isArray(detail))
+    return detail.map((item) => String(item.msg ?? 'Dữ liệu không hợp lệ')).join('; ')
   if (
     detail &&
     typeof detail === 'object' &&
     'message' in detail &&
     typeof detail.message === 'string'
   )
-    return detail.message
-  if (Array.isArray(detail))
-    return detail.map((item) => String(item.msg ?? 'Dữ liệu không hợp lệ')).join('; ')
+    return 'executionCode' in detail && detail.executionCode === -1
+      ? `${detail.message} (mã -1)`
+      : detail.message
   if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT')
     return 'Yêu cầu quá thời gian chờ. Hãy tải lại dữ liệu; nếu vừa lưu, kiểm tra kết quả trước khi gửi lại vì máy chủ có thể vẫn đang xử lý.'
   if (error.response)

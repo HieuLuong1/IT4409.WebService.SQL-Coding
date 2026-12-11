@@ -430,7 +430,7 @@ describe('QueryX PostgreSQL integration', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }))
     expect(await screen.findByRole('link', { name: 'Phòng PostgreSQL' })).toBeInTheDocument()
   })
-  it('lưu kết quả xác thực chưa chấm; lưu lại không chạy SQL hai lần', async () => {
+  it('hiện điểm ngay khi nộp câu trả lời và dùng lại kết quả chạy khi nộp lại', async () => {
     vi.mocked(workspaceApi.run).mockResolvedValue({
       columns: ['name'],
       rows: [['An']],
@@ -439,18 +439,19 @@ describe('QueryX PostgreSQL integration', () => {
       executionToken: 'receipt-1',
     })
     vi.mocked(workspaceApi.submit).mockImplementation(async () => {
+      const id = String(9 + stored[0].submissions.length)
       stored[0].submissions.push({
-        id: String(9 + stored[0].submissions.length),
+        id,
         attemptId: '8',
         userId: '4',
         studentName: 'Sinh viên thử',
         questionId: '1',
         query: 'SELECT * FROM customers;',
-        correct: null,
-        score: null,
+        correct: true,
+        score: 2.5,
         createdAt: '2026-11-01T10:00:00',
       })
-      return { id: '9', score: null, maxScore: 2.5, correct: null, message: 'Đã lưu câu trả lời.' }
+      return { id, score: 2.5, maxScore: 2.5, correct: true, message: 'Đúng' }
     })
     renderWorkspace('/workspace/student/1')
     const studentSelect = await screen.findByRole('combobox', { name: 'Sinh viên' })
@@ -465,8 +466,9 @@ describe('QueryX PostgreSQL integration', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'SQL bài làm' }), {
       target: { value: 'SELECT * FROM customers;' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu câu trả lời' }))
-    expect(await screen.findByRole('cell', { name: 'Chưa chấm' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Nộp câu trả lời' }))
+    expect(await screen.findByText('2.5/2.5 điểm')).toBeInTheDocument()
+    expect(await screen.findByRole('cell', { name: 'Đúng · 2.5 điểm' })).toBeInTheDocument()
     expect(workspaceApi.run).toHaveBeenCalledTimes(1)
     expect(workspaceApi.submit).toHaveBeenCalledWith(
       { id: '8', userId: '4', roomId: '1' },
@@ -474,11 +476,14 @@ describe('QueryX PostgreSQL integration', () => {
       'SELECT * FROM customers;',
       'receipt-1',
     )
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu câu trả lời' }))
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Nộp câu trả lời' })).toBeEnabled(),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Nộp câu trả lời' }))
     await waitFor(() => expect(workspaceApi.submit).toHaveBeenCalledTimes(2))
     expect(workspaceApi.run).toHaveBeenCalledTimes(1)
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Lưu câu trả lời' })).toBeEnabled(),
+      expect(screen.getByRole('button', { name: 'Nộp câu trả lời' })).toBeEnabled(),
     )
     vi.mocked(workspaceApi.run).mockResolvedValue({
       columns: ['name'],

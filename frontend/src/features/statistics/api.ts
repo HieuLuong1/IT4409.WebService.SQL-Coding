@@ -37,6 +37,12 @@ export interface ScoreEntry {
   score: number | null
   maxScore: number
   scoreOutOf10: number | null
+  isExam?: boolean
+  gradeProof?: {
+    gradeHash: string
+    status: 'pending' | 'confirmed' | 'failed'
+    transactionHash: string | null
+  } | null
   completed?: boolean
   unansweredQuestions?: number
   gradeStatus: 'graded' | 'partial' | 'pending' | 'empty' | 'unverified'

@@ -221,8 +221,8 @@ def test_template_storage_clone_ownership_and_submission(workspace_client):
         },
     )
     assert submitted.status_code == 201, submitted.text
-    assert submitted.json()["score"] is None
-    assert submitted.json()["correct"] is None
+    assert submitted.json()["score"] == 0
+    assert submitted.json()["correct"] is False
     finished = client.post(f"/api/v1/workspace/attempts/{a['id']}/finish", headers=auth(4), json={})
     assert finished.status_code == 200, finished.text
     assert finished.json()["status"] == "finished"
@@ -873,11 +873,13 @@ def test_automatic_grading_and_archives_survive_finishing(workspace_client):
         },
     )
     assert response.status_code == 201, response.text
-    assert response.json()["score"] is None
+    first = response.json()
+    assert first["score"] == 2
+    assert first["correct"] is True
     detail = client.get(f"/api/v1/workspace/rooms/{room['id']}").json()
     assert detail["submissions"][0]["executionResult"]["rows"] == [[1, "An"]]
-    assert detail["submissions"][0]["score"] is None
-    # A newer wrong answer replaces the score for the question, instead of adding another score.
+    assert detail["submissions"][0]["score"] == 2
+    # A newer wrong answer changes the provisional grade while preserving the earlier attempt.
     wrong = "SELECT * FROM products WHERE false"
     token = run(client, attempt, room, wrong).json()["executionToken"]
     response = client.post(
@@ -885,9 +887,14 @@ def test_automatic_grading_and_archives_survive_finishing(workspace_client):
         headers=auth(4),
         json={"questionId": question_id, "query": wrong, "executionToken": token},
     )
-    assert response.json()["score"] is None
+    assert response.status_code == 201, response.text
+    second = response.json()
+    assert second["id"] != first["id"]
+    assert second["score"] == 0
+    assert second["correct"] is False
     statistics = client.get(f"/api/v1/workspace/analytics?room_id={room['id']}").json()
-    assert statistics["entries"][0]["score"] is None
+    assert statistics["entries"][0]["score"] == 0
+    assert statistics["entries"][0]["gradeStatus"] == "partial"
     assert statistics["summary"]["fully_graded"] == 0
     assert (
         db.execute(
@@ -901,9 +908,10 @@ def test_automatic_grading_and_archives_survive_finishing(workspace_client):
     )
     assert finished.status_code == 200
     detail = client.get(f"/api/v1/workspace/rooms/{room['id']}").json()
+    assert [submission["id"] for submission in detail["submissions"]] == [first["id"], second["id"]]
     assert detail["submissions"][0]["executionResult"]["rows"] == [[1, "An"]]
     assert detail["submissions"][1]["executionResult"]["rows"] == []
-    assert detail["submissions"][0]["score"] is None  # superseded answer is never graded
+    assert detail["submissions"][0]["score"] == 2
     assert detail["submissions"][1]["score"] == 0
     statistics = client.get(f"/api/v1/workspace/analytics?room_id={room['id']}").json()
     assert statistics["summary"]["fully_graded"] == 1
@@ -945,10 +953,11 @@ def test_sql_error_is_saved_and_graded_zero(workspace_client):
         },
     )
     assert response.status_code == 201, response.text
-    assert response.json()["score"] is None
+    assert response.json()["score"] == 0
+    assert response.json()["correct"] is False
     detail = client.get(f"/api/v1/workspace/rooms/{room['id']}").json()
     assert detail["submissions"][0]["executionError"]
-    assert detail["submissions"][0]["score"] is None
+    assert detail["submissions"][0]["score"] == 0
     response = client.post(
         f"/api/v1/workspace/attempts/{attempt['id']}/finish", headers=auth(4), json={}
     )
@@ -974,12 +983,12 @@ def test_submitting_a_run_does_not_repeat_insert(workspace_client):
         },
     )
     assert response.status_code == 201, response.text
-    assert response.json()["score"] is None
+    assert response.json()["score"] == 0
     after = run(client, attempt, room, "SELECT count(*) FROM products")
     assert after.json()["rows"] == [[2]]
 
 
-def test_final_submission_grades_correct_answer_once(workspace_client):
+def test_final_submission_totals_graded_answer_once(workspace_client):
     client, db = workspace_client
     room = create(client)
     attempt = join(client, room)
@@ -996,7 +1005,7 @@ def test_final_submission_grades_correct_answer_once(workspace_client):
         },
     )
     assert response.status_code == 201
-    assert response.json()["score"] is None
+    assert response.json()["score"] == 2
     endpoint = f"/api/v1/workspace/attempts/{attempt['id']}/finish"
     assert client.post(endpoint, headers=auth(4), json={}).status_code == 200
     detail = client.get(f"/api/v1/workspace/rooms/{room['id']}").json()

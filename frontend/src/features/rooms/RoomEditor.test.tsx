@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { App as AntApp } from 'antd'
+import { App as AntApp, ConfigProvider } from 'antd'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { RoomEditor } from './RoomEditor'
 import { blankRoom, roomPayload, workspaceApi } from './model'
@@ -167,15 +167,18 @@ it('vẫn chọn được câu đang mở từ database không thuộc sở hữ
 
 function showEditor(room = initial(), onSave = vi.fn().mockResolvedValue(true)) {
   render(
-    <AntApp>
-      <RoomEditor
-        initial={room}
-        initialStep={1}
-        initialDesign={{ ...blankDesign(), mode: 'exam' }}
-        onClose={vi.fn()}
-        onSave={onSave}
-      />
-    </AntApp>,
+    // jsdom does not complete the CSS transitions that remove closed Ant Design modals.
+    <ConfigProvider theme={{ token: { motion: false } }}>
+      <AntApp>
+        <RoomEditor
+          initial={room}
+          initialStep={1}
+          initialDesign={{ ...blankDesign(), mode: 'exam' }}
+          onClose={vi.fn()}
+          onSave={onSave}
+        />
+      </AntApp>
+    </ConfigProvider>,
   )
   return onSave
 }
@@ -189,20 +192,24 @@ it('chọn câu phụ thuộc mở popup, hủy giữ nguyên, xác nhận bổ 
   const first = await screen.findByRole('checkbox', { name: /Chọn câu 1/ })
   const third = screen.getByRole('checkbox', { name: /Chọn câu 3/ })
   fireEvent.click(third)
-  expect((await screen.findAllByText('Bổ sung câu tiên quyết?')).length).toBeGreaterThan(0)
-  fireEvent.click(screen.getByRole('button', { name: 'Bỏ câu phụ thuộc' }))
-  await waitFor(() => expect(third).not.toBeChecked())
+  const cancelAdd = await screen.findByRole('button', { name: 'Bỏ câu phụ thuộc' })
+  fireEvent.click(cancelAdd)
+  await waitFor(() => expect(cancelAdd).not.toBeInTheDocument())
+  expect(first).not.toBeChecked()
+  expect(third).not.toBeChecked()
   fireEvent.click(third)
-  fireEvent.click(await screen.findByRole('button', { name: 'Bổ sung và chọn' }))
-  await waitFor(() => {
-    expect(first).toBeChecked()
-    expect(third).toBeChecked()
-  })
-  fireEvent.click(first)
-  expect((await screen.findAllByText('Bỏ câu tiên quyết?')).length).toBeGreaterThan(0)
+  const confirmAdd = await screen.findByRole('button', { name: 'Bổ sung và chọn' })
+  fireEvent.click(confirmAdd)
+  await waitFor(() => expect(confirmAdd).not.toBeInTheDocument())
   expect(first).toBeChecked()
-  fireEvent.click(screen.getByRole('button', { name: 'Giữ nguyên' }))
-  await waitFor(() => expect(first).toBeChecked())
+  expect(third).toBeChecked()
+  fireEvent.click(first)
+  const cancelRemoval = await screen.findByRole('button', { name: 'Giữ nguyên' })
+  expect(first).toBeChecked()
+  fireEvent.click(cancelRemoval)
+  await waitFor(() => expect(cancelRemoval).not.toBeInTheDocument())
+  expect(first).toBeChecked()
+  expect(third).toBeChecked()
   fireEvent.click(first)
   fireEvent.click(await screen.findByRole('button', { name: 'Bỏ cả nhóm phụ thuộc' }))
   await waitFor(() => {

@@ -92,11 +92,11 @@ của process; nhiều worker cần bus sự kiện và kho hiện diện TTL d�
 
 ## Điểm và hoạt động
 
-- Backend lưu kết quả chạy đã xác thực khi sinh viên lưu câu trả lời, rồi tự chấm và lưu điểm vào cột hiện có khi nộp toàn bộ. Kết quả/lỗi SQL được lưu riêng trên host, không đổi schema database nhóm. SELECT được đối chiếu bảng kết quả; DDL/DML được đối chiếu ảnh chụp cấu trúc và dữ liệu ngay sau khi chạy. Không có chấm tay hoặc API sửa điểm.
+- Backend chấm ngay khi sinh viên nộp câu trả lời và trả điểm cùng trạng thái đúng/sai. Kết quả/lỗi SQL được lưu riêng trên host, không đổi schema database nhóm. SELECT được đối chiếu bảng kết quả; DDL/DML được đối chiếu ảnh chụp cấu trúc và dữ liệu ngay sau khi chạy. Không có chấm tay hoặc API sửa điểm.
 - Thống kê lấy câu hỏi qua `database_id` của lượt làm theo cấu trúc mới của nhóm. Các phòng cùng
   database dùng chung ngân hàng câu hỏi, nhưng điểm/bài nộp vẫn gắn riêng theo lượt/phòng.
-- Mỗi cặp `attempt_id + question_id` chỉ tính bài nộp mới nhất theo `submitted_at, submission_id`.
-  Nộp lại tạo câu trả lời chưa chấm; điểm cũ không được cộng lần nữa hay giữ làm điểm mới.
+- Mỗi lần nộp tạo một bản ghi có điểm riêng. Tổng điểm lấy bản nộp mới nhất của từng cặp
+  `attempt_id + question_id` theo `submitted_at, submission_id`.
 - `score = NULL` là chưa chấm. Điểm tạm tính chỉ cộng các câu đã chấm và có nhãn riêng. Không lấy
   `practice_attempts.total_score` mặc định 0 làm bằng chứng rằng một lượt đã được chấm.
 - Trung bình, cao nhất, xếp hạng, phân bố và tỉ lệ đạt từ 5/10 chỉ tính lượt đã chấm đủ các câu,
@@ -125,15 +125,17 @@ là giờ DB; API trả offset, frontend gửi lịch kèm timezone và backend 
 - Không thêm bảng/cột. Phòng thi chốt danh sách câu hỏi vào `sql_question_in_rooms` khi tạo lượt đầu tiên; thống kê và kiểm tra bài nộp dùng danh sách của phòng.
 - Nội dung, đáp án, điểm và thứ tự của câu đã gắn đề thi hoặc có bài nộp không được sửa/xóa. Có thể mở/khóa câu; muốn thay đổi đề thì tạo bản sao câu hỏi và dùng phòng thi mới.
 - Phòng thi cũ có lượt làm nhưng thiếu liên kết đề được đánh dấu cần đối chiếu. Giảng viên xác nhận rõ bộ đề hiện tại qua giao diện; không tự suy đoán hoặc backfill khi đọc dữ liệu. Điểm chưa xác nhận không vào thống kê/xếp hạng chính thức.
-- Điểm chỉ do hệ thống tính khi nộp toàn bộ, ghi vào `submissions.score`, `is_correct` và `practice_attempts.total_score`. Không có giao diện/API chấm tay. Câu bỏ trống sau hoàn tất hiển thị 0 điểm.
+- Hệ thống ghi `submissions.score` và `is_correct` khi nộp từng câu. Nộp toàn bộ ghi tổng điểm vào
+  `practice_attempts.total_score` và kết thúc lượt. Câu bỏ trống sau hoàn tất hiển thị 0 điểm.
 - API bắt buộc lịch bắt đầu/kết thúc cho phòng có thời lượng; luyện tập không có lịch thi. Phòng có lượt làm không đổi DB hoặc loại phòng. `canChangeDatabase` là trường API tính toán, không phải cột mới.
 
 ## Kết quả tự chấm SQL thay đổi database
 
 - Giảng viên bắt buộc chạy SQL đáp án trước khi lưu. `expected_result` hiện có lưu bảng kết quả và chữ ký trạng thái database, không thêm bảng/cột.
-- Preview chạy các đáp án trước làm baseline trên bản sao tạm, sau đó mới chạy câu hiện tại. SELECT so sánh tên cột và đa tập dòng; DDL/DML so sánh bảng, cột, ràng buộc, chỉ mục, view, hàm, sequence và dữ liệu sau chạy. Lệnh trả bảng đồng thời sửa DB phải khớp cả hai.
+- Preview chạy các đáp án trước làm baseline trên bản sao tạm, sau đó mới chạy câu hiện tại. `INSERT`, `UPDATE` và `DELETE` được kiểm tra bằng dữ liệu đọc qua `SELECT` sau khi chạy, gồm cả các dòng còn lại sau khi xóa. Với `ADD COLUMN`, hệ thống đọc catalog PostgreSQL để xác nhận cột mới. Với `DROP TABLE`, hệ thống kiểm tra bảng bằng `SELECT` và coi lỗi bảng không tồn tại là bằng chứng bảng đã biến mất. Nếu PostgreSQL chặn lệnh vì ràng buộc phụ thuộc, API chạy trả `executionCode: -1` và thông báo lỗi.
+- Khi chấm, backend đối chiếu các kết quả kiểm tra sau khi chạy và trạng thái database với đáp án. Lệnh trả bảng đồng thời sửa database phải khớp cả kết quả trả về và thay đổi đã lưu.
 - Dấu vân tay dữ liệu không phụ thuộc thứ tự vật lý và vẫn giữ số lượng dòng trùng; không dùng số dòng bị ảnh hưởng làm tiêu chí duy nhất. Số học 1 và 1.0 tương đương, chuỗi "1" khác số 1.
-- Kết quả và trạng thái sinh viên được chụp ngay trong transaction thực thi, ký bằng token và lưu vào kho execution hiện có. Nộp câu/nộp toàn bộ không chạy lại SQL của sinh viên hay đáp án. Các câu tiếp theo không sửa được bằng chứng đã lưu của câu trước.
+- Kết quả và trạng thái sinh viên được chụp ngay trong transaction thực thi, ký bằng token và lưu vào kho execution hiện có. Khi đã có kết quả xác thực cho SQL đang nộp, hệ thống dùng lại kết quả đó để chấm. Các câu tiếp theo không sửa được bằng chứng đã lưu của câu trước.
 - Tối đa 200 bảng/view, 100.000 dòng/32 MB khi chụp; vượt giới hạn báo lỗi thay vì dùng ảnh chụp thiếu. Bảng tạm theo phiên chưa được hỗ trợ tự chấm. Bảng kết quả đáp án vượt 500 dòng không được lưu; kết quả sinh viên dư quá giới hạn của đáp án nhận 0.
 - Đáp án DDL/DML cũ chỉ lưu thông báo thành công cần chạy thử/lưu lại trước khi sử dụng; không tự suy đoán thay cho kết quả gốc. Kết quả sinh viên cũ thiếu ảnh chụp trạng thái phải chạy/lưu lại; không chấm tay.
 - Mỗi đáp án mới ghi cả fingerprint DB mẫu trước chuỗi câu hỏi. Khi bắt đầu lượt, bản clone phải khớp fingerprint này; DB mẫu thay đổi thì chặn bắt đầu và yêu cầu cập nhật đáp án. SQL quản lý DB mẫu bị chặn khi phòng thi còn sinh viên trong thời gian làm bài; xem cấu trúc/dữ liệu vẫn được phép.
