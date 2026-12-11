@@ -15,10 +15,10 @@
   transition: background 0.15s;
 }
 .qx-profile-trigger:hover:not(:disabled) {
-  background: #f8f4f5;
+  background: var(--color-soft);
 }
 .qx-profile-trigger:hover:not(:disabled) .qx-avatar {
-  border-color: #ae1830;
+  border-color: var(--color-primary);
 }
 .qx-profile-trigger:focus-visible {
   outline: 2px solid var(--color-primary);
