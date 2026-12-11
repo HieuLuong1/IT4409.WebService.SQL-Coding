@@ -5,7 +5,9 @@ import json
 from fastapi import HTTPException
 
 from app.core.config import settings
-from app.modules.lectures import ai_quiz, drive
+from app.integrations import gemini, google_drive
+from app.modules.lectures import ai_quiz_service
+from app.modules.lectures.repository import AiQuotaRepository
 from app.modules.users.models import Role
 
 URL = "/api/v1/lectures/chapters/1/ai-quiz"
@@ -31,7 +33,7 @@ def test_ai_status(client, make_user, login, monkeypatch):
 def test_student_status_shows_remaining(client, make_user, login, monkeypatch):
     monkeypatch.setattr(settings, "gemini_api_key", "demo-key")
     monkeypatch.setattr(settings, "ai_daily_limit", 3)
-    monkeypatch.setattr(ai_quiz, "remaining_today", lambda db, user_id: 2)
+    monkeypatch.setattr(AiQuotaRepository, "remaining", lambda self, user_id: 2)
     make_user("sv_ai_status", Role.STUDENT)
     body = client.get("/api/v1/lectures/ai/status", headers=auth(login("sv_ai_status"))).json()
     assert (body["limit"], body["used"], body["remaining"]) == (3, 1, 2)
@@ -40,9 +42,13 @@ def test_student_status_shows_remaining(client, make_user, login, monkeypatch):
 def test_student_daily_limit(client, make_user, login, monkeypatch):
     monkeypatch.setattr(settings, "gemini_api_key", "demo-key")
     monkeypatch.setattr(settings, "ai_daily_limit", 3)
-    monkeypatch.setattr(ai_quiz, "remaining_today", lambda db, user_id: 0)
+    monkeypatch.setattr(AiQuotaRepository, "remaining", lambda self, user_id: 0)
     called = []
-    monkeypatch.setattr(ai_quiz, "call_gemini", lambda prompt: called.append(prompt) or [])
+    monkeypatch.setattr(
+        ai_quiz_service.GeminiQuestionGenerator,
+        "generate",
+        lambda self, prompt: called.append(prompt) or [],
+    )
     make_user("sv_ai_limit", Role.STUDENT)
     r = client.post(URL, headers=auth(login("sv_ai_limit")))
     assert r.status_code == 429
@@ -72,20 +78,21 @@ def test_clean_questions_drops_invalid():
         {"content": "Sai chữ", "options": dict(A="1", B="2", C="3", D="4"), "correct": "E"},
         "không phải dict",
     ]
-    result = ai_quiz.clean_questions(raw, 5)
+    result = ai_quiz_service.clean_questions(raw, 5)
     assert len(result) == 1
     assert result[0]["correct"] == "B" and result[0]["page"] == 3
 
 
 def test_parse_drive_url():
-    assert drive.parse_drive_url(
+    assert google_drive.parse_drive_url(
         "https://drive.google.com/file/d/1i9UPBky7Pjvpvv_BYZ/view?usp=sharing"
     ) == ("file", "1i9UPBky7Pjvpvv_BYZ", None)
-    assert drive.parse_drive_url(
+    assert google_drive.parse_drive_url(
         "https://docs.google.com/presentation/d/1AbCdEfGhIjK/edit?resourcekey=k1"
     ) == ("slides", "1AbCdEfGhIjK", "k1")
-    assert drive.parse_drive_url("https://docs.google.com/presentation/d/e/2PACX/pub") is None
-    assert drive.parse_drive_url("/static/slide.pdf") is None
+    published = "https://docs.google.com/presentation/d/e/2PACX/pub"
+    assert google_drive.parse_drive_url(published) is None
+    assert google_drive.parse_drive_url("/static/slide.pdf") is None
 
 
 class FakeResponse:
@@ -111,7 +118,7 @@ def ok_payload():
 def test_gemini_retries_then_falls_back(monkeypatch):
     monkeypatch.setattr(settings, "gemini_model", "chinh")
     monkeypatch.setattr(settings, "gemini_fallback_models", "du-phong")
-    monkeypatch.setattr(ai_quiz.time, "sleep", lambda s: None)
+    monkeypatch.setattr(gemini.time, "sleep", lambda s: None)
     calls = []
 
     def fake_post(url, **kwargs):
@@ -120,8 +127,8 @@ def test_gemini_retries_then_falls_back(monkeypatch):
             return FakeResponse(503, {"error": {"message": "The model is overloaded."}})
         return FakeResponse(200, ok_payload())
 
-    monkeypatch.setattr(ai_quiz.httpx, "post", fake_post)
-    questions = ai_quiz.call_gemini("prompt")
+    monkeypatch.setattr(gemini.httpx, "post", fake_post)
+    questions = ai_quiz_service.GeminiQuestionGenerator().generate("prompt")
     assert questions[0]["content"] == "Q"
     assert calls == ["chinh:generateContent"] * 3 + ["du-phong:generateContent"]
 
@@ -129,14 +136,14 @@ def test_gemini_retries_then_falls_back(monkeypatch):
 def test_gemini_all_overloaded_shows_google_message(monkeypatch):
     monkeypatch.setattr(settings, "gemini_model", "chinh")
     monkeypatch.setattr(settings, "gemini_fallback_models", "")
-    monkeypatch.setattr(ai_quiz.time, "sleep", lambda s: None)
+    monkeypatch.setattr(gemini.time, "sleep", lambda s: None)
     monkeypatch.setattr(
-        ai_quiz.httpx,
+        gemini.httpx,
         "post",
         lambda url, **kw: FakeResponse(503, {"error": {"message": "The model is overloaded."}}),
     )
     try:
-        ai_quiz.call_gemini("prompt")
+        ai_quiz_service.GeminiQuestionGenerator().generate("prompt")
     except HTTPException as exc:
         assert exc.status_code == 503
         assert "quá tải" in exc.detail and "The model is overloaded." in exc.detail

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { Icon } from '@/components/queryx/Icon'
-import type { SqlDraft } from '@/features/rooms/design'
+import type { SqlDraft } from '@/features/workspace/design'
 
 export function SqlSourceEditor({
   value,

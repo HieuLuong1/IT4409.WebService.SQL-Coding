@@ -3,11 +3,11 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { DropdownSelect } from '@/components/queryx/DropdownSelect'
 import { Icon } from '@/components/queryx/Icon'
-import { apiError } from '@/features/rooms/model'
+import { apiError } from '@/api/errors'
 import { lectureApi, useLectures } from '@/features/review/api'
 import type { ChapterSummary } from '@/features/review/api'
 import '@/features/review/review.css'
-import '@/features/content/catalog.css'
+import '@/styles/catalog.css'
 
 const pad = (n: number) => String(n).padStart(2, '0')
 // Bỏ dấu để tìm "chuan hoa" vẫn ra "Chuẩn hóa"

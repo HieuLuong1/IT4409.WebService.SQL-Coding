@@ -14,7 +14,8 @@ from starlette.concurrency import run_in_threadpool
 from app.core.database import SessionLocal
 from app.modules.auth.dependencies import TeacherUser, authenticate_websocket
 from app.modules.users.models import Role
-from app.modules.workspace import service
+from app.modules.workspace.services import common as access_service
+from app.modules.workspace.services import rooms as room_service
 from app.realtime.hub import ConnectionLimitError, hub, origin_allowed
 
 router = APIRouter()
@@ -66,13 +67,13 @@ def publish_change(event_type: str, room_id: int, data=None, user_id: int | None
 
 def load_room(room_id, user, *, member_only=False):
     with SessionLocal() as db:
-        service.require_room_access(db, room_id, user, member_only=member_only)
-        return jsonable_encoder(service.get_room(db, room_id, user))
+        access_service.require_room_access(db, room_id, user, member_only=member_only)
+        return jsonable_encoder(room_service.get_room(db, room_id, user))
 
 
 def check_room_access(room_id, user):
     with SessionLocal() as db:
-        service.require_room_access(db, room_id, user, member_only=True)
+        access_service.require_room_access(db, room_id, user, member_only=True)
 
 
 async def publish_presence(room_id):
@@ -99,6 +100,53 @@ async def reject(websocket, room_id, message, code):
         pass
 
 
+def subscription_channels(room_id: int | None, user) -> list[str]:
+    """Kênh mà kết nối được nghe: sinh viên chỉ nhận thông báo chung và của chính mình."""
+    student = user.role == Role.STUDENT
+    if room_id is not None:
+        if student:
+            return [student_room_channel(room_id), student_room_channel(room_id, user.user_id)]
+        return [room_channel(room_id)]
+    return [CATALOG_CHANNEL, f"workspace:user:{user.user_id}"] if student else [WORKSPACE_CHANNEL]
+
+
+async def _answer(websocket, room_id, user, message):
+    if not isinstance(message, dict):
+        await hub.send(websocket, event("error", room_id, {"message": "Cần object JSON."}))
+    elif message.get("type") == "ping":
+        await hub.send(websocket, event("pong", room_id))
+    elif message.get("type") == "sync":
+        await send_snapshot(websocket, room_id, user)
+    else:
+        await hub.send(websocket, event("error", room_id, {"message": "Chỉ hỗ trợ ping và sync."}))
+
+
+async def _receive_messages(websocket, room_id, user):
+    """Nhận ping/sync cho tới khi token hết hạn, client im lặng quá lâu hoặc gửi sai giao thức."""
+    while True:
+        remaining = websocket.state.auth_expires_at - time.time()
+        if remaining <= 0:
+            await reject(websocket, room_id, "Phiên đăng nhập đã hết hạn.", 4401)
+            return
+        try:
+            raw = await asyncio.wait_for(websocket.receive_text(), min(60, remaining))
+            if len(raw) > 4096:
+                await websocket.close(code=1009)
+                return
+            message = json.loads(raw)
+        except TimeoutError:
+            code = 4401 if time.time() >= websocket.state.auth_expires_at else 1013
+            await reject(websocket, room_id, "Kết nối hết hạn, vui lòng kết nối lại.", code)
+            return
+        except KeyError:
+            await websocket.close(code=1003)
+            return
+        except (ValueError, TypeError):
+            await hub.send(websocket, event("error", room_id, {"message": "JSON không hợp lệ."}))
+            continue
+        await _answer(websocket, room_id, user, message)
+
+
 async def serve(websocket: WebSocket, room_id: int | None = None):
     if not origin_allowed(websocket):
         await websocket.close(code=4403)
@@ -119,17 +167,7 @@ async def serve(websocket: WebSocket, room_id: int | None = None):
         student = user.role == Role.STUDENT
         if room_id is not None:
             await run_in_threadpool(check_room_access, room_id, user)
-            channels = (
-                [student_room_channel(room_id), student_room_channel(room_id, user.user_id)]
-                if student
-                else [room_channel(room_id)]
-            )
-        else:
-            channels = (
-                [CATALOG_CHANNEL, f"workspace:user:{user.user_id}"]
-                if student
-                else [WORKSPACE_CHANNEL]
-            )
+        channels = subscription_channels(room_id, user)
         hub.register(websocket, user_id=user.user_id, student=student, room_id=room_id)
         registered = True
         for channel in channels:
@@ -137,39 +175,7 @@ async def serve(websocket: WebSocket, room_id: int | None = None):
         await send_snapshot(websocket, room_id, user)
         if student and room_id is not None:
             await publish_presence(room_id)
-        while True:
-            remaining = websocket.state.auth_expires_at - time.time()
-            if remaining <= 0:
-                await reject(websocket, room_id, "Phiên đăng nhập đã hết hạn.", 4401)
-                return
-            try:
-                raw = await asyncio.wait_for(websocket.receive_text(), min(60, remaining))
-                if len(raw) > 4096:
-                    await websocket.close(code=1009)
-                    return
-                message = json.loads(raw)
-            except TimeoutError:
-                code = 4401 if time.time() >= websocket.state.auth_expires_at else 1013
-                await reject(websocket, room_id, "Kết nối hết hạn, vui lòng kết nối lại.", code)
-                return
-            except KeyError:
-                await websocket.close(code=1003)
-                return
-            except (ValueError, TypeError):
-                await hub.send(
-                    websocket, event("error", room_id, {"message": "JSON không hợp lệ."})
-                )
-                continue
-            if not isinstance(message, dict):
-                await hub.send(websocket, event("error", room_id, {"message": "Cần object JSON."}))
-            elif message.get("type") == "ping":
-                await hub.send(websocket, event("pong", room_id))
-            elif message.get("type") == "sync":
-                await send_snapshot(websocket, room_id, user)
-            else:
-                await hub.send(
-                    websocket, event("error", room_id, {"message": "Chỉ hỗ trợ ping và sync."})
-                )
+        await _receive_messages(websocket, room_id, user)
     except ConnectionLimitError as exc:
         await reject(websocket, room_id, str(exc), 4429)
     except HTTPException as exc:

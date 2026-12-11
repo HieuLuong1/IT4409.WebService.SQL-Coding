@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Icon } from '@/components/queryx/Icon'
-import { roomClosedMessage } from '../model'
+import { roomClosedMessage } from '@/features/workspace/helpers'
 
 export function RoomClosed({ children }: { children?: ReactNode }) {
   return (

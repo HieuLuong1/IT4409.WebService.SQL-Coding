@@ -1,6 +1,6 @@
 """Quản lý bài giảng / câu hỏi: phân quyền và kiểm tra dữ liệu vào (không cần PostgreSQL)."""
 
-from app.modules.lectures.manage import QuestionIn, SlideIn
+from app.modules.lectures.schemas import QuestionIn, SlideIn
 from app.modules.users.models import Role
 
 BASE = "/api/v1/lectures/manage"

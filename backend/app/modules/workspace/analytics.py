@@ -1,7 +1,8 @@
 """Thống kê từ bài nộp mới nhất của từng câu; không coi chưa chấm là điểm 0."""
 
-from app.modules.workspace import grade_proofs
-from app.modules.workspace.repository import ATTEMPT_QUESTIONS, rows
+from app.core.database import rows
+from app.modules.workspace.grading import proofs as grade_proofs
+from app.modules.workspace.repository.common import ATTEMPT_QUESTIONS
 from app.modules.workspace.timing import serialize_dates
 
 ENTRIES = (
@@ -53,12 +54,7 @@ ENTRIES = (
 )
 
 
-def statistics(db, room_id=None, page=1, page_size=25, search="", filter="all"):
-    params = {"room": room_id}
-    summary = rows(
-        db,
-        ENTRIES
-        + """
+SUMMARY = """
         SELECT count(*) AS attempts,count(DISTINCT user_id) AS students,
           COALESCE(sum(submission_count),0) AS submissions,
           count(*) FILTER(WHERE status='in_progress') AS in_progress,
@@ -75,52 +71,84 @@ def statistics(db, room_id=None, page=1, page_size=25, search="", filter="all"):
             AND score/max_score>=0.5)
             AS passed
         FROM entries
-    """,
-        **params,
-    )[0]
-    room_counts = rows(
-        db,
-        """SELECT count(*) AS total,count(*) FILTER(WHERE status='open') AS open
-        FROM practice_rooms WHERE (CAST(:room AS integer) IS NULL OR room_id=:room)""",
-        **params,
-    )[0]
-    selection = """
+    """
+ROOM_COUNTS = """SELECT count(*) AS total,count(*) FILTER(WHERE status='open') AS open
+        FROM practice_rooms WHERE (CAST(:room AS integer) IS NULL OR room_id=:room)"""
+SELECTION = """
         WHERE (:search='' OR strpos(lower(student_name),lower(:search))>0
           OR strpos(lower(username),lower(:search))>0 OR CAST(attempt_id AS text)=:search)
         AND (:filter='all' OR status=:filter OR (:filter='graded' AND grade_status='graded')
           OR (:filter='awaiting' AND grade_status IN ('pending','partial','unverified')))
     """
-    selected_params = {**params, "search": search.strip(), "filter": filter}
-    total = rows(
-        db, ENTRIES + "SELECT count(*) AS total FROM entries " + selection, **selected_params
-    )[0]["total"]
-    entries = rows(
-        db,
-        ENTRIES
-        + """
+RANKED_ENTRIES = """
         , ranked AS (SELECT *,CASE WHEN is_exam AND grade_status='graded' AND max_score>0 THEN
           dense_rank() OVER(PARTITION BY room_id ORDER BY
             CASE WHEN is_exam AND grade_status='graded'
             THEN score/NULLIF(max_score,0) END DESC NULLS LAST) END AS rank
         FROM entries) SELECT * FROM ranked
     """
-        + selection
-        + " ORDER BY start_at DESC,attempt_id DESC LIMIT :limit OFFSET :offset",
-        **selected_params,
-        limit=page_size,
-        offset=(page - 1) * page_size,
-    )
-    distribution = rows(
-        db,
-        ENTRIES
-        + """
+DISTRIBUTION = """
         SELECT least(4,floor(score/NULLIF(max_score,0)*5)::int) AS bucket,count(*) AS count
         FROM entries WHERE is_exam AND grade_status='graded' AND max_score>0
         GROUP BY bucket ORDER BY bucket
-    """,
-        **params,
+    """
+SCORE_BANDS = ["0–<2", "2–<4", "4–<6", "6–<8", "8–10"]
+
+
+def _score_out_of_10(e):
+    if e["score"] is None or not e["max_score"] or e["grade_status"] == "unverified":
+        return None
+    return round(e["score"] / e["max_score"] * 10, 2)
+
+
+def _serialize_entry(e, proofs):
+    return {
+        "attemptId": str(e["attempt_id"]),
+        "roomId": str(e["room_id"]),
+        "roomName": e["room_name"],
+        "userId": str(e["user_id"]),
+        "studentName": e["student_name"],
+        "username": e["username"],
+        "startedAt": e["start_at"],
+        "finishedAt": e["end_at"],
+        "status": e["status"],
+        "score": e["score"],
+        "maxScore": e["max_score"],
+        "isExam": e["is_exam"],
+        "gradeProof": proofs.get(e["attempt_id"]),
+        "scoreOutOf10": _score_out_of_10(e),
+        "gradeStatus": e["grade_status"],
+        "completed": e["end_at"] is not None and e["status"] in ("submitted", "expired"),
+        "unansweredQuestions": max(0, e["question_count"] - e["answered"]),
+        "questionCount": e["question_count"],
+        "answeredQuestions": e["answered"],
+        "gradedQuestions": e["graded"],
+        "submissionCount": e["submission_count"],
+        "lastSubmittedAt": e["last_at"],
+        "violations": e["violation_count"],
+        "rank": e["rank"],
+    }
+
+
+def statistics(db, room_id=None, page=1, page_size=25, search="", filter="all"):
+    params = {"room": room_id}
+    selected = {**params, "search": search.strip(), "filter": filter}
+    summary = rows(db, ENTRIES + SUMMARY, **params)[0]
+    room_counts = rows(db, ROOM_COUNTS, **params)[0]
+    total = rows(db, ENTRIES + "SELECT count(*) AS total FROM entries " + SELECTION, **selected)[0][
+        "total"
+    ]
+    entries = rows(
+        db,
+        ENTRIES
+        + RANKED_ENTRIES
+        + SELECTION
+        + " ORDER BY start_at DESC,attempt_id DESC LIMIT :limit OFFSET :offset",
+        **selected,
+        limit=page_size,
+        offset=(page - 1) * page_size,
     )
-    buckets = {r["bucket"]: r["count"] for r in distribution}
+    buckets = {r["bucket"]: r["count"] for r in rows(db, ENTRIES + DISTRIBUTION, **params)}
     proofs = grade_proofs.for_attempts(
         db, [entry["attempt_id"] for entry in entries if entry["is_exam"]]
     )
@@ -130,42 +158,9 @@ def statistics(db, room_id=None, page=1, page_size=25, search="", filter="all"):
             "summary": {**summary, "rooms": room_counts["total"], "openRooms": room_counts["open"]},
             "distribution": [
                 {"label": label, "count": buckets.get(index, 0)}
-                for index, label in enumerate(["0–<2", "2–<4", "4–<6", "6–<8", "8–10"])
+                for index, label in enumerate(SCORE_BANDS)
             ],
-            "entries": [
-                {
-                    "attemptId": str(e["attempt_id"]),
-                    "roomId": str(e["room_id"]),
-                    "roomName": e["room_name"],
-                    "userId": str(e["user_id"]),
-                    "studentName": e["student_name"],
-                    "username": e["username"],
-                    "startedAt": e["start_at"],
-                    "finishedAt": e["end_at"],
-                    "status": e["status"],
-                    "score": e["score"],
-                    "maxScore": e["max_score"],
-                    "isExam": e["is_exam"],
-                    "gradeProof": proofs.get(e["attempt_id"]),
-                    "scoreOutOf10": round(e["score"] / e["max_score"] * 10, 2)
-                    if e["score"] is not None
-                    and e["max_score"]
-                    and e["grade_status"] != "unverified"
-                    else None,
-                    "gradeStatus": e["grade_status"],
-                    "completed": e["end_at"] is not None
-                    and e["status"] in ("submitted", "expired"),
-                    "unansweredQuestions": max(0, e["question_count"] - e["answered"]),
-                    "questionCount": e["question_count"],
-                    "answeredQuestions": e["answered"],
-                    "gradedQuestions": e["graded"],
-                    "submissionCount": e["submission_count"],
-                    "lastSubmittedAt": e["last_at"],
-                    "violations": e["violation_count"],
-                    "rank": e["rank"],
-                }
-                for e in entries
-            ],
+            "entries": [_serialize_entry(e, proofs) for e in entries],
             "page": page,
             "pageSize": page_size,
             "total": total,

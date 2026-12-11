@@ -1,6 +1,6 @@
 import httpx
 
-from app.modules.lectures import drive
+from app.integrations import google_drive
 
 
 class FakeResponse:
@@ -10,7 +10,7 @@ class FakeResponse:
 
 
 def test_drive_pdf_downloads_and_caches(client, monkeypatch, tmp_path):
-    monkeypatch.setattr(drive, "CACHE_DIR", tmp_path)
+    monkeypatch.setattr(google_drive.pdf_cache, "cache_dir", tmp_path)
     calls = []
 
     def fake_get(url, params, follow_redirects, timeout):
@@ -29,7 +29,7 @@ def test_drive_pdf_downloads_and_caches(client, monkeypatch, tmp_path):
 
 
 def test_drive_pdf_not_shared(client, monkeypatch, tmp_path):
-    monkeypatch.setattr(drive, "CACHE_DIR", tmp_path)
+    monkeypatch.setattr(google_drive.pdf_cache, "cache_dir", tmp_path)
     monkeypatch.setattr(httpx, "get", lambda *a, **k: FakeResponse(200, b"<html>login</html>"))
     r = client.get("/api/v1/lectures/drive/file/1i9UPBky7Pjvpvv_BYZvEny68XiUcicEl.pdf")
     assert r.status_code == 404

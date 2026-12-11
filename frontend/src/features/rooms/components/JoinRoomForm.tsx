@@ -2,8 +2,9 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { Icon } from '@/components/queryx/Icon'
-import { useWorkspace } from '@/hooks/useWorkspace'
-import { apiError, workspaceApi } from '../model'
+import { useWorkspace } from '@/features/workspace/useWorkspace'
+import { apiError } from '@/api/errors'
+import { workspaceApi } from '@/features/workspace/api'
 
 export function JoinRoomForm({
   loadingRoom = false,
@@ -38,7 +39,9 @@ export function JoinRoomForm({
             void workspaceApi
               .joinByCode(code)
               .then((attempt) => {
-                notify(attempt.resumed ? 'Đã mở lại lượt làm bài của bạn.' : 'Đã tham gia phòng thi.')
+                notify(
+                  attempt.resumed ? 'Đã mở lại lượt làm bài của bạn.' : 'Đã tham gia phòng thi.',
+                )
                 navigate(`/workspace/student/${attempt.roomId}`)
               })
               .catch((error) => setError(apiError(error)))

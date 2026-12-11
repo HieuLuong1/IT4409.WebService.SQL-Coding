@@ -14,7 +14,7 @@ from sqlalchemy.pool import StaticPool  # noqa: E402
 
 import app.models  # noqa: E402, F401
 from app.core.database import Base, get_db  # noqa: E402
-from app.core.mailer import MailError, MailNotConfigured  # noqa: E402
+from app.integrations.mailer import MailError, MailNotConfigured  # noqa: E402
 from app.main import app  # noqa: E402
 from app.modules.auth import router as auth_router  # noqa: E402
 from app.modules.auth import service as auth_service  # noqa: E402

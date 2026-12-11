@@ -1,4 +1,4 @@
-import type { Question, Submission } from '@/features/rooms/model'
+import type { Question, Submission } from '@/features/workspace/types'
 
 export type Assessment = {
   score: number | null

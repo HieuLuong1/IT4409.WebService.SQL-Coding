@@ -6,8 +6,10 @@ import pytest
 from fastapi import HTTPException
 
 from app.core.security import create_access_token, decode_access_token
-from app.modules.workspace import execution_storage, grading, service
+from app.modules.workspace.grading import execution_storage
+from app.modules.workspace.grading import grader as grading
 from app.modules.workspace.schemas import SubmissionInput
+from app.modules.workspace.services import attempts as service
 
 RESULT = {"columns": ["id"], "rows": [[1], [2], [2]], "truncated": False, "message": "OK"}
 
@@ -85,7 +87,9 @@ def test_submit_uses_receipt_without_executing_sql_again(monkeypatch, tmp_path):
     monkeypatch.setattr(execution_storage, "STORAGE_ROOT", tmp_path)
     saved = {"submission_id": 1, "submitted_at": datetime(2026, 12, 4)}
     captured = []
-    monkeypatch.setattr(service.repo, "submit", lambda *args: captured.append(args) or saved)
+    monkeypatch.setattr(
+        service.attempt_repo, "submit", lambda *args: captured.append(args) or saved
+    )
     monkeypatch.setattr(service.runner, "run_attempt", lambda *args: pytest.fail("SQL rerun"))
     response = service.submit(db, 10, data)
     assert response["score"] == 5

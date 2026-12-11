@@ -1,6 +1,6 @@
-import { dateLabel } from '../model'
-import type { Room } from '../model'
-import { useWorkspace } from '@/hooks/useWorkspace'
+import { dateLabel } from '@/features/workspace/helpers'
+import type { Room } from '@/features/workspace/types'
+import { useWorkspace } from '@/features/workspace/useWorkspace'
 
 export function RoomAttempts({ room }: { room: Room }) {
   const attempts = room.attempts || []

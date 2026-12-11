@@ -1,5 +1,5 @@
 import { Icon } from '@/components/queryx/Icon'
-import type { PracticeDatabase } from '@/features/rooms/model'
+import type { PracticeDatabase } from '@/features/workspace/types'
 import './database-creator.css'
 
 export function DatabaseCreator({ database }: { database: PracticeDatabase }) {

@@ -11,8 +11,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.router import api_router
 from app.core.app_logging import configure_app_logging
 from app.core.config import settings
-from app.modules.workspace.expiration import finalize_expired_attempts
-from app.modules.workspace.sepolia import publish_grade_proofs
+from app.modules.workspace.jobs.expiration import finalize_expired_attempts
+from app.modules.workspace.jobs.sepolia import publish_grade_proofs
 from app.realtime.hub import hub
 
 logger = logging.getLogger("queryx.system")

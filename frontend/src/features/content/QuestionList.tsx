@@ -1,4 +1,4 @@
-import type { BankQuestion, PracticeDatabase } from '@/features/rooms/model'
+import type { BankQuestion, PracticeDatabase } from '@/features/workspace/types'
 
 /** The same question actions are available in the bank and inside a database. */
 export function QuestionList({

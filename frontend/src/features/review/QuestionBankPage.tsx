@@ -4,11 +4,11 @@ import { App as AntApp } from 'antd'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Icon } from '@/components/queryx/Icon'
 import { DropdownSelect } from '@/components/queryx/DropdownSelect'
-import { apiError } from '@/features/rooms/model'
+import { apiError } from '@/api/errors'
 import { manageApi } from '@/features/review/api'
 import type { ManagedQuestion, QuestionInput, QuestionStatus } from '@/features/review/api'
 import { QuestionForm } from '@/features/review/components/ManageForms'
-import '@/features/content/catalog.css'
+import '@/styles/catalog.css'
 import '@/features/review/review.css'
 
 const plain = (s: string) =>

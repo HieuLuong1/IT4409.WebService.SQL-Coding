@@ -2,11 +2,11 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router'
 import { RoomConsole } from './RoomConsole'
-import { blankRoom } from '@/features/rooms/model'
-import type { Room } from '@/features/rooms/model'
+import { blankRoom } from '@/features/workspace/helpers'
+import type { Room } from '@/features/workspace/types'
 
 const workspace = vi.hoisted(() => ({ refresh: vi.fn() }))
-vi.mock('@/hooks/useWorkspace', () => ({
+vi.mock('@/features/workspace/useWorkspace', () => ({
   useWorkspace: () => ({ presence: {}, refresh: workspace.refresh }),
 }))
 afterEach(() => {

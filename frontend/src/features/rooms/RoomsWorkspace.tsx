@@ -1,23 +1,18 @@
 import { DropdownSelect } from '@/components/queryx/DropdownSelect'
 import '@/features/review/review.css'
-import '@/features/content/catalog.css'
-import '@/features/content/workspace-catalog.css'
+import '@/styles/catalog.css'
+import '@/styles/workspace-catalog.css'
 import { useSession } from '@/features/auth/session'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { MouseEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Icon } from '@/components/queryx/Icon'
-import { useWorkspace } from '@/hooks/useWorkspace'
-import { modeLabels } from './design'
-import {
-  apiError,
-  dateLabel,
-  roomClosedMessage,
-  roomHasEnded,
-  roomMode,
-  workspaceApi,
-} from './model'
-import type { Room } from './model'
+import { useWorkspace } from '@/features/workspace/useWorkspace'
+import { modeLabels } from '@/features/workspace/design'
+import { apiError } from '@/api/errors'
+import { dateLabel, roomClosedMessage, roomHasEnded, roomMode } from '@/features/workspace/helpers'
+import { workspaceApi } from '@/features/workspace/api'
+import type { Room } from '@/features/workspace/types'
 import { RoomBadge } from './components/RoomBadge'
 import { JoinRoomForm } from './components/JoinRoomForm'
 

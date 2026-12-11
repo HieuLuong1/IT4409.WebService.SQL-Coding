@@ -1,4 +1,4 @@
-import type { SqlResultData } from '@/features/rooms/model'
+import type { SqlResultData } from '@/features/workspace/types'
 import { SqlResult } from './SqlResult'
 
 /** Legacy JSON stays a storage detail; teachers see an ordinary result table. */

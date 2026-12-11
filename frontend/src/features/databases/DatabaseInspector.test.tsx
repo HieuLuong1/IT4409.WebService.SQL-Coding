@@ -1,11 +1,11 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { workspaceApi } from '@/features/rooms/model'
-import type { DatabaseInspection } from '@/features/rooms/model'
+import { workspaceApi } from '@/features/workspace/api'
+import type { DatabaseInspection } from '@/features/workspace/types'
 import { DatabaseInspector } from './DatabaseInspector'
 
-vi.mock('@/features/rooms/model', async (importOriginal) => {
-  const real = await importOriginal<typeof import('@/features/rooms/model')>()
+vi.mock('@/features/workspace/api', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/features/workspace/api')>()
   return {
     ...real,
     workspaceApi: {

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { Question, Submission } from '@/features/rooms/model'
+import type { Question, Submission } from '@/features/workspace/types'
 import { assessAnswer } from './grading'
 const question: Question = {
   id: '1',

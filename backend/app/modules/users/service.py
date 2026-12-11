@@ -7,8 +7,8 @@ from sqlalchemy import func, or_, select, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.core.mailer import MailError
 from app.core.security import generate_password, hash_password
+from app.integrations.mailer import MailError
 from app.modules.users.models import Role, RoleRecord, Student, Teacher, User
 from app.modules.users.schemas import (
     AccountCreate,

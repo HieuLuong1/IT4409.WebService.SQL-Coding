@@ -1,12 +1,14 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { App as AntApp } from 'antd'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { workspaceApi, blankQuestion } from '@/features/rooms/model'
-import type { Question, SqlResultData } from '@/features/rooms/model'
-import { DatabaseEditor, QuestionEditor } from './ResourceEditors'
+import { workspaceApi } from '@/features/workspace/api'
+import { blankQuestion } from '@/features/workspace/helpers'
+import type { Question, SqlResultData } from '@/features/workspace/types'
+import { DatabaseEditor } from './DatabaseEditor'
+import { QuestionEditor } from './QuestionEditor'
 
-vi.mock('@/features/rooms/model', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/features/rooms/model')>()
+vi.mock('@/features/workspace/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/features/workspace/api')>()
   return {
     ...actual,
     workspaceApi: {

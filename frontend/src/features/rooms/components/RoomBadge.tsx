@@ -1,5 +1,5 @@
-import type { Room } from '../model'
-import { statusLabels } from '../model'
+import type { Room } from '@/features/workspace/types'
+import { statusLabels } from '@/features/workspace/helpers'
 
 export function RoomBadge({ room }: { room: Room }) {
   return (

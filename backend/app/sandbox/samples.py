@@ -1,14 +1,14 @@
 """Load versioned SQL fixtures into the configured practice PostgreSQL."""
 
 import re
-from pathlib import Path
 
 from fastapi import HTTPException
 
 from app.core.config import settings
+from app.core.paths import SQL_DIR
 from app.sandbox import runner
 
-SAMPLE_DIRECTORY = Path(__file__).resolve().parents[2] / "sql" / "samples"
+SAMPLE_DIRECTORY = SQL_DIR / "samples"
 SCENARIO_DIRECTORY = SAMPLE_DIRECTORY.with_name("scenario-samples")
 MANUAL_DIRECTORY = SAMPLE_DIRECTORY.with_name("manual-samples")
 SAMPLE_NAME = re.compile(r"[a-z_][a-z0-9_]{0,62}")

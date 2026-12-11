@@ -41,12 +41,14 @@ def canonical(value):
     return ["text", str(value)]
 
 
+def _canonical_bytes(value) -> bytes:
+    return json.dumps(
+        canonical(value), ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    ).encode()
+
+
 def digest(value):
-    return hashlib.sha256(
-        json.dumps(
-            canonical(value), ensure_ascii=False, sort_keys=True, separators=(",", ":")
-        ).encode()
-    ).hexdigest()
+    return hashlib.sha256(_canonical_bytes(value)).hexdigest()
 
 
 def _primary_keys(cursor, table_oids):
@@ -66,25 +68,151 @@ def _primary_keys(cursor, table_oids):
     )
 
 
-def capture(connection, *, row_snapshots=None):
-    """Ignore OIDs, ownership, row order and storage layout; retain duplicate rows."""
-    with connection.cursor() as cur:
-        if cur.execute(
-            "SELECT EXISTS(SELECT 1 FROM pg_class WHERE relnamespace=pg_my_temp_schema())"
-        ).fetchone()[0]:
+# --- Truy vấn catalog dùng để chụp trạng thái (chỉ đối tượng của người dùng) ---
+
+_TABLES = (
+    "SELECT c.oid,n.nspname,c.relname,c.relkind,c.relpersistence,"
+    "pg_get_partkeydef(c.oid),pg_get_expr(c.relpartbound,c.oid) "
+    "FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace "
+    "WHERE " + USER_SCHEMA + " AND c.relkind IN ('r','p','v','m') "
+    "ORDER BY n.nspname,c.relname LIMIT 201"
+)
+_COLUMNS = """SELECT a.attname,format_type(a.atttypid,a.atttypmod),
+                a.attnotnull,pg_get_expr(d.adbin,d.adrelid),a.attidentity,a.attgenerated
+                FROM pg_attribute a LEFT JOIN pg_attrdef d
+                ON d.adrelid=a.attrelid AND d.adnum=a.attnum
+                WHERE a.attrelid=%s AND a.attnum>0 AND NOT a.attisdropped ORDER BY a.attnum"""
+_CONSTRAINTS = """SELECT contype,pg_get_constraintdef(oid)
+                FROM pg_constraint WHERE conrelid=%s ORDER BY contype,pg_get_constraintdef(oid)"""
+_CATALOG = {
+    "indexes": (
+        "SELECT n.nspname,c.relname,pg_get_indexdef(c.oid) "
+        "FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace "
+        "WHERE " + USER_SCHEMA + " AND c.relkind IN ('i','I') "
+        "ORDER BY n.nspname,c.relname"
+    ),
+    "routines": (
+        "SELECT n.nspname,p.proname,pg_get_functiondef(p.oid) "
+        "FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace "
+        "WHERE " + USER_SCHEMA + " AND p.prokind IN ('f','p','w') "
+        "ORDER BY n.nspname,p.proname,pg_get_function_identity_arguments(p.oid)"
+    ),
+    "triggers": (
+        "SELECT n.nspname,c.relname,pg_get_triggerdef(t.oid,true) "
+        "FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid "
+        "JOIN pg_namespace n ON n.oid=c.relnamespace WHERE "
+        + USER_SCHEMA
+        + " AND NOT t.tgisinternal ORDER BY n.nspname,c.relname,t.tgname"
+    ),
+    "types": (
+        """SELECT n.nspname,t.typname,t.typtype,
+            format_type(t.typbasetype,t.typtypmod),t.typnotnull,t.typdefault,
+            ARRAY(SELECT enumlabel FROM pg_enum WHERE enumtypid=t.oid ORDER BY enumsortorder),
+            ARRAY(SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE contypid=t.oid
+                  ORDER BY pg_get_constraintdef(oid))
+            FROM pg_type t JOIN pg_namespace n ON n.oid=t.typnamespace WHERE """
+        + USER_SCHEMA
+        + " AND t.typtype IN ('e','d') ORDER BY n.nspname,t.typname"
+    ),
+}
+_SEQUENCES = (
+    """SELECT n.nspname,c.relname,s.seqstart,s.seqincrement,s.seqmin,s.seqmax,
+            s.seqcache,s.seqcycle FROM pg_sequence s JOIN pg_class c ON c.oid=s.seqrelid
+            JOIN pg_namespace n ON n.oid=c.relnamespace WHERE """
+    + USER_SCHEMA
+    + " ORDER BY n.nspname,c.relname"
+)
+
+
+class _RowBudget:
+    """Giới hạn chung của một lần chụp, và hạn mức dòng được giữ lại để xem trước thay đổi."""
+
+    def __init__(self):
+        self.rows = self.bytes = 0
+        self.preview_rows_left = MAX_PREVIEW_SNAPSHOT_ROWS
+        self.preview_bytes_left = MAX_PREVIEW_SNAPSHOT_BYTES
+
+
+def _reject_temporary_tables(cur):
+    if cur.execute(
+        "SELECT EXISTS(SELECT 1 FROM pg_class WHERE relnamespace=pg_my_temp_schema())"
+    ).fetchone()[0]:
+        raise HTTPException(
+            400, "Chưa hỗ trợ tự chấm bảng tạm; hãy dùng bảng thường trong sandbox."
+        )
+
+
+def _scan_rows(cur, schema, name, budget: _RowBudget, keep_rows: bool):
+    """Dấu vân tay (sha256) từng dòng của bảng; giữ cả dòng khi còn hạn mức xem trước.
+
+    Trả về (fingerprints, rows) với rows = None nếu không giữ hoặc đã vượt hạn mức.
+    """
+    fingerprints = []
+    kept = [] if keep_rows else None
+    rows_at_start, bytes_at_start = budget.rows, budget.bytes
+    # A partitioned parent's rows are covered by its physical leaf tables.
+    cur.execute(
+        sql.SQL("SELECT * FROM ONLY {}.{}").format(sql.Identifier(schema), sql.Identifier(name))
+    )
+    while batch := cur.fetchmany(1000):
+        budget.rows += len(batch)
+        for row in batch:
+            encoded = _canonical_bytes(row)
+            budget.bytes += len(encoded)
+            fingerprints.append(hashlib.sha256(encoded).hexdigest())
+        if budget.rows > MAX_ROWS or budget.bytes > MAX_BYTES:
             raise HTTPException(
-                400, "Chưa hỗ trợ tự chấm bảng tạm; hãy dùng bảng thường trong sandbox."
+                400, "Dữ liệu vượt giới hạn chụp kết quả chấm (100.000 dòng / 32 MB)."
             )
+        if kept is not None:
+            if (
+                budget.rows - rows_at_start > budget.preview_rows_left
+                or budget.bytes - bytes_at_start > budget.preview_bytes_left
+            ):
+                kept = None
+            else:
+                kept.extend(batch)
+    if kept is not None:
+        budget.preview_rows_left -= len(kept)
+        budget.preview_bytes_left -= budget.bytes - bytes_at_start
+    return fingerprints, kept
+
+
+def _table_summary(schema, name, kind, columns, fingerprints):
+    return {
+        "schema": schema,
+        "name": name,
+        "kind": kind,
+        "columns": [{"name": c[0], "type": c[1], "nullable": not c[2]} for c in columns],
+        "rowCount": len(fingerprints),
+        "dataDigest": hashlib.sha256("".join(fingerprints).encode("ascii")).hexdigest(),
+    }
+
+
+def _sequences(cur):
+    sequences = []
+    for schema, name, *definition in cur.execute(_SEQUENCES).fetchall():
+        value = cur.execute(
+            sql.SQL("SELECT last_value,is_called FROM {}.{}").format(
+                sql.Identifier(schema), sql.Identifier(name)
+            )
+        ).fetchone()
+        sequences.append([schema, name, *definition, value])
+    return sequences
+
+
+def capture(connection, *, row_snapshots=None):
+    """Ignore OIDs, ownership, row order and storage layout; retain duplicate rows.
+
+    Trả về digest của toàn bộ cấu trúc + dữ liệu và bản tóm tắt từng bảng. Nếu truyền
+    row_snapshots (dict), các dòng của bảng thường được giữ lại (trong hạn mức) để so sánh.
+    """
+    with connection.cursor() as cur:
+        _reject_temporary_tables(cur)
         schemas = cur.execute(
             "SELECT nspname FROM pg_namespace n WHERE " + USER_SCHEMA + " ORDER BY nspname"
         ).fetchall()
-        tables = cur.execute(
-            "SELECT c.oid,n.nspname,c.relname,c.relkind,c.relpersistence,"
-            "pg_get_partkeydef(c.oid),pg_get_expr(c.relpartbound,c.oid) "
-            "FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace "
-            "WHERE " + USER_SCHEMA + " AND c.relkind IN ('r','p','v','m') "
-            "ORDER BY n.nspname,c.relname LIMIT 201"
-        ).fetchall()
+        tables = cur.execute(_TABLES).fetchall()
         if len(tables) > MAX_TABLES:
             raise HTTPException(400, "Database vượt 200 bảng/view, chưa thể chụp kết quả chấm.")
         keys = (
@@ -92,70 +220,25 @@ def capture(connection, *, row_snapshots=None):
             if row_snapshots is not None
             else {}
         )
-        preview_rows_left = MAX_PREVIEW_SNAPSHOT_ROWS
-        preview_bytes_left = MAX_PREVIEW_SNAPSHOT_BYTES
+        budget = _RowBudget()
         objects, summary = [], []
-        total_rows = total_bytes = 0
         for oid, schema, name, kind, persistence, partition_key, partition_bound in tables:
-            columns = cur.execute(
-                """SELECT a.attname,format_type(a.atttypid,a.atttypmod),
-                a.attnotnull,pg_get_expr(d.adbin,d.adrelid),a.attidentity,a.attgenerated
-                FROM pg_attribute a LEFT JOIN pg_attrdef d
-                ON d.adrelid=a.attrelid AND d.adnum=a.attnum
-                WHERE a.attrelid=%s AND a.attnum>0 AND NOT a.attisdropped ORDER BY a.attnum""",
-                (oid,),
-            ).fetchall()
-            constraints = cur.execute(
-                """SELECT contype,pg_get_constraintdef(oid)
-                FROM pg_constraint WHERE conrelid=%s ORDER BY contype,pg_get_constraintdef(oid)""",
-                (oid,),
-            ).fetchall()
+            columns = cur.execute(_COLUMNS, (oid,)).fetchall()
+            constraints = cur.execute(_CONSTRAINTS, (oid,)).fetchall()
             view = (
                 cur.execute("SELECT pg_get_viewdef(%s,true)", (oid,)).fetchone()[0]
                 if kind in ("v", "m")
                 else None
             )
-            fingerprints = []
-            captured_rows = [] if row_snapshots is not None and kind == "r" else None
-            rows_at_start, bytes_at_start = total_rows, total_bytes
+            fingerprints, kept = [], None
             if kind in ("r", "m"):
-                # A partitioned parent's rows are covered by its physical leaf tables.
-                cur.execute(
-                    sql.SQL("SELECT * FROM ONLY {}.{}").format(
-                        sql.Identifier(schema), sql.Identifier(name)
-                    )
-                )
-                while batch := cur.fetchmany(1000):
-                    total_rows += len(batch)
-                    for row in batch:
-                        encoded = json.dumps(
-                            canonical(row),
-                            ensure_ascii=False,
-                            sort_keys=True,
-                            separators=(",", ":"),
-                        ).encode()
-                        total_bytes += len(encoded)
-                        fingerprints.append(hashlib.sha256(encoded).hexdigest())
-                    if total_rows > MAX_ROWS or total_bytes > MAX_BYTES:
-                        raise HTTPException(
-                            400, "Dữ liệu vượt giới hạn chụp kết quả chấm (100.000 dòng / 32 MB)."
-                        )
-                    if captured_rows is not None:
-                        if (
-                            total_rows - rows_at_start > preview_rows_left
-                            or total_bytes - bytes_at_start > preview_bytes_left
-                        ):
-                            captured_rows = None
-                        else:
-                            captured_rows.extend(batch)
-            if row_snapshots is not None and captured_rows is not None:
+                keep_rows = row_snapshots is not None and kind == "r"
+                fingerprints, kept = _scan_rows(cur, schema, name, budget, keep_rows)
+            if kept is not None:
                 row_snapshots[schema, name] = TableRows(
-                    tuple(column[0] for column in columns), tuple(keys.get(oid, ())), captured_rows
+                    tuple(column[0] for column in columns), tuple(keys.get(oid, ())), kept
                 )
-                preview_rows_left -= len(captured_rows)
-                preview_bytes_left -= total_bytes - bytes_at_start
             fingerprints.sort()
-            data_digest = hashlib.sha256("".join(fingerprints).encode("ascii")).hexdigest()
             objects.append(
                 [
                     schema,
@@ -170,71 +253,12 @@ def capture(connection, *, row_snapshots=None):
                     fingerprints,
                 ]
             )
-            summary.append(
-                {
-                    "schema": schema,
-                    "name": name,
-                    "kind": kind,
-                    "columns": [
-                        {"name": c[0], "type": c[1], "nullable": not c[2]} for c in columns
-                    ],
-                    "rowCount": len(fingerprints),
-                    "dataDigest": data_digest,
-                }
-            )
-        indexes = cur.execute(
-            "SELECT n.nspname,c.relname,pg_get_indexdef(c.oid) "
-            "FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace "
-            "WHERE " + USER_SCHEMA + " AND c.relkind IN ('i','I') "
-            "ORDER BY n.nspname,c.relname"
-        ).fetchall()
-        routines = cur.execute(
-            "SELECT n.nspname,p.proname,pg_get_functiondef(p.oid) "
-            "FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace "
-            "WHERE " + USER_SCHEMA + " AND p.prokind IN ('f','p','w') "
-            "ORDER BY n.nspname,p.proname,pg_get_function_identity_arguments(p.oid)"
-        ).fetchall()
-        triggers = cur.execute(
-            "SELECT n.nspname,c.relname,pg_get_triggerdef(t.oid,true) "
-            "FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid "
-            "JOIN pg_namespace n ON n.oid=c.relnamespace WHERE "
-            + USER_SCHEMA
-            + " AND NOT t.tgisinternal ORDER BY n.nspname,c.relname,t.tgname"
-        ).fetchall()
-        types = cur.execute(
-            """SELECT n.nspname,t.typname,t.typtype,
-            format_type(t.typbasetype,t.typtypmod),t.typnotnull,t.typdefault,
-            ARRAY(SELECT enumlabel FROM pg_enum WHERE enumtypid=t.oid ORDER BY enumsortorder),
-            ARRAY(SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE contypid=t.oid
-                  ORDER BY pg_get_constraintdef(oid))
-            FROM pg_type t JOIN pg_namespace n ON n.oid=t.typnamespace WHERE """
-            + USER_SCHEMA
-            + " AND t.typtype IN ('e','d') ORDER BY n.nspname,t.typname"
-        ).fetchall()
-        sequences = []
-        for schema, name, start, increment, minimum, maximum, cache, cycle in cur.execute(
-            """SELECT n.nspname,c.relname,s.seqstart,s.seqincrement,s.seqmin,s.seqmax,
-            s.seqcache,s.seqcycle FROM pg_sequence s JOIN pg_class c ON c.oid=s.seqrelid
-            JOIN pg_namespace n ON n.oid=c.relnamespace WHERE """
-            + USER_SCHEMA
-            + " ORDER BY n.nspname,c.relname"
-        ).fetchall():
-            value = cur.execute(
-                sql.SQL("SELECT last_value,is_called FROM {}.{}").format(
-                    sql.Identifier(schema), sql.Identifier(name)
-                )
-            ).fetchone()
-            sequences.append(
-                [schema, name, start, increment, minimum, maximum, cache, cycle, value]
-            )
+            summary.append(_table_summary(schema, name, kind, columns, fingerprints))
         value = {
             "schemas": schemas,
             "objects": objects,
-            "indexes": indexes,
-            "routines": routines,
-            "triggers": triggers,
-            "types": types,
-            "sequences": sequences,
+            **{part: cur.execute(query).fetchall() for part, query in _CATALOG.items()},
+            "sequences": _sequences(cur),
         }
         return {"version": 1, "digest": digest(value), "tables": summary}
 

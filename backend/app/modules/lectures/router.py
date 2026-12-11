@@ -1,16 +1,15 @@
-from collections.abc import Callable
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy.exc import SQLAlchemyError
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.transactions import TransactionGuard
 from app.modules.lectures import service
-from app.modules.lectures.ai_quiz import router as ai_router
-from app.modules.lectures.drive import router as drive_router
-from app.modules.lectures.manage import router as manage_router
-from app.modules.lectures.revision_sessions import router as sessions_router
+from app.modules.lectures.routers.ai_quiz import router as ai_router
+from app.modules.lectures.routers.drive import router as drive_router
+from app.modules.lectures.routers.manage import router as manage_router
+from app.modules.lectures.routers.revision_sessions import router as sessions_router
 from app.modules.lectures.schemas import (
     ChapterDetail,
     ChapterQuiz,
@@ -22,17 +21,7 @@ router = APIRouter()
 Db = Annotated[Session, Depends(get_db)]
 
 
-def execute(db: Session, action: Callable):
-    try:
-        return action()
-    except HTTPException:
-        db.rollback()
-        raise
-    except SQLAlchemyError as exc:
-        db.rollback()
-        raise HTTPException(
-            503, "Không truy cập được database. Kiểm tra PostgreSQL và .env."
-        ) from exc
+execute = TransactionGuard("Không truy cập được database. Kiểm tra PostgreSQL và .env.")
 
 
 @router.get("", response_model=list[LectureOut])

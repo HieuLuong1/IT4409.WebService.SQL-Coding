@@ -64,9 +64,11 @@ Không lưu SQL khởi tạo vào note/description để thay thế quan hệ DB
 
 - `frontend/src/features/content`: danh sách DB, ngân hàng và form soạn câu hỏi dùng chung.
 - `frontend/src/features/databases/DatabaseInspector.tsx`: bảng/dữ liệu, SQL, dung lượng và danh sách câu hỏi của DB.
-- `frontend/src/features/rooms/RoomEditor.tsx`: metadata phòng và chọn DB.
-- `frontend/src/features/rooms/model.ts`: adapter API; payload lưu phòng không chứa câu hỏi.
-- `backend/app/modules/workspace/repository.py`: truy vấn SQL; `service.py`: nghiệp vụ; `router.py`: xác thực và sự kiện sau commit.
+- `frontend/src/features/rooms/RoomEditor.tsx`: modal metadata phòng và chọn DB; phần thân nằm trong `rooms/editor/` (`roomDraft.ts` logic thuần và validate, `useDatabaseTemplates.ts`, `questionSelection.tsx` hộp thoại câu tiên quyết, `RoomInfoStep.tsx`, `RoomDatabaseStep.tsx`, `DatabaseDetailModal.tsx`).
+- `frontend/src/features/content/DatabaseEditor.tsx`, `QuestionEditor.tsx`: form soạn DB và câu hỏi.
+- `frontend/src/features/practice/StudentWorkspace.tsx`: luồng làm bài; `AttemptPanels.tsx` (khối giao diện), `attemptScore.ts`, `executionReceipts.ts` (lưu biên nhận chạy SQL để nộp lại không phải chạy lại).
+- `frontend/src/features/workspace/`: domain dùng chung — `types.ts` (kiểu dữ liệu), `api.ts` (adapter API; payload lưu phòng không chứa câu hỏi), `helpers.ts`, `prerequisites.ts`, `realtime.ts`, `useWorkspace.ts`.
+- `backend/app/modules/workspace/repository/`: truy vấn SQL theo mảng (rooms, attempts, bank, databases, definitions, common); `services/` (rooms, attempts, bank, databases): nghiệp vụ; `router.py`: xác thực và sự kiện sau commit.
 - `POST /workspace/questions/preview`: chạy đáp án câu mới hoặc đang sửa, hỗ trợ các câu đứng trước.
 - `POST /workspace/questions`: tạo câu, bắt buộc `databaseId`. `PUT/DELETE /workspace/questions/{id}`: sửa/xóa.
 - `POST/PUT /workspace/rooms`: thông tin phòng và DB đã tồn tại; không nhận danh sách câu hỏi để ghi.

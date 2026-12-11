@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { Modal } from 'antd'
 import { Icon } from '@/components/queryx/Icon'
 import { DropdownSelect } from '@/components/queryx/DropdownSelect'
-import { apiError } from '@/features/rooms/model'
+import { apiError } from '@/api/errors'
 import { driveSource } from '@/features/review/pdf'
 import type {
   ManagedChapter,

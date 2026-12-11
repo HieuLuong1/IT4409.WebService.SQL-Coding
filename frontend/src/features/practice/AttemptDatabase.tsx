@@ -4,8 +4,9 @@ import { useId, useState } from 'react'
 import { DropdownSelect } from '@/components/queryx/DropdownSelect'
 import { Icon } from '@/components/queryx/Icon'
 import { SqlResult } from '@/features/databases/SqlResult'
-import { apiError, workspaceApi } from '@/features/rooms/model'
-import type { Attempt, DatabaseTableName } from '@/features/rooms/model'
+import { apiError } from '@/api/errors'
+import { workspaceApi } from '@/features/workspace/api'
+import type { Attempt, DatabaseTableName } from '@/features/workspace/types'
 
 function tableValue(table: DatabaseTableName) {
   return JSON.stringify([table.schema, table.name])

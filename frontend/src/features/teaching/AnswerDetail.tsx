@@ -1,6 +1,6 @@
 import { Alert, Empty, Modal, Tag } from 'antd'
-import type { Question, Submission } from '@/features/rooms/model'
-import { dateLabel } from '@/features/rooms/model'
+import type { Question, Submission } from '@/features/workspace/types'
+import { dateLabel } from '@/features/workspace/helpers'
 import { SqlResult } from '@/features/databases/SqlResult'
 import { ExpectedResult } from '@/features/databases/ExpectedResult'
 import { assessAnswer } from './grading'

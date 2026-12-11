@@ -3,7 +3,7 @@ import type {
   SqlResultData,
   SqlRowChanges,
   SqlTableCheck,
-} from '@/features/rooms/model'
+} from '@/features/workspace/types'
 
 function describeCheck(check: SqlTableCheck) {
   switch (check.kind) {
@@ -77,7 +77,9 @@ function RowChanges({ changes }: { changes: SqlRowChanges }) {
         </>
       )}
       {changes.rows.length < changes.count && (
-        <p className="qx-muted">Hiển thị {changes.rows.length}/{changes.count} thay đổi dòng.</p>
+        <p className="qx-muted">
+          Hiển thị {changes.rows.length}/{changes.count} thay đổi dòng.
+        </p>
       )}
     </>
   )
@@ -158,9 +160,11 @@ export function SqlResult({ result }: { result: SqlResultData | null }) {
                   {check.kind === 'columns' && (
                     <AddedColumns
                       names={check.columns}
-                      columns={result.databaseState?.tables.find(
-                        (table) => table.schema === check.schema && table.name === check.name,
-                      )?.columns}
+                      columns={
+                        result.databaseState?.tables.find(
+                          (table) => table.schema === check.schema && table.name === check.name,
+                        )?.columns
+                      }
                     />
                   )}
                 </li>
