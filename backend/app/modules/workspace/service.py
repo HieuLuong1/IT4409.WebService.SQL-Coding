@@ -213,10 +213,10 @@ def owned_question_database(db, question_id, actor_id):
     return owned_database(db, found[0]["database_id"], actor_id)
 
 
-def selected_exam_questions(db, database_id, ids, revisions):
+def selected_room_questions(db, database_id, ids, revisions):
     repo.lock_definition(db, database_id)
     if not ids:
-        raise HTTPException(400, "Chọn ít nhất một câu hỏi cho đề thi.")
+        raise HTTPException(400, "Chọn ít nhất một câu hỏi cho phòng.")
     questions = repo.bank_questions(db, database_id)
     nodes = dependencies.graph(questions)
     if any(i not in nodes or not nodes[i]["unlock"] for i in ids):
@@ -247,7 +247,6 @@ def selected_exam_questions(db, database_id, ids, revisions):
     selected.sort(key=lambda q: (q["question_order"], q["question_id"]))
     for q in selected:
         q["source_question_order"] = q["question_order"]
-    # Freeze the bank's fixed answer verbatim. Saving a room never runs SQL or changes its rubric.
     return selected
 
 
@@ -283,18 +282,16 @@ def save_room(db, data, room_id=None):
         database_id = selected.id
         if old_room is None or database_id != old_room["database_id"]:
             samples.ensure_room_template(stored["database_name"])
-    # Older clients omit questionIds; validate their full selection with the same dependency rules.
+    source_changed = old_room is not None and (
+        database_id != old_room["database_id"] or bool(data.duration) != bool(old_room["duration"])
+    )
+    # Older clients omit questionIds. Metadata-only updates must preserve an existing selection.
     if (
         data.questionIds is None
         and data.duration
         and database_id is not None
-        and (
-            old_room is None
-            or (
-                not used
-                and (selected_id != old_room["database_id"] or not repo.has_definition(db, room_id))
-            )
-        )
+        and not used
+        and (old_room is None or source_changed or not repo.has_definition(db, room_id))
     ):
         data.questionIds = [
             q["question_id"]
@@ -305,37 +302,26 @@ def save_room(db, data, room_id=None):
                 database=database_id,
             )
         ]
-    capture_selection = False
     selected_definition = None
     if data.questionIds is not None:
-        if not data.duration or database_id is None:
-            raise HTTPException(400, "Chọn câu hỏi áp dụng cho phòng thi có database.")
+        if database_id is None:
+            raise HTTPException(400, "Chọn database trước khi chọn câu hỏi cho phòng.")
         if used:
             existing = {q["question_id"] for q in repo.room_questions(db, room_id)}
             if set(data.questionIds) != existing:
                 raise HTTPException(409, "Phòng đã có lượt làm, không thể thay danh sách câu hỏi.")
         else:
-            selected_definition = selected_exam_questions(
+            selected_definition = selected_room_questions(
                 db, database_id, data.questionIds, data.questionRevisions
             )
-            capture_selection = True
-    if data.design and data.design.databaseSql:
-        raise HTTPException(400, "Quản lý SQL đầu vào trong mục DB & Câu hỏi.")
-    if (
-        old_room
-        and not used
-        and (capture_selection or database_id != old_room["database_id"] or not data.duration)
-    ):
+    if old_room and not used and (selected_definition is not None or source_changed):
         db.execute(text("DELETE FROM sql_question_in_rooms WHERE room_id=:id"), {"id": room_id})
     room_id = repo.save_room(db, data, room_id, database_id)
-    if capture_selection:
-        repo.freeze_definition(
-            db,
-            room_id,
-            database_id,
-            question_ids=data.questionIds,
-            question_snapshots=selected_definition,
-        )
+    if selected_definition is not None:
+        if data.duration:
+            repo.freeze_definition(db, room_id, database_id, question_snapshots=selected_definition)
+        else:
+            repo.save_practice_selection(db, room_id, data.questionIds)
     room = get_room(db, room_id)
     db.commit()
     return room
@@ -425,9 +411,20 @@ def join_room(db, room_id, data):
             available = [
                 q["question_id"] for q in repo.bank_questions(db, database_id) if q["unlock"]
             ]
-            definition = selected_exam_questions(db, database_id, available, None)
+            definition = selected_room_questions(db, database_id, available, None)
             repo.freeze_definition(db, room_id, database_id, question_snapshots=definition)
     question_set = [q for q in repo.room_questions(db, room_id) if q["unlock"]]
+    if not room["duration"]:
+        # A selected practice question can acquire a new prerequisite after the room was saved.
+        available_ids = {q["question_id"] for q in question_set}
+        if any(
+            parent not in available_ids
+            for q in question_set
+            for parent in dependencies.prerequisite_ids(q)
+        ):
+            raise HTTPException(
+                409, "Phòng luyện tập thiếu câu tiên quyết. Giảng viên cần kiểm tra lại bộ câu hỏi."
+            )
     if not question_set or any(
         not grading.valid_answer(q["expected_result"]) for q in question_set
     ):
@@ -871,7 +868,8 @@ def copy_question(db, question_id, room_id):
         raise HTTPException(409, "Phòng nhận chưa ghi nhận DB sử dụng. Hãy cấu hình DB trước.")
     if room["database_id"] != old["database_id"]:
         raise HTTPException(409, "Database của câu hỏi khác database phòng đang sử dụng.")
-    # The room already exposes the bank of its database. Do not duplicate shared questions.
+    if not repo.room_has_question(db, room_id, question_id):
+        raise HTTPException(409, "Câu hỏi chưa được chọn trong danh sách câu hỏi của phòng.")
     return get_room(db, room_id)
 
 

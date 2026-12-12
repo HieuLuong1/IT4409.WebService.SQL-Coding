@@ -82,7 +82,7 @@ SQL local dùng cùng cấu trúc mới trên main: sql_questions liên kết tr
 - Bấm **Thêm câu hỏi**, nhập nội dung, điểm, thứ tự, trạng thái mở/khóa và SQL đáp án. DB được cố định theo DB đang mở. Ngân hàng câu hỏi cũng có nút thêm và bộ lọc DB; khi tạo tại đây phải chọn DB trước.
 - **Chạy SQL và dùng kết quả làm đáp án** chạy trên bản sao tạm của DB mẫu, thực thi các đáp án đứng trước theo thứ tự để hỗ trợ bài CREATE/INSERT/SELECT nối tiếp. DB mẫu không bị thay đổi. Câu mới chỉ được lưu khi bấm **Lưu câu hỏi**.
 - Xem đáp án, chỉnh sửa và khóa/mở ngay trong danh sách. Có thể sửa câu đã dùng trong phòng thi vì phòng giữ bản riêng. Không còn nút Xóa: dùng Khóa/Mở khóa (`sql_questions.unlock`). Câu khóa vẫn hiện trong ngân hàng để chỉnh sửa/mở lại, nhưng không được đưa vào bản đề của lượt mới. Các lượt đã lưu đề không bị đổi trạng thái, nội dung hay thang điểm. Lượt cũ chưa có bản đề vẫn cần đối chiếu trước khi thay đổi ngân hàng.
-- Form phòng gồm thông tin phòng, chọn DB và tích chọn câu hỏi đang mở cho phòng thi. Không tạo DB, soạn hay chỉnh sửa câu hỏi tại phòng; liên kết Ngân hàng câu hỏi chuyển sang tab DB & Câu hỏi đã lọc đúng DB. Trong phòng chỉ xem đề/đáp án đã lưu. API gán câu (`/questions/{id}/use`) cũng từ chối nếu phòng thi đã cố định đề hoặc có lượt làm. Thêm/sửa câu hỏi chỉ cập nhật phòng chưa cố định đề và ngân hàng luyện tập hiện tại; không ghi đè đề đã giao của phòng thi.
+- Khi tạo phòng luyện tập hoặc phòng thi, chọn DB rồi tích các câu đang mở ở bước **Database**. Danh sách ban đầu chưa chọn câu nào. Có thể dùng **Chọn tất cả** để lấy toàn bộ câu đang mở. Để soạn hoặc sửa câu, vào **Ngân hàng câu hỏi** của DB.
 - Giữ nguyên schema chung: câu hỏi lưu trong `sql_questions.database_id`, metadata DB trong `practice_databases`; cấu trúc và dữ liệu bảng vẫn nằm ở PostgreSQL Docker. Không cần migration hoặc chạy SQL thiết lập lên Supabase.
 
 
@@ -98,8 +98,8 @@ SQL local dùng cùng cấu trúc mới trên main: sql_questions liên kết tr
 
 ## Bản đề bất biến cho từng lượt luyện tập
 
-- Cùng trường `origin_question`, phòng luyện tập lưu JSON định dạng `practice.question.v1`; khóa `attempts` chứa bản câu hỏi đầy đủ theo `attempt_id`. Không thêm bảng/cột, không phụ thuộc file lưu trữ ngoài DB. Thời điểm nhận đề là `practice_attempts.start_at`.
-- Bắt đầu lượt mới: lấy ngân hàng hiện tại dưới khóa DB, lưu bản đề cùng transaction tạo lượt, rồi clone sandbox. Lượt đang làm hoặc đã nộp không ghi đè; lượt mới của cùng sinh viên có thể nhận đề mới.
+- Phòng luyện tập dùng `sql_question_in_rooms.origin_question` với định dạng `practice.question.v1`. Câu được giảng viên chọn có `selected` bằng `true`. Trường `attempts` lưu bản câu hỏi đầy đủ theo `attempt_id`. Phòng cũ chưa có lựa chọn riêng vẫn dùng ngân hàng của DB.
+- Mỗi lượt mới nhận phiên bản hiện tại của các câu đã chọn còn mở. Thêm một câu vào ngân hàng không tự thêm câu đó vào phòng đã chọn đề. Hệ thống lưu bản đề cùng giao dịch tạo lượt, trước khi tạo sandbox. Các lượt trước giữ nguyên nội dung và điểm.
 - Khi ngân hàng thêm/sửa/khóa, câu đã dùng được giữ làm bản ghi liên kết. Các khóa JSON của lượt cũ vẫn giữ nguyên. Khóa chỉ loại câu khỏi đề của lượt mới, không ẩn khỏi ngân hàng.
 - API lượt làm trả `questions` và `definitionSaved`; sinh viên chỉ nhận đề bài/thang điểm, không nhận SQL đáp án hay kết quả chuẩn. API chi tiết phòng cho giảng viên nhận đề riêng của từng lượt trong `attempts[].questions` để xem lại bài.
 - Chạy SQL, lưu/nộp, chấm điểm, thống kê, lịch sử hoạt động và giao diện bài làm đều đọc đề theo lượt. Thang điểm của lượt trước không đổi khi ngân hàng hoặc lượt sau có số câu/điểm khác.
@@ -111,11 +111,11 @@ SQL local dùng cùng cấu trúc mới trên main: sql_questions liên kết tr
 `POST /api/v1/workspace/attempts/{attempt_id}/definition/confirm` chỉ dành cho giảng viên/admin. Sau khi người quản lý đối chiếu và đồng ý, endpoint chốt bộ câu hỏi/đáp án hiện tại cho lượt luyện tập chưa lưu đề. Bản được xác nhận có `_definitionSource=legacy_confirmed_current` và `_definitionConfirmedAt`, không được trình bày như bản đã chụp tại thời điểm bắt đầu. Không sửa SQL đã nộp, điểm, trạng thái hoặc thời gian lượt làm; không tự chấm lại. Gọi lại không ghi đè bản đã lưu. Từ đó việc sửa/xóa ngân hàng không ảnh hưởng bản này. Bộ đề rỗng hoặc thiếu đáp án hợp lệ vẫn không thể xác nhận.
 
 
-## Chọn câu cho từng phòng thi và xử lý thao tác đồng thời
+## Chọn câu cho phòng luyện tập và phòng thi
 
-- Bước Database của phòng thi chỉ hiện câu đang mở. Tích các câu cần dùng, xem số câu và tổng điểm; câu khóa không xuất hiện trong danh sách chọn mới. Phòng đã lưu đề chỉ hiển thị bản đã lưu, các checkbox và chọn DB bị khóa.
+- Khi đã gán DB, giảng viên cần chọn ít nhất một câu và đủ các câu tiên quyết. Giao diện hiển thị số câu đã chọn và tổng điểm. Giảng viên có thể đổi DB và danh sách câu hỏi trước lượt làm đầu tiên.
 - Frontend gửi `questionIds` và `questionRevisions` khi lưu phòng. Backend lấy nội dung/đáp án/điểm thật từ ngân hàng, không nhận bản câu hỏi do client tự tạo. Kiểm tra ID trùng, sai DB, câu bị khóa hoặc phiên bản đã đổi; lỗi không tạo phòng dở dang.
-- Backend chạy thử lần lượt đáp án của đúng tập câu đã chọn trên các bản sao tạm. Câu thiếu điều kiện/câu phụ thuộc hoặc không còn khớp kết quả chuẩn sẽ chặn lưu. DB gốc không bị chạy SQL kiểm tra.
+- Khi lưu phòng, backend kiểm tra quan hệ tiên quyết và đáp án đã lưu trong ngân hàng. Nếu thiếu câu tiên quyết, giảng viên cần bổ sung hoặc bỏ câu phụ thuộc.
 - Lưu phòng và bản đề trong cùng transaction, dùng khóa theo DB với các thao tác sửa/khóa ngân hàng. Hai giảng viên có thể chọn hai tập câu khác nhau từ cùng DB; lưu phòng không đổi trạng thái câu trong ngân hàng.
 - API ngân hàng trả `revision` được tính từ nội dung, đáp án, điểm, thứ tự và trạng thái. Giao diện gửi lại revision khi sửa hoặc khóa/mở; dữ liệu cũ bị từ chối HTTP 409, không ghi đè thay đổi của người khác. Các client cũ chưa gửi revision vẫn được hỗ trợ tương thích.
 
