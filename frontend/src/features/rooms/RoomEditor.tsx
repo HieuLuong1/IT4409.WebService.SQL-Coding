@@ -43,26 +43,27 @@ export function RoomEditor({
       modal.error({ centered: true, title: 'Không thể thực hiện thao tác', content }),
     [modal],
   )
-  const hasAttempts = (initial.attemptCount ?? initial.attempts?.length ?? 0) > 0
-  const databaseLocked = hasAttempts
-  const selectionLocked = Boolean(initial.duration && hasAttempts)
+  const isNewRoom = initial.id.startsWith('new-')
+  const selectionLocked = (initial.attemptCount ?? initial.attempts?.length ?? 0) > 0
   const scrollBody = useRef<HTMLDivElement>(null)
   const [draft, setDraft] = useState<Room>(() => ({
     ...structuredClone(initial),
     status: initial.configuredStatus ?? initial.status,
     startsAt: localDateTime(initial.startsAt),
     endsAt: localDateTime(initial.endsAt),
-    questionIds: initial.id.startsWith('new-') ? [] : initial.questions.map((q) => q.id),
+    questionIds: isNewRoom
+      ? []
+      : initial.questions.filter((q) => selectionLocked || q.unlock).map((q) => q.id),
     questionRevisions: Object.fromEntries(
       initial.questions.filter((q) => q.revision).map((q) => [q.id, q.revision!]),
     ),
   }))
   const [design, setDesign] = useState<RoomDesign>(() => structuredClone(initialDesign))
+  const useGeneratedCode = isNewRoom && design.mode === 'practice' && draft.visibility === 'public'
   const designPayload = (): RoomDesign => ({
     ...design,
     topic: draft.description,
-    questionCount:
-      design.mode === 'exam' ? (draft.questionIds?.length ?? 0) : draft.questions.length,
+    questionCount: draft.questionIds?.length ?? 0,
     databaseSql: {},
   })
   const [step, setStep] = useState(Math.min(initialStep, 1))
@@ -167,7 +168,7 @@ export function RoomEditor({
   const update = <K extends keyof Room>(key: K, value: Room[K]) =>
     setDraft((previous) => ({ ...previous, [key]: value }))
   async function selectDatabase(database: PracticeDatabase) {
-    if (databaseLocked) return
+    if (selectionLocked) return
     if (database.id === draft.databases[0]?.id) return
     setBusy(true)
     try {
@@ -339,7 +340,8 @@ export function RoomEditor({
   }
   function validate(target: number) {
     if (target === 0) {
-      if (!draft.name.trim() || !draft.code.trim()) return 'Hãy nhập tên và mã phòng.'
+      if (!draft.name.trim()) return 'Hãy nhập tên phòng.'
+      if (!useGeneratedCode && !draft.code.trim()) return 'Hãy nhập mã phòng.'
       if (design.mode === 'exam' && (!draft.startsAt || !draft.endsAt || !draft.duration))
         return 'Phòng thi cần giờ bắt đầu, giờ kết thúc và thời lượng làm bài.'
       if (!draft.description.trim()) return 'Hãy nhập chủ đề / kịch bản cho phòng.'
@@ -351,25 +353,24 @@ export function RoomEditor({
       if (draft.startsAt && draft.endsAt && draft.endsAt <= draft.startsAt)
         return 'Giờ kết thúc phải sau giờ bắt đầu.'
     }
-    if (target === 1 && design.mode === 'exam' && draft.databases.length) {
-      if (!draft.questionIds?.length) return 'Chọn ít nhất một câu hỏi cho đề thi.'
-      if (!selectionLocked && missing.length)
-        return 'Bộ đề thiếu câu tiên quyết. Hãy bổ sung hoặc bỏ câu phụ thuộc.'
-      if (!selectionLocked) {
-        const chosen = draft.questions.filter((q) => draft.questionIds?.includes(q.id))
-
-        if (chosen.length !== draft.questionIds.length)
-          return 'Có câu đã bị khóa hoặc không còn trong danh sách. Hãy chọn lại.'
-        if (
-          chosen.some(
-            (q) =>
-              q.revision &&
-              draft.questionRevisions?.[q.id] &&
-              q.revision !== draft.questionRevisions[q.id],
-          )
+    if (target === 1 && draft.databases.length && !selectionLocked) {
+      if (!draft.questionIds?.length)
+        return design.mode === 'exam'
+          ? 'Chọn ít nhất một câu hỏi cho đề thi.'
+          : 'Chọn ít nhất một câu hỏi cho phòng luyện tập.'
+      if (missing.length) return 'Bộ đề thiếu câu tiên quyết. Hãy bổ sung hoặc bỏ câu phụ thuộc.'
+      const chosen = draft.questions.filter((q) => draft.questionIds?.includes(q.id))
+      if (chosen.length !== draft.questionIds.length)
+        return 'Có câu đã bị khóa hoặc không còn trong danh sách. Hãy chọn lại.'
+      if (
+        chosen.some(
+          (q) =>
+            q.revision &&
+            draft.questionRevisions?.[q.id] &&
+            q.revision !== draft.questionRevisions[q.id],
         )
-          return 'Có câu đã được cập nhật. Hãy bỏ chọn rồi chọn lại câu đó.'
-      }
+      )
+        return 'Có câu đã được cập nhật. Hãy bỏ chọn rồi chọn lại câu đó.'
     }
     return ''
   }
@@ -385,7 +386,8 @@ export function RoomEditor({
     }
     setBusy(true)
     try {
-      if (await onSave(draft, designPayload())) onClose()
+      const room = useGeneratedCode ? { ...draft, code: initial.code } : draft
+      if (await onSave(room, designPayload())) onClose()
     } finally {
       setBusy(false)
     }
@@ -410,7 +412,7 @@ export function RoomEditor({
             </span>
             <div>
               <h2>
-                {initial.id.startsWith('new-') ? 'Tạo' : 'Chỉnh sửa'}{' '}
+                {isNewRoom ? 'Tạo' : 'Chỉnh sửa'}{' '}
                 {design.mode === 'exam'
                   ? 'phòng thi'
                   : design.mode === 'practice'
@@ -485,7 +487,7 @@ export function RoomEditor({
                     </p>
                   )}
                   <div className="qx-form-grid">
-                    <label>
+                    <label className={useGeneratedCode ? 'qx-field-full' : undefined}>
                       Tên phòng *
                       <input
                         value={draft.name}
@@ -493,14 +495,16 @@ export function RoomEditor({
                         onChange={(e) => update('name', e.target.value)}
                       />
                     </label>
-                    <label>
-                      {design.mode === 'exam' ? 'Mã vào phòng thi *' : 'Mã phòng *'}
-                      <input
-                        value={draft.code}
-                        maxLength={50}
-                        onChange={(e) => update('code', e.target.value)}
-                      />
-                    </label>
+                    {!useGeneratedCode && (
+                      <label>
+                        {design.mode === 'exam' ? 'Mã vào phòng thi *' : 'Mã phòng *'}
+                        <input
+                          value={draft.code}
+                          maxLength={50}
+                          onChange={(e) => update('code', e.target.value)}
+                        />
+                      </label>
+                    )}
                   </div>
                   <div className="qx-form-grid">
                     <label className="qx-field-full">
@@ -598,7 +602,7 @@ export function RoomEditor({
                   Database
                   <DropdownSelect
                     aria-label="Database"
-                    disabled={busy || databaseLocked}
+                    disabled={busy || selectionLocked}
                     value={draft.databases[0]?.id || ''}
                     onChange={(value) => {
                       const database = templates.find((d) => d.id === value)
@@ -621,7 +625,7 @@ export function RoomEditor({
                     ))}
                   </DropdownSelect>
                 </label>
-                {databaseLocked && (
+                {selectionLocked && (
                   <p className="qx-muted">
                     Phòng đã có lượt làm, không thể đổi database. Bạn vẫn có thể xem chi tiết.
                   </p>
@@ -635,10 +639,9 @@ export function RoomEditor({
                     {draft.databases[0].note && <p>{draft.databases[0].note}</p>}
                     <DatabaseCreator database={draft.databases[0]} />
                     <span className="room-database-count">
-                      {draft.questions.length} câu trong database
-                      {design.mode === 'exam'
-                        ? ` · ${draft.questionIds?.length ?? 0} câu đã chọn`
-                        : ''}
+                      {selectionLocked
+                        ? `${draft.questions.length} câu trong phòng`
+                        : `${draft.questions.length} câu trong database · ${draft.questionIds?.length ?? 0} câu đã chọn`}
                     </span>
                     <button
                       type="button"
@@ -652,8 +655,15 @@ export function RoomEditor({
                     </button>
                   </div>
                 )}
-                {draft.databases[0] && design.mode === 'exam' && (
-                  <section className="room-question-picker" aria-label="Chọn câu hỏi cho phòng thi">
+                {draft.databases[0] && (
+                  <section
+                    className="room-question-picker"
+                    aria-label={
+                      design.mode === 'exam'
+                        ? 'Chọn câu hỏi cho phòng thi'
+                        : 'Chọn câu hỏi cho phòng luyện tập'
+                    }
+                  >
                     <div className="qx-section-line">
                       <h3>{selectionLocked ? 'Đề đã lưu' : 'Chọn câu hỏi'}</h3>
                       <span>
@@ -666,7 +676,7 @@ export function RoomEditor({
                     </div>
                     {selectionLocked ? (
                       <p className="qx-muted">
-                        Phòng đã có lượt làm. Bộ đề được giữ nguyên để bảo toàn bài làm và điểm.
+                        Phòng đã có lượt làm, không thể thay đổi danh sách câu hỏi.
                       </p>
                     ) : (
                       <>
