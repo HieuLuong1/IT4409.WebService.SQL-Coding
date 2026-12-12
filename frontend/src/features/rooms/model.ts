@@ -253,7 +253,7 @@ export function blankRoom(): Room {
 }
 export function roomPayload(room: Room) {
   return {
-    ...(room.questionIds !== undefined && room.duration
+    ...(room.questionIds !== undefined && room.databases.length > 0
       ? {
           questionIds: room.questionIds.map(Number),
           ...(room.questionRevisions &&
