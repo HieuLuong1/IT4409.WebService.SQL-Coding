@@ -9,7 +9,7 @@ from app.modules.workspace.questions.content import unpack
 from app.modules.workspace.repository import bank as bank_repo
 from app.modules.workspace.repository import definitions as definition_repo
 from app.modules.workspace.repository import rooms as room_repo
-from app.modules.workspace.services.bank import selected_exam_questions
+from app.modules.workspace.services.bank import selected_room_questions
 from app.modules.workspace.services.common import (
     database_creator,
     database_record,
@@ -179,25 +179,29 @@ def _needs_default_selection(db, data, database_id, old_room, room_id, used):
     """Client cũ không gửi questionIds: phòng thi mới / đổi DB / chưa lưu đề lấy mọi câu đang mở."""
     if data.questionIds is not None or not data.duration or database_id is None:
         return False
+    if used:
+        return False
     if old_room is None:
         return True
     return not used and (
-        database_id != old_room["database_id"] or not definition_repo.has_definition(db, room_id)
+        database_id != old_room["database_id"]
+        or bool(data.duration) != bool(old_room["duration"])
+        or not definition_repo.has_definition(db, room_id)
     )
 
 
-def _exam_selection(db, data, database_id, room_id, used):
-    """Bộ đề phòng thi cần lưu (None nếu giữ nguyên). Phòng đã có lượt thì không đổi danh sách."""
+def _room_selection(db, data, database_id, room_id, used):
+    """Bộ câu hỏi của phòng cần lưu (None nếu giữ nguyên). Phòng đã có lượt thì không đổi danh sách."""
     if data.questionIds is None:
         return None
-    if not data.duration or database_id is None:
-        raise HTTPException(400, "Chọn câu hỏi áp dụng cho phòng thi có database.")
+    if database_id is None:
+        raise HTTPException(400, "Chọn database trước khi chọn câu hỏi cho phòng.")
     if used:
         existing = {q["question_id"] for q in definition_repo.room_questions(db, room_id)}
         if set(data.questionIds) != existing:
             raise HTTPException(409, "Phòng đã có lượt làm, không thể thay danh sách câu hỏi.")
         return None
-    return selected_exam_questions(db, database_id, data.questionIds, data.questionRevisions)
+    return selected_room_questions(db, database_id, data.questionIds, data.questionRevisions)
 
 
 def save_room(db, data, room_id=None):
@@ -214,18 +218,25 @@ def save_room(db, data, room_id=None):
     # Older clients omit questionIds; validate their full selection with the same dependency rules.
     if _needs_default_selection(db, data, database_id, old_room, room_id, used):
         data.questionIds = bank_repo.unlocked_question_ids(db, database_id)
-    definition = _exam_selection(db, data, database_id, room_id, used)
+    source_changed = old_room is not None and (
+        database_id != old_room["database_id"]
+        or bool(data.duration) != bool(old_room["duration"])
+    )
+    definition = _room_selection(db, data, database_id, room_id, used)
     if (
         old_room
         and not used
-        and (definition is not None or database_id != old_room["database_id"] or not data.duration)
+        and (definition is not None or source_changed)
     ):
         definition_repo.clear_room_questions(db, room_id)
     room_id = room_repo.save_room(db, data, room_id, database_id)
     if definition is not None:
-        definition_repo.freeze_definition(
-            db, room_id, database_id, question_ids=data.questionIds, question_snapshots=definition
-        )
+        if data.duration:
+            definition_repo.freeze_definition(
+                db, room_id, database_id, question_snapshots=definition
+            )
+        else:
+            definition_repo.save_practice_selection(db, room_id, data.questionIds)
     room = get_room(db, room_id)
     db.commit()
     return room
@@ -276,5 +287,6 @@ def copy_question(db, question_id, room_id):
         raise HTTPException(409, "Phòng nhận chưa ghi nhận DB sử dụng. Hãy cấu hình DB trước.")
     if room["database_id"] != old["database_id"]:
         raise HTTPException(409, "Database của câu hỏi khác database phòng đang sử dụng.")
-    # The room already exposes the bank of its database. Do not duplicate shared questions.
+    if not definition_repo.room_has_question(db, room_id, question_id):
+        raise HTTPException(409, "Câu hỏi chưa được chọn trong danh sách câu hỏi của phòng.")
     return get_room(db, room_id)

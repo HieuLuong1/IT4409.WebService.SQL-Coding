@@ -12,6 +12,8 @@ from app.modules.workspace.repository.common import (
     DEFINITION_PREFIX,
     HAS_ATTEMPT_DEFINITION,
     PRACTICE_PREFIX,
+    PRACTICE_TAG,
+    SELECTED_PRACTICE_PREFIX,
     QUESTION_SOURCE,
     ROOM_QUESTIONS,
 )
@@ -122,14 +124,13 @@ def freeze_practice_definition(db, attempt_id, room_id, database_id, *, confirme
                 CASE WHEN :confirmed_legacy THEN jsonb_build_object(
                     '_definitionSource','legacy_confirmed_current',
                     '_definitionConfirmedAt',clock_timestamp()) ELSE '{}'::jsonb END)::text || '}'
-        FROM """
-            + QUESTION_SOURCE
-            + """ q WHERE database_id=:database AND """
-            + ACTIVE_QUESTION
-            + " AND q.unlock IS TRUE"
-            + """
-        ON CONFLICT (question_id,room_id) DO UPDATE SET origin_question=:prefix ||
-            ((CASE WHEN starts_with(existing.origin_question,:prefix)
+        FROM ("""
+            + ROOM_QUESTIONS
+            + """) q WHERE q.assigned_room_id=:room AND q.unlock IS TRUE
+        ON CONFLICT (question_id,room_id) DO UPDATE SET origin_question=
+            CASE WHEN starts_with(existing.origin_question,:selected_prefix)
+                THEN :selected_prefix ELSE :prefix END ||
+            ((CASE WHEN starts_with(existing.origin_question,:tag)
                 THEN existing.origin_question::jsonb->'attempts' ELSE '{}'::jsonb END)
             || jsonb_build_object(CAST(:attempt AS text),
                 (excluded.origin_question::jsonb->'attempts')->CAST(:attempt AS text)))::text || '}'
@@ -139,8 +140,9 @@ def freeze_practice_definition(db, attempt_id, room_id, database_id, *, confirme
             "attempt": attempt_id,
             "confirmed_legacy": confirmed_legacy,
             "room": room_id,
-            "database": database_id,
+            "tag": PRACTICE_TAG,
             "prefix": PRACTICE_PREFIX,
+            "selected_prefix": SELECTED_PRACTICE_PREFIX,
         },
     )
 
@@ -178,3 +180,23 @@ def practice_question_used(db, question_id):
 
 def clear_room_questions(db, room_id):
     db.execute(text("DELETE FROM sql_question_in_rooms WHERE room_id=:id"), {"id": room_id})
+
+
+def save_practice_selection(db, room_id, question_ids):
+    db.execute(
+        text("""INSERT INTO sql_question_in_rooms(question_id,room_id,origin_question)
+        SELECT unnest(CAST(:ids AS integer[])),:room,:definition"""),
+        {"room": room_id, "ids": question_ids, "definition": SELECTED_PRACTICE_PREFIX + "{}}"},
+    )
+
+
+def room_has_question(db, room_id, question_id):
+    return bool(
+        rows(
+            db,
+            "SELECT 1 FROM (" + ROOM_QUESTIONS + ") q "
+            "WHERE assigned_room_id=:room AND question_id=:question",
+            room=room_id,
+            question=question_id,
+        )
+    )

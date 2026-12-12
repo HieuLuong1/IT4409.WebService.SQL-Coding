@@ -497,6 +497,47 @@ def test_selected_ddl_dml_chain_can_be_finished_and_counted(teacher_bank):
     assert statistics.json()["entries"][0]["scoreOutOf10"] == 10
 
 
+def test_practice_room_uses_only_selected_questions_across_attempts(teacher_bank):
+    client, _, database, qs = teacher_bank
+    practice = dict(duration=None, startsAt=None, endsAt=None)
+    for selection, status in [([], 400), ([qs[2]], 409)]:
+        payload = room_payload(database, selection, **practice)
+        assert client.post(f"{BASE}/rooms", json=payload).status_code == status
+
+    payload = room_payload(database, [qs[0]], **practice)
+    created = client.post(f"{BASE}/rooms", json=payload)
+    assert created.status_code == 201, created.text
+    assert [q["id"] for q in created.json()["questions"]] == [qs[0]["id"]]
+    url = f"{BASE}/rooms/{created.json()['id']}"
+    selected = room_payload(database, qs[1:3], code=payload["code"], **practice)
+    updated = client.put(url, json=selected)
+    assert updated.status_code == 200, updated.text
+    assert [q["order"] for q in updated.json()["questions"]] == [2, 3]
+
+    # Pausing/reopening sends only room metadata, without a new selection.
+    metadata = {k: v for k, v in payload.items() if k not in ("questionIds", "questionRevisions")}
+    for status in ("paused", "open"):
+        assert client.put(url, json={**metadata, "status": status}).status_code == 200
+    first = client.post(f"{url}/attempts", json={}, headers=auth(4))
+    assert first.status_code == 201, first.text
+    attempt = first.json()
+    assert attempt["definitionSaved"]
+    assert [q["order"] for q in attempt["questions"]] == [2, 3]
+    assert client.put(url, json=payload).status_code == 409
+    attempt_url = f"{BASE}/attempts/{attempt['id']}"
+    outside = {"questionId": int(qs[0]["id"]), "query": "SELECT 1"}
+    assert client.post(f"{attempt_url}/run", json=outside, headers=auth(4)).status_code == 400
+    assert client.post(f"{attempt_url}/finish", json={}, headers=auth(4)).status_code == 200
+
+    add_question(client, database, 6, "SELECT 6 AS n")
+    second = client.post(f"{url}/attempts", json={}, headers=auth(4))
+    assert second.status_code == 201, second.text
+    assert second.json()["id"] != attempt["id"]
+    assert [q["order"] for q in second.json()["questions"]] == [2, 3]
+    assert [q["order"] for q in client.get(url).json()["questions"]] == [2, 3]
+    assert client.get(attempt_url, headers=auth(4)).json()["questions"] == attempt["questions"]
+
+
 def test_practice_room_can_repeat_and_each_attempt_retains_its_definition(teacher_bank):
     client, db, database, qs = teacher_bank
     payload = room_payload(database, [], duration=None, startsAt=None, endsAt=None)

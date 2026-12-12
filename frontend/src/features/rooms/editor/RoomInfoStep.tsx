@@ -14,6 +14,7 @@ export function RoomInfoStep({
   draft,
   mode,
   createdAt,
+  useGeneratedCode,
   busy,
   update,
   onModeChange,
@@ -21,6 +22,7 @@ export function RoomInfoStep({
   draft: Room
   mode: RoomDesign['mode']
   createdAt?: string | null
+  useGeneratedCode: boolean
   busy: boolean
   update: UpdateRoom
   onModeChange: (mode: Exclude<RoomMode, 'unclassified'>) => void
@@ -54,7 +56,7 @@ export function RoomInfoStep({
           </p>
         )}
         <div className="qx-form-grid">
-          <label>
+          <label className={useGeneratedCode ? 'qx-field-full' : undefined}>
             Tên phòng *
             <input
               value={draft.name}
@@ -62,14 +64,16 @@ export function RoomInfoStep({
               onChange={(e) => update('name', e.target.value)}
             />
           </label>
-          <label>
-            {mode === 'exam' ? 'Mã vào phòng thi *' : 'Mã phòng *'}
-            <input
-              value={draft.code}
-              maxLength={50}
-              onChange={(e) => update('code', e.target.value)}
-            />
-          </label>
+          {!useGeneratedCode && (
+            <label>
+              {mode === 'exam' ? 'Mã vào phòng thi *' : 'Mã phòng *'}
+              <input
+                value={draft.code}
+                maxLength={50}
+                onChange={(e) => update('code', e.target.value)}
+              />
+            </label>
+          )}
         </div>
         <div className="qx-form-grid">
           <label className="qx-field-full">

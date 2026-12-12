@@ -5,6 +5,7 @@ from hashlib import sha256
 from fastapi import HTTPException
 
 from app.modules.workspace import timing
+from app.modules.workspace.questions import prerequisites
 from app.modules.workspace.grading import execution_storage, grader
 from app.modules.workspace.repository import attempts as attempt_repo
 from app.modules.workspace.repository import bank as bank_repo
@@ -13,7 +14,7 @@ from app.modules.workspace.repository import databases as database_repo
 from app.modules.workspace.repository import definitions as definition_repo
 from app.modules.workspace.repository import rooms as room_repo
 from app.modules.workspace.schemas import JoinInput
-from app.modules.workspace.services.bank import selected_exam_questions
+from app.modules.workspace.services.bank import selected_room_questions
 from app.modules.workspace.services.common import (
     ROOM_CLOSED_MESSAGE,
     database_record,
@@ -69,12 +70,17 @@ def _ensure_exam_definition(db, room_id, database_id):
             409, "Phòng thi cũ chưa lưu đủ đề và đáp án. Giảng viên cần xác nhận bộ đề."
         )
     available = [q["question_id"] for q in bank_repo.bank_questions(db, database_id) if q["unlock"]]
-    definition = selected_exam_questions(db, database_id, available, None)
+    definition = selected_room_questions(db, database_id, available, None)
     definition_repo.freeze_definition(db, room_id, database_id, question_snapshots=definition)
 
 
 def _gradable_questions(db, room_id):
     questions = [q for q in definition_repo.room_questions(db, room_id) if q["unlock"]]
+    room = room_record(db, room_id)
+    if not room["duration"]:
+        available_ids = {q["question_id"] for q in questions}
+        if any(parent not in available_ids for q in questions for parent in prerequisites.prerequisite_ids(q)):
+            raise HTTPException(409, "Phòng luyện tập thiếu câu tiên quyết. Giảng viên cần kiểm tra lại bộ câu hỏi.")
     if not questions or any(not grader.valid_answer(q["expected_result"]) for q in questions):
         raise HTTPException(
             409,
@@ -343,7 +349,12 @@ def confirm_practice_definition(db, attempt_id):
     definition_repo.lock_definition(db, attempt["database_id"])
     if not definition_repo.complete_attempt_definition(db, attempt_id):
         questions = definition_repo.room_questions(db, room["room_id"])
-        if not questions or any(not grader.valid_answer(q["expected_result"]) for q in questions):
+        room = room_record(db, room_id)
+    if not room["duration"]:
+        available_ids = {q["question_id"] for q in questions}
+        if any(parent not in available_ids for q in questions for parent in prerequisites.prerequisite_ids(q)):
+            raise HTTPException(409, "Phòng luyện tập thiếu câu tiên quyết. Giảng viên cần kiểm tra lại bộ câu hỏi.")
+    if not questions or any(not grader.valid_answer(q["expected_result"]) for q in questions):
             raise HTTPException(409, "Ngân hàng hiện tại chưa có đủ câu hỏi và đáp án để xác nhận.")
         definition_repo.freeze_practice_definition(
             db, attempt_id, room["room_id"], attempt["database_id"], confirmed_legacy=True

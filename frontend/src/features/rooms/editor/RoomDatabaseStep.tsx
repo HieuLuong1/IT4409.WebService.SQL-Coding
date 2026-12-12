@@ -2,14 +2,12 @@ import { DropdownSelect } from '@/components/queryx/DropdownSelect'
 import { Icon } from '@/components/queryx/Icon'
 import { DatabaseCreator } from '@/features/databases/DatabaseCreator'
 import { PrerequisiteBadges } from '@/features/rooms/PrerequisiteBadges'
-import type { RoomDesign } from '@/features/workspace/design'
 import { questionPrompt } from '@/features/workspace/prerequisites'
 import type { PracticeDatabase, Room } from '@/features/workspace/types'
 
-/** Bước 2: chọn database mẫu; với phòng thi thì chọn thêm bộ câu hỏi. */
+/** Bước 2: chọn database và bộ câu hỏi cho phòng. */
 export function RoomDatabaseStep({
   draft,
-  mode,
   templates,
   busy,
   databaseLocked,
@@ -19,7 +17,6 @@ export function RoomDatabaseStep({
   onRequestQuestions,
 }: {
   draft: Room
-  mode: RoomDesign['mode']
   templates: PracticeDatabase[]
   busy: boolean
   databaseLocked: boolean
@@ -63,15 +60,15 @@ export function RoomDatabaseStep({
           <DatabaseCreator database={database} />
           <span className="room-database-count">
             {draft.questions.length} câu trong database
-            {mode === 'exam' ? ` · ${draft.questionIds?.length ?? 0} câu đã chọn` : ''}
+            {` · ${draft.questionIds?.length ?? 0} câu đã chọn`}
           </span>
           <button type="button" className="qx-btn" onClick={() => onInspect(database)}>
             <Icon name="database" size={16} /> Xem chi tiết database
           </button>
         </div>
       )}
-      {database && mode === 'exam' && (
-        <ExamQuestionPicker
+      {database && (
+        <RoomQuestionPicker
           draft={draft}
           busy={busy}
           selectionLocked={selectionLocked}
@@ -82,7 +79,7 @@ export function RoomDatabaseStep({
   )
 }
 
-function ExamQuestionPicker({
+function RoomQuestionPicker({
   draft,
   busy,
   selectionLocked,
@@ -95,7 +92,7 @@ function ExamQuestionPicker({
 }) {
   const selected = draft.questionIds ?? []
   return (
-    <section className="room-question-picker" aria-label="Chọn câu hỏi cho phòng thi">
+    <section className="room-question-picker" aria-label="Chọn câu hỏi cho phòng">
       <div className="qx-section-line">
         <h3>{selectionLocked ? 'Đề đã lưu' : 'Chọn câu hỏi'}</h3>
         <span>

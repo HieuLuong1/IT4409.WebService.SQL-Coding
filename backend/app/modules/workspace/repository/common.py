@@ -22,6 +22,19 @@ ACTIVE_QUESTION = "COALESCE(q.expected_result->>'_queryx','') <> 'archived.quest
 DEFINITION_PREFIX = '{"_queryx":"exam.question.v1","question":'
 
 
+PRACTICE_TAG = '{"_queryx":"practice.question.v1",'
+
+PRACTICE_PREFIX = PRACTICE_TAG + '"attempts":'
+
+SELECTED_PRACTICE_PREFIX = PRACTICE_TAG + '"selected": true,"attempts":'
+
+PRACTICE_FILTER = f"""(
+    starts_with(f.origin_question, '{SELECTED_PRACTICE_PREFIX}')
+    OR NOT EXISTS (SELECT 1 FROM sql_question_in_rooms links
+        WHERE links.room_id=r.room_id
+        AND starts_with(links.origin_question, '{SELECTED_PRACTICE_PREFIX}'))
+)"""
+
 COMPLETE_DEFINITION = f"""
 EXISTS(SELECT 1 FROM sql_question_in_rooms f WHERE f.room_id=r.room_id)
 AND NOT EXISTS(SELECT 1 FROM sql_question_in_rooms f WHERE f.room_id=r.room_id
@@ -59,7 +72,7 @@ def definition_field(field, cast, *, legacy_content=False):
             f"ELSE to_jsonb(q.{field}) END AS {field}"
         )
     legacy = (
-        "WHEN f.origin_question IS NOT NULL THEN f.origin_question "
+        "WHEN r.duration>0 AND f.origin_question IS NOT NULL THEN f.origin_question "
         if legacy_content and field == "content"
         else ""
     )
@@ -78,25 +91,24 @@ ROOM_QUESTIONS = (
     )
     + f""" FROM practice_rooms r JOIN {QUESTION_SOURCE} q ON q.database_id=r.database_id
     LEFT JOIN sql_question_in_rooms f ON f.room_id=r.room_id AND f.question_id=q.question_id
-        AND COALESCE(r.duration,0)>0
     LEFT JOIN LATERAL (
-        SELECT CASE WHEN starts_with(f.origin_question, '{DEFINITION_PREFIX}')
+        SELECT CASE WHEN r.duration>0 AND starts_with(f.origin_question, '{DEFINITION_PREFIX}')
             THEN f.origin_question::jsonb->'question' END AS definition
     ) saved ON true
-    WHERE ((COALESCE(r.duration,0)=0
-       OR NOT EXISTS(SELECT 1 FROM sql_question_in_rooms links WHERE links.room_id=r.room_id))
-       AND ({ACTIVE_QUESTION}))
-       OR (COALESCE(r.duration,0)>0 AND f.question_id IS NOT NULL)
+    WHERE CASE WHEN r.duration>0 THEN
+        f.question_id IS NOT NULL OR (({ACTIVE_QUESTION}) AND NOT EXISTS(
+            SELECT 1 FROM sql_question_in_rooms links WHERE links.room_id=r.room_id))
+    ELSE ({ACTIVE_QUESTION}) AND {PRACTICE_FILTER} END
     """
 )
 
 
-PRACTICE_PREFIX = '{"_queryx":"practice.question.v1","attempts":'
+
 
 
 HAS_ATTEMPT_DEFINITION = f"""EXISTS(
     SELECT 1 FROM sql_question_in_rooms link WHERE link.room_id=a.room_id
-    AND CASE WHEN starts_with(link.origin_question,'{PRACTICE_PREFIX}')
+    AND CASE WHEN starts_with(link.origin_question,'{PRACTICE_TAG}')
         THEN (link.origin_question::jsonb->'attempts') ? a.attempt_id::text ELSE false END)"""
 
 
@@ -112,10 +124,11 @@ ATTEMPT_QUESTIONS = (
     JOIN {QUESTION_SOURCE} q ON q.database_id=a.database_id
     LEFT JOIN sql_question_in_rooms f ON f.room_id=a.room_id AND f.question_id=q.question_id
     LEFT JOIN LATERAL (
-        SELECT CASE WHEN starts_with(f.origin_question,'{PRACTICE_PREFIX}')
+        SELECT CASE WHEN starts_with(f.origin_question,'{PRACTICE_TAG}')
             THEN f.origin_question::jsonb->'attempts'->a.attempt_id::text END AS definition
     ) saved ON true WHERE COALESCE(r.duration,0)=0 AND
-    (saved.definition IS NOT NULL OR (NOT ({HAS_ATTEMPT_DEFINITION}) AND ({ACTIVE_QUESTION})))
+    (saved.definition IS NOT NULL OR
+        (NOT ({HAS_ATTEMPT_DEFINITION}) AND ({ACTIVE_QUESTION}) AND {PRACTICE_FILTER}))
     """
 )
 

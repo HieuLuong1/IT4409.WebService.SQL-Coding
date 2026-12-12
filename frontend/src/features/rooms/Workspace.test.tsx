@@ -235,7 +235,7 @@ describe('QueryX PostgreSQL integration', () => {
     )
   })
 
-  it('tạo phòng chỉ chọn database, không soạn câu hỏi hoặc tạo DB tại phòng', async () => {
+  it('tạo phòng luyện tập bằng cách chọn database và câu hỏi có sẵn', async () => {
     renderWorkspace()
     await screen.findByRole('link', { name: 'Phòng PostgreSQL' })
     fireEvent.click(screen.getByRole('button', { name: 'Tạo phòng mới' }))
@@ -277,10 +277,14 @@ describe('QueryX PostgreSQL integration', () => {
 
     expect(within(dialog).queryByRole('button', { name: 'Thêm câu hỏi' })).not.toBeInTheDocument()
     expect(within(dialog).queryByRole('button', { name: 'Tạo DB mẫu mới' })).not.toBeInTheDocument()
+    const choice = within(dialog).getByRole('checkbox', { name: /Chọn câu 1/ })
+    expect(choice).not.toBeChecked()
+    fireEvent.click(choice)
     fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu phòng' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     const saved = vi.mocked(workspaceApi.save).mock.calls[0][0]
     expect(saved.databases[0].databaseName).toBe('ecommerce_exam')
+    expect(roomPayload(saved)).toMatchObject({ questionIds: [1], duration: null })
     expect(roomPayload(saved)).not.toHaveProperty('questions')
     expect(vi.mocked(workspaceApi.save).mock.calls[0][1]!.databaseSql).toEqual({})
     expect(workspaceApi.saveQuestion).not.toHaveBeenCalled()
@@ -647,6 +651,7 @@ describe('QueryX PostgreSQL integration', () => {
     fireEvent.mouseDown(within(dialog).getByRole('combobox', { name: 'Database' }))
     fireEvent.click(await screen.findByRole('option', { name: 'new_library' }))
     await within(dialog).findByText(/^1 câu trong database/)
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /Chọn câu 1/ }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Quay lại' }))
     expect(within(dialog).getByLabelText(/Tên phòng/)).toHaveValue('Phòng đang soạn')
     expect(within(dialog).getByLabelText(/Mã phòng/)).toHaveValue('DRAFT-01')
@@ -660,6 +665,7 @@ describe('QueryX PostgreSQL integration', () => {
           code: 'DRAFT-01',
           description: 'Nội dung chưa lưu',
           databases: [addedDatabase],
+          questionIds: ['8'],
           questions: [addedQuestion],
         }),
         expect.anything(),

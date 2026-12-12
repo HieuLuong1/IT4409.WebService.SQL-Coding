@@ -1,6 +1,16 @@
 import type { Question, Room } from './types'
 
-export const uid = () => `new-${crypto.randomUUID()}`
+function randomUuid(): string {
+  if (typeof globalThis.crypto.randomUUID === 'function') return globalThis.crypto.randomUUID()
+  // HTTP LAN does not expose randomUUID; getRandomValues remains available.
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16))
+  bytes[6] = (bytes[6] & 0x0f) | 0x40
+  bytes[8] = (bytes[8] & 0x3f) | 0x80
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+}
+
+export const uid = () => `new-${randomUuid()}`
 export const statusLabels: Record<string, string> = {
   open: 'Đang mở',
   paused: 'Tạm dừng',
@@ -34,7 +44,7 @@ export function blankQuestion(order: number): Question {
 export function blankRoom(): Room {
   return {
     id: uid(),
-    code: `QX-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
+    code: `QX-${randomUuid().slice(0, 8).toUpperCase()}`,
     name: '',
     description: '',
     visibility: 'private',
@@ -51,7 +61,7 @@ export function blankRoom(): Room {
 }
 export function roomPayload(room: Room) {
   return {
-    ...(room.questionIds !== undefined && room.duration
+    ...(room.questionIds !== undefined && room.databases.length > 0
       ? {
           questionIds: room.questionIds.map(Number),
           ...(room.questionRevisions &&

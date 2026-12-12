@@ -22,7 +22,11 @@ export function initialRoomDraft(initial: Room): Room {
     status: initial.configuredStatus ?? initial.status,
     startsAt: localDateTime(initial.startsAt),
     endsAt: localDateTime(initial.endsAt),
-    questionIds: initial.id.startsWith('new-') ? [] : initial.questions.map((q) => q.id),
+    questionIds: initial.id.startsWith('new-')
+      ? []
+      : initial.questions
+          .filter((q) => (initial.attemptCount ?? initial.attempts?.length ?? 0) > 0 || q.unlock)
+          .map((q) => q.id),
     questionRevisions: Object.fromEntries(
       initial.questions.filter((q) => q.revision).map((q) => [q.id, q.revision!]),
     ),
@@ -70,8 +74,7 @@ export function designPayload(design: RoomDesign, draft: Room): RoomDesign {
   return {
     ...design,
     topic: draft.description,
-    questionCount:
-      design.mode === 'exam' ? (draft.questionIds?.length ?? 0) : draft.questions.length,
+    questionCount: draft.questionIds?.length ?? 0,
     databaseSql: {},
   }
 }
@@ -84,7 +87,10 @@ export function validateRoomStep(
   { selectionLocked, missing }: { selectionLocked: boolean; missing: string[] },
 ) {
   if (target === 0) {
-    if (!draft.name.trim() || !draft.code.trim()) return 'Hãy nhập tên và mã phòng.'
+    const useGeneratedCode =
+      draft.id.startsWith('new-') && design.mode === 'practice' && draft.visibility === 'public'
+    if (!draft.name.trim()) return 'Hãy nhập tên phòng.'
+    if (!useGeneratedCode && !draft.code.trim()) return 'Hãy nhập mã phòng.'
     if (design.mode === 'exam' && (!draft.startsAt || !draft.endsAt || !draft.duration))
       return 'Phòng thi cần giờ bắt đầu, giờ kết thúc và thời lượng làm bài.'
     if (!draft.description.trim()) return 'Hãy nhập chủ đề / kịch bản cho phòng.'
@@ -96,9 +102,11 @@ export function validateRoomStep(
     if (draft.startsAt && draft.endsAt && draft.endsAt <= draft.startsAt)
       return 'Giờ kết thúc phải sau giờ bắt đầu.'
   }
-  if (target === 1 && design.mode === 'exam' && draft.databases.length) {
-    if (!draft.questionIds?.length) return 'Chọn ít nhất một câu hỏi cho đề thi.'
-    if (selectionLocked) return ''
+  if (target === 1 && draft.databases.length && !selectionLocked) {
+    if (!draft.questionIds?.length)
+      return design.mode === 'exam'
+        ? 'Chọn ít nhất một câu hỏi cho đề thi.'
+        : 'Chọn ít nhất một câu hỏi cho phòng luyện tập.'
     if (missing.length) return 'Bộ đề thiếu câu tiên quyết. Hãy bổ sung hoặc bỏ câu phụ thuộc.'
     const chosen = draft.questions.filter((q) => draft.questionIds?.includes(q.id))
     if (chosen.length !== draft.questionIds.length)

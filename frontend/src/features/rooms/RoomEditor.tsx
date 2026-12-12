@@ -29,7 +29,7 @@ const MODE_TITLES: Record<RoomMode, string> = {
   unclassified: 'phòng thực hành',
 }
 
-/** Modal tạo / sửa phòng: bước thông tin rồi bước database (và bộ đề nếu là phòng thi). */
+/** Modal tạo / sửa phòng: bước thông tin rồi bước database và chọn câu hỏi. */
 export function RoomEditor({
   initial,
   initialStep = 0,
@@ -49,12 +49,14 @@ export function RoomEditor({
       modal.error({ centered: true, title: 'Không thể thực hiện thao tác', content }),
     [modal],
   )
+  const isNewRoom = initial.id.startsWith('new-')
   const hasAttempts = (initial.attemptCount ?? initial.attempts?.length ?? 0) > 0
   const databaseLocked = hasAttempts
-  const selectionLocked = Boolean(initial.duration && hasAttempts)
+  const selectionLocked = hasAttempts
   const scrollBody = useRef<HTMLDivElement>(null)
   const [draft, setDraft] = useState<Room>(() => initialRoomDraft(initial))
   const [design, setDesign] = useState<RoomDesign>(() => structuredClone(initialDesign))
+  const useGeneratedCode = isNewRoom && design.mode === 'practice' && draft.visibility === 'public'
   const [step, setStep] = useState<RoomStep>(initialStep >= 1 ? 1 : 0)
   const [busy, setBusy] = useState(false)
   const [inspecting, setInspecting] = useState<PracticeDatabase | null>(null)
@@ -78,8 +80,9 @@ export function RoomEditor({
       setDraft((previous) => ({ ...previous, duration: null, startsAt: null, endsAt: null }))
   }
   async function selectDatabase(database: PracticeDatabase | null) {
+    if (databaseLocked) return
     if (!database) return setDraft((previous) => withDatabase(previous, null))
-    if (databaseLocked || database.id === draft.databases[0]?.id) return
+    if (database.id === draft.databases[0]?.id) return
     setBusy(true)
     try {
       const questions = (await workspaceApi.questions(database.id, true)).filter(
@@ -114,7 +117,8 @@ export function RoomEditor({
     }
     setBusy(true)
     try {
-      if (await onSave(draft, designPayload(design, draft))) onClose()
+      const room = useGeneratedCode ? { ...draft, code: initial.code } : draft
+      if (await onSave(room, designPayload(design, draft))) onClose()
     } finally {
       setBusy(false)
     }
@@ -177,6 +181,7 @@ export function RoomEditor({
                 draft={draft}
                 mode={design.mode}
                 createdAt={initial.createdAt}
+                useGeneratedCode={useGeneratedCode}
                 busy={busy}
                 update={update}
                 onModeChange={changeMode}
@@ -185,7 +190,6 @@ export function RoomEditor({
             {step === 1 && (
               <RoomDatabaseStep
                 draft={draft}
-                mode={design.mode}
                 templates={templates}
                 busy={busy}
                 databaseLocked={databaseLocked}

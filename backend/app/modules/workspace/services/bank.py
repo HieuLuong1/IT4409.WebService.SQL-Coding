@@ -14,10 +14,10 @@ from app.modules.workspace.services.common import (
 from app.sandbox import runner
 
 
-def selected_exam_questions(db, database_id, ids, revisions):
+def selected_room_questions(db, database_id, ids, revisions):
     definition_repo.lock_definition(db, database_id)
     if not ids:
-        raise HTTPException(400, "Chọn ít nhất một câu hỏi cho đề thi.")
+        raise HTTPException(400, "Chọn ít nhất một câu hỏi cho phòng.")
     questions = bank_repo.bank_questions(db, database_id)
     nodes = prerequisites.graph(questions)
     if any(i not in nodes or not nodes[i]["unlock"] for i in ids):
