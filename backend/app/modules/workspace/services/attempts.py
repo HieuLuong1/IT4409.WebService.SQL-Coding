@@ -22,7 +22,7 @@ from app.modules.workspace.services.common import (
     serialize_question,
 )
 from app.modules.workspace.timing import serialize_dates
-from app.sandbox import catalog, runner, samples
+from app.sandbox import catalog, result_pages, runner, samples
 
 
 def join_by_code(db, code, user_id):
@@ -261,6 +261,7 @@ def run_attempt(db, attempt_id, data):
         detail = exc.detail
         error = str(detail.get("message", detail) if isinstance(detail, dict) else detail)
         result = dict(columns=[], rows=[], truncated=False, executionCode=-1, message=error)
+    result_pages.assign_student(result, a["user_id"])
     return {
         **result,
         "executionError": error,
@@ -349,12 +350,7 @@ def confirm_practice_definition(db, attempt_id):
     definition_repo.lock_definition(db, attempt["database_id"])
     if not definition_repo.complete_attempt_definition(db, attempt_id):
         questions = definition_repo.room_questions(db, room["room_id"])
-        room = room_record(db, room_id)
-    if not room["duration"]:
-        available_ids = {q["question_id"] for q in questions}
-        if any(parent not in available_ids for q in questions for parent in prerequisites.prerequisite_ids(q)):
-            raise HTTPException(409, "Phòng luyện tập thiếu câu tiên quyết. Giảng viên cần kiểm tra lại bộ câu hỏi.")
-    if not questions or any(not grader.valid_answer(q["expected_result"]) for q in questions):
+        if not questions or any(not grader.valid_answer(q["expected_result"]) for q in questions):
             raise HTTPException(409, "Ngân hàng hiện tại chưa có đủ câu hỏi và đáp án để xác nhận.")
         definition_repo.freeze_practice_definition(
             db, attempt_id, room["room_id"], attempt["database_id"], confirmed_legacy=True

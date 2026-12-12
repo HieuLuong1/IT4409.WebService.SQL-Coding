@@ -1,3 +1,6 @@
+import { useEffect, useRef, useState } from 'react'
+import { apiClient } from '@/api/client'
+import { apiError } from '@/api/errors'
 import type {
   DatabaseState,
   SqlResultData,
@@ -135,7 +138,7 @@ export function SqlResult({ result }: { result: SqlResultData | null }) {
           : result.columns.length
             ? ` ${totalRows} dòng`
             : ''}
-        {result.truncated || totalRows > 10 ? ' (chỉ hiển thị 10 dòng đầu)' : ''}
+        {result.truncated ? ' (kết quả đã bị giới hạn)' : ''}
       </p>
       {result.databaseState && result.comparison !== 'table' && (
         <section className="db-effect-result" aria-label="Trạng thái database sau thực thi">
@@ -196,27 +199,109 @@ export function SqlResult({ result }: { result: SqlResultData | null }) {
         </section>
       )}
       {result.columns.length > 0 && (
+        <ResultRows
+          key={result.rowDataId ?? JSON.stringify([result.columns, result.rows])}
+          result={result}
+        />
+      )}
+    </div>
+  )
+}
+
+/** Paging reads captured rows; it must never execute a mutating statement again. */
+function ResultRows({ result }: { result: SqlResultData }) {
+  const [page, setPage] = useState({ offset: 0, rows: result.rows.slice(0, 10) })
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const request = useRef<AbortController | null>(null)
+  useEffect(() => () => request.current?.abort(), [])
+  const total = result.rowCount ?? result.rows.length
+  const available = result.rowDataId ? total : result.rows.length
+  // Table-data viewers already have server pagination outside this component.
+  const external = 'offset' in result
+  async function move(offset: number) {
+    if (busy) return
+    setError('')
+    if (!result.rowDataId) {
+      setPage({ offset, rows: result.rows.slice(offset, offset + 10) })
+      return
+    }
+    request.current?.abort()
+    const controller = new AbortController()
+    request.current = controller
+    setBusy(true)
+    try {
+      const { data } = await apiClient.get<{ rows: unknown[][] }>(
+        `/workspace/result-rows/${result.rowDataId}`,
+        { params: { offset, limit: 10 }, signal: controller.signal },
+      )
+      if (!controller.signal.aborted) setPage({ offset, rows: data.rows })
+    } catch (e) {
+      if (!controller.signal.aborted) setError(apiError(e))
+    } finally {
+      if (!controller.signal.aborted) setBusy(false)
+    }
+  }
+  return (
+    <>
+      <div className="qx-table-scroll" aria-busy={busy}>
         <table className="qx-table">
           <thead>
             <tr>
-              {result.columns.map((c, i) => (
-                <th key={i}>{c}</th>
+              {result.columns.map((column, i) => (
+                <th key={i}>{column}</th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {preview.map((row, i) => (
-              <tr key={i}>
-                {row.map((v, j) => (
+            {page.rows.map((row, i) => (
+              <tr key={page.offset + i}>
+                {row.map((value, j) => (
                   <td key={j}>
-                    {v === null ? 'NULL' : typeof v === 'object' ? JSON.stringify(v) : String(v)}
+                    {value === null
+                      ? 'NULL'
+                      : typeof value === 'object'
+                        ? JSON.stringify(value)
+                        : String(value)}
                   </td>
                 ))}
               </tr>
             ))}
           </tbody>
         </table>
+      </div>
+      {!external && total > 10 && (
+        <nav className="sql-result-pagination" aria-label="Phân trang kết quả">
+          <span>
+            {page.rows.length ? page.offset + 1 : 0}–{page.offset + page.rows.length}/
+            {total.toLocaleString('vi-VN')}
+          </span>
+          <div>
+            <button
+              type="button"
+              className="qx-btn"
+              disabled={busy || page.offset === 0}
+              onClick={() => void move(Math.max(0, page.offset - 10))}
+            >
+              Trước
+            </button>
+            <button
+              type="button"
+              className="qx-btn"
+              disabled={busy || page.offset + page.rows.length >= available}
+              onClick={() => void move(page.offset + 10)}
+            >
+              {busy ? 'Đang tải…' : 'Tiếp'}
+            </button>
+          </div>
+        </nav>
       )}
-    </div>
+      {!external && !result.rowDataId && total > result.rows.length && (
+        <p className="qx-muted">
+          Kết quả cũ chỉ lưu {result.rows.length} dòng đầu; chưa có dữ liệu các trang tiếp theo.
+        </p>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </>
   )
 }

@@ -1,0 +1,179 @@
+[
+  {
+    "order": 1,
+    "points": 0.5,
+    "content": "Liệt kê product_id, product_name, price của tất cả sản phẩm; sắp xếp product_id tăng dần.",
+    "sql": "SELECT product_id, product_name, price FROM products ORDER BY product_id",
+    "prerequisiteOrders": []
+  },
+  {
+    "order": 2,
+    "points": 0.5,
+    "content": "Liệt kê customer_id, customer_name, city của tất cả khách hàng có customer_id < 1000; sắp xếp customer_id tăng dần.",
+    "sql": "SELECT customer_id, customer_name, city FROM customers WHERE customer_id < 1000 ORDER BY customer_id",
+    "prerequisiteOrders": []
+  },
+  {
+    "order": 3,
+    "points": 0.5,
+    "content": "Thêm khách hàng customer_id=9001, customer_name='Nguyễn An', city='Hà Nội'. Không thay đổi dòng khác. Chỉ INSERT thành công một lần.",
+    "sql": "INSERT INTO customers(customer_id,customer_name,city) VALUES (9001,'Nguyễn An','Hà Nội')",
+    "prerequisiteOrders": []
+  },
+  {
+    "order": 4,
+    "points": 0.5,
+    "content": "Liệt kê customer_id, customer_name, city của khách hàng 9001.",
+    "sql": "SELECT customer_id, customer_name, city FROM customers WHERE customer_id=9001",
+    "prerequisiteOrders": [
+      3
+    ]
+  },
+  {
+    "order": 5,
+    "points": 0.5,
+    "content": "Thêm đơn order_id=9001 cho khách hàng 9001, sản phẩm 1, quantity=2, status='draft', discount_amount=0. Không thay đổi dòng khác. Chỉ INSERT thành công một lần.",
+    "sql": "INSERT INTO orders(order_id,customer_id,product_id,quantity,status,discount_amount) VALUES (9001,9001,1,2,'draft',0)",
+    "prerequisiteOrders": [
+      3
+    ]
+  },
+  {
+    "order": 6,
+    "points": 0.5,
+    "content": "Xem đơn 9001 gồm order_id, customer_name, product_name, quantity, status; nối orders với customers và products.",
+    "sql": "SELECT o.order_id,c.customer_name,p.product_name,o.quantity,o.status FROM orders o JOIN customers c USING(customer_id) JOIN products p USING(product_id) WHERE o.order_id=9001",
+    "prerequisiteOrders": [
+      5
+    ]
+  },
+  {
+    "order": 7,
+    "points": 0.5,
+    "content": "Đổi đơn 9001 thành quantity=3 và status='confirmed'. Không sửa dòng khác. Trả về order_id, quantity, status bằng RETURNING.",
+    "sql": "UPDATE orders SET quantity=3,status='confirmed' WHERE order_id=9001 RETURNING order_id,quantity,status",
+    "prerequisiteOrders": [
+      5
+    ]
+  },
+  {
+    "order": 8,
+    "points": 0.5,
+    "content": "Tính số đơn confirmed của khách hàng 9001, trả một dòng gồm customer_id và confirmed_count. GROUP BY customer_id.",
+    "sql": "SELECT customer_id,count(*) AS confirmed_count FROM orders WHERE customer_id=9001 AND status='confirmed' GROUP BY customer_id",
+    "prerequisiteOrders": [
+      7
+    ]
+  },
+  {
+    "order": 9,
+    "points": 0.5,
+    "content": "Tính tiền hàng trước giảm giá của đơn 9001, trả một dòng order_id, subtotal. subtotal = quantity * price.",
+    "sql": "SELECT o.order_id,o.quantity*p.price AS subtotal FROM orders o JOIN products p USING(product_id) WHERE o.order_id=9001",
+    "prerequisiteOrders": [
+      7
+    ]
+  },
+  {
+    "order": 10,
+    "points": 0.5,
+    "content": "Kết hợp thông tin khách hàng ở câu 6 và tiền hàng ở câu 9: trả order_id, customer_name, subtotal của đơn 9001.",
+    "sql": "SELECT o.order_id,c.customer_name,o.quantity*p.price AS subtotal FROM orders o JOIN customers c USING(customer_id) JOIN products p USING(product_id) WHERE o.order_id=9001",
+    "prerequisiteOrders": [
+      6,
+      9
+    ]
+  },
+  {
+    "order": 11,
+    "points": 0.5,
+    "content": "Đặt discount_amount của đơn 9001 thành đúng 10000. Không cộng dồn và không sửa dòng khác.",
+    "sql": "UPDATE orders SET discount_amount=10000 WHERE order_id=9001",
+    "prerequisiteOrders": [
+      7
+    ]
+  },
+  {
+    "order": 12,
+    "points": 0.5,
+    "content": "Kết hợp trạng thái confirmed ở câu 8 với giảm giá ở câu 11. Trả order_id, customer_name, quantity, subtotal, discount_amount, amount_due của đơn 9001; amount_due = subtotal - discount_amount.",
+    "sql": "SELECT o.order_id,c.customer_name,o.quantity,o.quantity*p.price AS subtotal,o.discount_amount,o.quantity*p.price-o.discount_amount AS amount_due FROM orders o JOIN customers c USING(customer_id) JOIN products p USING(product_id) WHERE o.order_id=9001 AND o.status='confirmed'",
+    "prerequisiteOrders": [
+      8,
+      11
+    ]
+  },
+  {
+    "order": 13,
+    "points": 0.5,
+    "content": "Xóa duy nhất đơn order_id=9001. Giữ nguyên khách hàng 9001 và tất cả đơn khác. Lưu kết quả lần chạy thành công đầu tiên.",
+    "sql": "DELETE FROM orders WHERE order_id=9001",
+    "prerequisiteOrders": [
+      11
+    ]
+  },
+  {
+    "order": 14,
+    "points": 0.5,
+    "content": "Kiểm tra đơn 9001 không còn tồn tại: trả một dòng cột remaining_orders là COUNT(*) của đơn 9001.",
+    "sql": "SELECT count(*) AS remaining_orders FROM orders WHERE order_id=9001",
+    "prerequisiteOrders": [
+      13
+    ]
+  },
+  {
+    "order": 15,
+    "points": 0.5,
+    "content": "Tạo index idx_customers_city trên cột city của customers bằng btree mặc định. Không tạo index khác.",
+    "sql": "CREATE INDEX idx_customers_city ON customers(city)",
+    "prerequisiteOrders": [
+      13
+    ]
+  },
+  {
+    "order": 16,
+    "points": 0.5,
+    "content": "Thêm cột loyalty_points integer NOT NULL DEFAULT 0 vào customers. Không thêm cột hoặc ràng buộc khác.",
+    "sql": "ALTER TABLE customers ADD COLUMN loyalty_points integer NOT NULL DEFAULT 0",
+    "prerequisiteOrders": [
+      15
+    ]
+  },
+  {
+    "order": 17,
+    "points": 0.5,
+    "content": "Đặt loyalty_points=100 cho khách hàng 9001. Giữ nguyên các khách hàng khác. Không cộng dồn.",
+    "sql": "UPDATE customers SET loyalty_points=100 WHERE customer_id=9001",
+    "prerequisiteOrders": [
+      16
+    ]
+  },
+  {
+    "order": 18,
+    "points": 0.5,
+    "content": "Xóa index idx_customers_city. Không xóa bảng hay dữ liệu.",
+    "sql": "DROP INDEX idx_customers_city",
+    "prerequisiteOrders": [
+      17
+    ]
+  },
+  {
+    "order": 19,
+    "points": 0.5,
+    "content": "Xóa cột loyalty_points khỏi customers. Giữ nguyên các cột và dữ liệu còn lại.",
+    "sql": "ALTER TABLE customers DROP COLUMN loyalty_points",
+    "prerequisiteOrders": [
+      18
+    ]
+  },
+  {
+    "order": 20,
+    "points": 0.5,
+    "content": "Sau kiểm tra xóa đơn ở câu 14 và hoàn nguyên cấu trúc ở câu 19, liệt kê customer_id, customer_name, city của toàn bộ khách hàng; sắp xếp customer_id tăng dần. Có 25 dòng, giao diện chỉ hiện 10 dòng đầu.",
+    "sql": "SELECT customer_id,customer_name,city FROM customers ORDER BY customer_id",
+    "prerequisiteOrders": [
+      14,
+      19
+    ]
+  }
+]

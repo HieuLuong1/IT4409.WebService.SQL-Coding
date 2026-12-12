@@ -11,7 +11,7 @@ class Payload(BaseModel):
 
 class DatabaseInput(Payload):
     id: int | None = None
-    databaseName: str = Field(min_length=1, max_length=63, pattern=r"^[a-z_][a-z0-9_]*$")
+    databaseName: str = Field(min_length=1, max_length=63, pattern=r"^[A-Za-z_][A-Za-z0-9_]*$")
     note: str = Field(default="", max_length=5000)
 
 

@@ -2815,3 +2815,17 @@
     gap: 8px;
   }
 }
+
+.sql-result-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 16px;
+  color: var(--text-muted, #78716c);
+}
+.sql-result-pagination > div {
+  display: flex;
+  gap: 8px;
+}

@@ -11,7 +11,7 @@ from app.sandbox import runner
 SAMPLE_DIRECTORY = SQL_DIR / "samples"
 SCENARIO_DIRECTORY = SAMPLE_DIRECTORY.with_name("scenario-samples")
 MANUAL_DIRECTORY = SAMPLE_DIRECTORY.with_name("manual-samples")
-SAMPLE_NAME = re.compile(r"[a-z_][a-z0-9_]{0,62}")
+SAMPLE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,62}")
 
 
 def require_local():

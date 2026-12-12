@@ -18,7 +18,7 @@ from sqlalchemy.engine import make_url
 
 from app.core.config import settings
 from app.core.paths import REPO_DIR
-from app.sandbox import state
+from app.sandbox import result_pages, state
 
 MAX_ROWS = 500  # Legacy answer payload limit.
 DISPLAY_ROWS = 10
@@ -152,7 +152,7 @@ def set_default_schema(cur, preferred):
 class _ResultReader:
     """Đọc kết quả truy vấn theo lô 1000 dòng.
 
-    Chặn kết quả quá lớn, giữ DISPLAY_ROWS dòng đầu để hiển thị và, khi cần chấm,
+    Chặn kết quả quá lớn, lưu các dòng để phân trang, trả DISPLAY_ROWS dòng đầu để hiển thị và, khi cần chấm,
     tính dấu vân tay từng dòng theo 4 cách so khớp (theo vị trí / theo tên cột,
     giá trị gốc / giá trị như hiển thị trên giao diện).
     """
@@ -173,8 +173,7 @@ class _ResultReader:
                 total_bytes += len(json.dumps(state.canonical(row), ensure_ascii=False).encode())
                 if self.fingerprint:
                     self._add_fingerprints(row)
-                if len(self.rows) < DISPLAY_ROWS:
-                    self.rows.append(row)
+                self.rows.append(row)
             if self.row_count > MAX_RESULT_ROWS or total_bytes > MAX_RESULT_BYTES:
                 raise HTTPException(400, "Kết quả vượt giới hạn 100.000 dòng hoặc 32 MB.")
 
@@ -244,10 +243,17 @@ def _run(conn, cur, name, query, setup, *, read_only, capture_state, capture_cha
             "databaseChanged": changed,
             "comparison": _comparison(columns, changed),
         }
+    row_data = (
+        {"rowDataId": result_pages.save(reader.rows)}
+        if len(reader.rows) > DISPLAY_ROWS
+        else {}
+    )
+    preview = reader.rows[:DISPLAY_ROWS]
     return {
         **graded,
+        **row_data,
         "columns": columns,
-        "rows": reader.rows if read_only else json.loads(json.dumps(reader.rows, default=str)),
+        "rows": preview if read_only else json.loads(json.dumps(preview, default=str)),
         "rowCount": reader.row_count,
         "truncated": False,
         "executionCode": 0,

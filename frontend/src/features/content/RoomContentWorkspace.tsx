@@ -87,11 +87,13 @@ export function RoomContentWorkspace() {
       databaseFilter === 'none' ||
       editableDatabases.some((d) => d.id === databaseFilter))
   const query = plain(search.trim())
-  const matchingDatabases = databases.filter((d) =>
-    plain(`${d.databaseName} ${d.note} ${d.creatorName ?? ''} ${d.creatorUsername ?? ''}`).includes(
-      query,
-    ),
-  )
+  const matchingDatabases = databases
+    .filter((d) =>
+      plain(`${d.databaseName} ${d.note} ${d.creatorName ?? ''} ${d.creatorUsername ?? ''}`).includes(
+        query,
+      ),
+    )
+    .sort((a, b) => Number(b.id) - Number(a.id))
   const matchingQuestions = questions
     .filter(
       (q) =>
@@ -335,6 +337,7 @@ export function RoomContentWorkspace() {
       ) : (
         <QuestionList
           questions={matchingQuestions}
+          allQuestions={questions}
           databases={databases}
           emptyText={search ? 'Không tìm thấy câu hỏi' : 'Chưa có câu hỏi phù hợp'}
           onEdit={editQuestion}
@@ -397,6 +400,7 @@ export function RoomContentWorkspace() {
                   </div>
                   <QuestionList
                     questions={databaseQuestions}
+                    allQuestions={questions}
                     databases={databases}
                     scoped
                     emptyText={

@@ -52,8 +52,8 @@ def main():
         else:
             if args.local:
                 require_local()
-            if not re.fullmatch(r"[a-z_][a-z0-9_]{0,62}", args.name):
-                parser.error("Tên DB cần chữ thường/số/gạch dưới, tối đa 63 ký tự.")
+            if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,62}", args.name):
+                parser.error("Tên DB cần chữ cái/số/gạch dưới, tối đa 63 ký tự.")
             runner.create_template(
                 args.name,
                 args.ddl.read_text() if args.ddl else "",

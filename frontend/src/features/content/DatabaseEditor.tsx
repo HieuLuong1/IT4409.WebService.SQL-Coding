@@ -27,8 +27,8 @@ export function DatabaseEditor({
     modal.error({ centered: true, title: 'Không thể thực hiện thao tác', content })
   const [busy, setBusy] = useState(false)
   async function save() {
-    if (!/^[a-z_][a-z0-9_]{0,62}$/.test(name)) {
-      showError('Tên DB dùng chữ thường, số và gạch dưới; tối đa 63 ký tự, không bắt đầu bằng số.')
+    if (!/^[A-Za-z_][A-Za-z0-9_]{0,62}$/.test(name)) {
+      showError('Tên DB dùng chữ cái, số và gạch dưới; tối đa 63 ký tự, không bắt đầu bằng số.')
       return
     }
     setBusy(true)

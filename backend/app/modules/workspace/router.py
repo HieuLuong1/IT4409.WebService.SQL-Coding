@@ -29,7 +29,7 @@ from app.modules.workspace.services import bank as bank_service
 from app.modules.workspace.services import common as access_service
 from app.modules.workspace.services import databases as database_service
 from app.modules.workspace.services import rooms as room_service
-from app.sandbox import catalog
+from app.sandbox import catalog, result_pages
 
 router = APIRouter()
 Db = Annotated[Session, Depends(get_db)]
@@ -394,3 +394,13 @@ def activities(
     page_size: int = Query(default=25, ge=1, le=100),
 ):
     return execute(db, lambda: analytics.activities(db, room_id, page, page_size))
+
+
+@router.get("/result-rows/{key}")
+def result_rows(
+    key: str,
+    user: CurrentUser,
+    offset: int = Query(default=0, ge=0, le=100_000),
+    limit: int = Query(default=10, ge=1, le=100),
+):
+    return result_pages.page(key, user, offset, limit)

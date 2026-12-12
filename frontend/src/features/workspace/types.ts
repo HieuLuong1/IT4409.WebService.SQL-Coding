@@ -136,6 +136,7 @@ export interface DatabaseState {
   }[]
 }
 export interface SqlResultData {
+  rowDataId?: string
   totalRows?: number
   previewToken?: string
   rowCount?: number
