@@ -22,7 +22,7 @@ Mô hình quan hệ do Codd đề xuất biểu diễn dữ liệu dưới dạn
     d(R) = H\bigl(\mathrm{sort}(H(r_1), H(r_2), \dots, H(r_n))\bigr)
     \label{eq:table_digest}
 \end{equation}
-trong đó $H$ là hàm băm SHA-256 \cite{rfc6234} áp dụng trên dạng biểu diễn chuẩn hóa của dữ liệu. Thao tác sắp xếp làm cho $d(R)$ không phụ thuộc vào thứ tự dòng nhưng vẫn phân biệt số lần lặp của các dòng trùng nhau. Một kết quả được coi là đúng khi có cùng danh sách cột, cùng số dòng và cùng giá trị $d(R)$ với đáp án. Với các câu lệnh làm thay đổi CSDL, hệ thống áp dụng cùng nguyên tắc để đối chiếu cấu trúc và dữ liệu của các bảng sau khi thực thi.
+trong đó $H$ là hàm băm SHA-256 \cite{rfc6234} áp dụng trên dạng biểu diễn chuẩn hóa của dữ liệu. Thao tác sắp xếp làm cho $d(R)$ không phụ thuộc vào thứ tự dòng nhưng vẫn phân biệt số lần lặp của các dòng trùng nhau. Với câu hỏi chỉ yêu cầu đọc dữ liệu, bài làm phải có cùng danh sách cột, số dòng và giá trị $d(R)$ với đáp án, đồng thời giữ nguyên trạng thái CSDL. Cách chấm câu lệnh làm thay đổi CSDL được trình bày ở mục~\ref{subsection:3.3.2}.
 
 Cách tiếp cận này có hai giới hạn. Thứ nhất, hai truy vấn cho cùng kết quả trên một bộ dữ liệu chưa chắc tương đương trên mọi bộ dữ liệu, nên dữ liệu mẫu cần bao quát các trường hợp biên. Thứ hai, do không xét thứ tự dòng, phương pháp chưa phát hiện được lỗi sắp xếp trong các câu hỏi yêu cầu mệnh đề \texttt{ORDER BY}.
 
@@ -30,11 +30,9 @@ Cách tiếp cận này có hai giới hạn. Thứ nhất, hai truy vấn cho c
 \label{subsection:3.1.2}
 Giao dịch là một nhóm thao tác được xử lý như một đơn vị, bảo đảm bốn tính chất: nguyên tố, nhất quán, cô lập và bền vững (ACID) \cite{haerder1983principles}. Hệ thống dựa vào tính nguyên tố để xử lý bài làm của sinh viên. Mỗi lần chạy SQL được đặt trong một giao dịch; nếu câu lệnh lỗi, toàn bộ thay đổi của lần chạy đó bị hủy, còn nếu thành công, thay đổi được ghi nhận để câu hỏi tiếp theo sử dụng. Nhờ vậy, cơ sở dữ liệu (CSDL) của lượt làm không rơi vào trạng thái dở dang.
 
-\subsection{Kiến trúc REST và giao thức WebSocket}
+\subsection{Kiến trúc REST}
 \label{subsection:3.1.3}
-REST là một phong cách kiến trúc cho hệ thống phân tán, trong đó máy khách thao tác với tài nguyên qua một giao diện thống nhất và mỗi yêu cầu mang đủ thông tin để máy chủ xử lý \cite{fielding2000architectural}. Phong cách này phù hợp với các nghiệp vụ như quản lý phòng, câu hỏi và nộp bài. Tuy nhiên, máy khách luôn là bên khởi tạo yêu cầu, nên để theo dõi phòng thi, trình duyệt của giảng viên phải gửi yêu cầu lặp lại theo chu kỳ.
-
-WebSocket khắc phục hạn chế này bằng cách thiết lập một kết nối hai chiều, duy trì lâu dài giữa trình duyệt và máy chủ \cite{rfc6455}. Hệ thống kết hợp hai cơ chế: mọi thao tác ghi dữ liệu đi qua REST, còn WebSocket chỉ phát thông báo sau khi dữ liệu đã được lưu. Khi mất kết nối, máy khách kết nối lại và đọc trạng thái hiện tại từ CSDL, vì vậy thông báo bị lỡ không làm sai lệch dữ liệu.
+REST là một phong cách kiến trúc cho hệ thống phân tán, trong đó máy khách thao tác với tài nguyên qua một giao diện thống nhất và mỗi yêu cầu mang đủ thông tin để máy chủ xử lý \cite{fielding2000architectural}. Hệ thống tổ chức các API quản lý phòng, câu hỏi và bài nộp theo kiến trúc này. Chẳng hạn, khi sinh viên nộp bài, máy chủ trả kết quả chấm cho trình duyệt đã gửi yêu cầu. Cơ chế thông báo cho giảng viên đang theo dõi phòng thi được trình bày ở mục~\ref{section:3.7}.
 
 \section{Công nghệ phía máy chủ}
 \label{section:3.2}
@@ -43,7 +41,7 @@ WebSocket khắc phục hạn chế này bằng cách thiết lập một kết 
 \label{subsection:3.2.1}
 Python là ngôn ngữ lập trình bậc cao có hệ sinh thái thư viện rộng cho cả phát triển web, xử lý tài liệu và trí tuệ nhân tạo \cite{python_docs}. Hệ thống sử dụng Python 3.13 cho toàn bộ phần máy chủ. Nhờ đó, các chức năng nghiệp vụ, chấm bài, đọc nội dung bài giảng PDF và gọi mô hình ngôn ngữ được xây dựng trong cùng một ứng dụng.
 
-FastAPI là khung phát triển API dựa trên khai báo kiểu của Python. Khung này tự kiểm tra dữ liệu đầu vào thông qua thư viện Pydantic, tự sinh tài liệu API theo chuẩn OpenAPI và cung cấp cơ chế tiêm phụ thuộc \cite{fastapi_features}. Hệ thống dùng cơ chế tiêm phụ thuộc để khai báo quyền truy cập ngay tại từng điểm cuối, qua đó đáp ứng YC4. FastAPI cũng hỗ trợ WebSocket trong cùng ứng dụng \cite{fastapi_websocket}, đáp ứng YC3 mà không cần thêm một máy chủ riêng.
+FastAPI là khung phát triển API dựa trên khai báo kiểu của Python. Khung này tự kiểm tra dữ liệu đầu vào thông qua thư viện Pydantic, tự sinh tài liệu API theo chuẩn OpenAPI và cung cấp cơ chế tiêm phụ thuộc \cite{fastapi_features}. Hệ thống dùng cơ chế tiêm phụ thuộc để khai báo quyền truy cập ngay tại từng điểm cuối, qua đó đáp ứng YC4.
 
 Các lựa chọn thay thế gồm Django, Flask, Express trên Node.js và Spring Boot. Django cung cấp sẵn nhiều thành phần như trang quản trị và hệ thống mẫu giao diện, nhưng những thành phần này ít được sử dụng khi giao diện được tách thành ứng dụng React riêng. Flask gọn nhẹ nhưng cần bổ sung thư viện để kiểm tra dữ liệu, sinh tài liệu và xử lý WebSocket. Express và Spring Boot đều đáp ứng được yêu cầu, song sẽ làm phần xử lý PDF và trí tuệ nhân tạo tách khỏi phần còn lại của máy chủ. Vì vậy, FastAPI được lựa chọn.
 
@@ -65,6 +63,8 @@ Mật khẩu được băm bằng Argon2id, biến thể bắt buộc phải h�
 \label{section:3.3}
 PostgreSQL là hệ quản trị CSDL quan hệ mã nguồn mở và cũng là hệ quản trị mà sinh viên thực hành trong phạm vi đề tài. Hệ thống sử dụng hai CSDL tách biệt. CSDL chính đặt trên Supabase, một nền tảng cung cấp PostgreSQL dưới dạng dịch vụ \cite{supabase_docs}, lưu tài khoản, phòng, câu hỏi và bài nộp. CSDL sandbox dùng PostgreSQL 17 chạy trong Docker, chỉ phục vụ việc thực thi SQL của giảng viên và sinh viên. Câu lệnh của sinh viên chỉ được thực thi trên CSDL sandbox nên không tác động tới dữ liệu quản lý.
 
+\subsection{Cách ly dữ liệu và giới hạn tài nguyên}
+\label{subsection:3.3.1}
 Ba đặc điểm của PostgreSQL được khai thác để đáp ứng YC1 và YC2. Thứ nhất, lệnh \texttt{CREATE DATABASE} cho phép tạo CSDL mới bằng cách sao chép một CSDL mẫu \cite{postgres_template}. Khi sinh viên bắt đầu làm bài, hệ thống sao chép CSDL mẫu của phòng thành một CSDL riêng cho lượt làm đó và xóa CSDL này khi lượt làm kết thúc. Do PostgreSQL không cho phép phiên khác kết nối tới CSDL nguồn trong lúc sao chép, hệ thống dùng khóa tư vấn (advisory lock) \cite{postgres_locking} để tuần tự hóa các thao tác trên cùng một CSDL.
 
 Thứ hai, PostgreSQL cho phép đưa các lệnh định nghĩa dữ liệu như \texttt{CREATE TABLE} vào giao dịch và hủy được chúng, trong khi MySQL tự động xác nhận giao dịch khi gặp các lệnh này \cite{postgres_ddl}. Đây là cơ sở để áp dụng cơ chế giao dịch ở phần \ref{subsection:3.1.2} cho cả những câu hỏi yêu cầu tạo hoặc sửa cấu trúc bảng.
@@ -72,6 +72,33 @@ Thứ hai, PostgreSQL cho phép đưa các lệnh định nghĩa dữ liệu nh�
 Thứ ba, PostgreSQL có cơ chế vai trò và giới hạn tài nguyên theo vai trò. Mỗi CSDL sandbox được gắn với một vai trò riêng, không có quyền quản trị, không được tạo CSDL hay vai trò mới, chỉ được mở một kết nối và có thời gian tối đa mặc định là 3 giây cho mỗi câu lệnh. Ở phía ứng dụng, toàn bộ một lần chạy bị hủy sau 8 giây, kết quả bị giới hạn ở 100.000 dòng hoặc 32 MB và số thao tác sandbox đồng thời mặc định là hai. Các giới hạn này ngăn một truy vấn kém hiệu quả chiếm dụng tài nguyên của cả phòng thi.
 
 MySQL và SQLite là hai lựa chọn thay thế phổ biến. MySQL không hủy được lệnh định nghĩa dữ liệu trong giao dịch như đã nêu. SQLite gọn nhẹ và có thể chạy ngay trong tiến trình ứng dụng, nhưng không có cơ chế vai trò và khác PostgreSQL về kiểu dữ liệu cũng như cú pháp.
+
+\subsection{Chấm câu lệnh thay đổi dữ liệu và cấu trúc bảng}
+\label{subsection:3.3.2}
+Hai câu lệnh \texttt{DELETE} có thể cùng xóa một dòng nhưng xóa hai bản ghi khác nhau. Vì vậy, để đáp ứng YC2, hệ thống so sánh trạng thái CSDL sau khi chạy với trạng thái do đáp án tạo ra. Khi giảng viên soạn đề, máy chủ lần lượt chạy đáp án của các câu tiên quyết trên một bản sao tạm của CSDL mẫu, sau đó chạy và lưu kết quả của câu đang soạn.
+
+Với bài làm của sinh viên, máy chủ ghi nhận trạng thái trước và sau khi chạy SQL trong cùng một giao dịch. Máy chủ dùng \texttt{SELECT} để đọc lại dữ liệu sau lệnh \texttt{INSERT}, \texttt{UPDATE} hoặc \texttt{DELETE} và tính mã băm theo nguyên tắc ở mục~\ref{subsection:3.1.1}. Với lệnh \texttt{ALTER TABLE} có mệnh đề \texttt{ADD COLUMN}, máy chủ tra cứu danh mục hệ thống của PostgreSQL để kiểm tra tên cột, kiểu dữ liệu, ràng buộc và giá trị mặc định \cite{postgres_alter,postgres_attribute}. Với \texttt{DROP TABLE}, máy chủ truy vấn lại bảng bằng \texttt{SELECT} với \texttt{LIMIT 0} để xác nhận bảng không còn tồn tại.
+
+Khi sinh viên nộp bài, máy chủ kiểm tra biên nhận ở mục~\ref{subsection:3.2.3} và chấm trên kết quả đã ghi nhận để tránh chạy lại câu lệnh. Việc so sánh mã băm của cấu trúc và dữ liệu toàn CSDL giúp phát hiện cả những thay đổi ngoài yêu cầu. Nếu đáp án vừa thay đổi CSDL vừa trả về dữ liệu qua mệnh đề \texttt{RETURNING} \cite{postgres_returning}, bài làm phải khớp cả trạng thái CSDL lẫn bảng kết quả.
+
+Bảng~\ref{table:cham_sql_thu_vien} minh họa cách chấm các câu liên tiếp trên bảng \texttt{member\_reports}. Ở câu 6, một truy vấn \texttt{SELECT} có thể trả về đúng mã độc giả quá hạn và giá trị \texttt{true} nhưng vẫn bị chấm sai vì cột \texttt{flagged} trong bảng chưa được cập nhật.
+
+\begin{table}[htbp]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.15}
+    \begin{tabular}{|c|>{\raggedright\arraybackslash}p{3.2cm}|>{\raggedright\arraybackslash}p{9.2cm}|}
+        \hline
+        \textbf{Câu} & \textbf{Thao tác} & \textbf{Kết quả cần đạt} \\ \hline
+        3 & \texttt{CREATE TABLE} & Khóa chính \texttt{member\_id} có kiểu \texttt{integer}. Hai cột \texttt{borrowed\_count} và \texttt{overdue\_count} có kiểu \texttt{bigint} và ràng buộc \texttt{NOT NULL}. \\ \hline
+        4 & \texttt{INSERT} & Mỗi độc giả có một dòng ghi số lượt mượn và số sách quá hạn chưa trả. Cả hai giá trị đều bằng 0 nếu độc giả chưa mượn sách. \\ \hline
+        5 & \texttt{ALTER TABLE} \newline \texttt{ADD COLUMN} & Cột \texttt{flagged} có kiểu \texttt{boolean}, ràng buộc \texttt{NOT NULL} và giá trị mặc định \texttt{false}. \\ \hline
+        6 & \texttt{UPDATE} \newline \texttt{RETURNING} & Chỉ các dòng có \texttt{overdue\_count > 0} được đặt \texttt{flagged = true}. Bảng trả về gồm \texttt{member\_id} và \texttt{flagged} của các dòng đã cập nhật. \\ \hline
+        7 & \texttt{DELETE} & Xóa các dòng có \texttt{borrowed\_count = 0}. Các dòng còn lại và dữ liệu ở các bảng khác được giữ nguyên. \\ \hline
+    \end{tabular}
+    \caption{Ví dụ chấm các câu hỏi phụ thuộc trong bài thực hành thư viện số}
+    \label{table:cham_sql_thu_vien}
+\end{table}
 
 \section{Docker và công nghệ container}
 \label{section:3.4}
@@ -99,7 +126,7 @@ Các lựa chọn thay thế gồm cài đặt trực tiếp, máy ảo và Kube
 \label{subsection:3.5.1}
 React là thư viện JavaScript xây dựng giao diện từ các thành phần (component) có thể tái sử dụng \cite{react_learn}. Mỗi thành phần mô tả giao diện tương ứng với trạng thái hiện tại. Khi trạng thái thay đổi, React tính lại giao diện và chỉ cập nhật những nút DOM có khác biệt giữa hai lần kết xuất \cite{react_render}.
 
-Mô hình này phù hợp với YC5 vì màn hình làm bài có nhiều vùng cùng thay đổi, gồm danh sách câu hỏi, trình soạn câu lệnh, bảng kết quả, cấu trúc CSDL và thời gian còn lại. Hệ thống sử dụng React 19 dưới dạng ứng dụng một trang (SPA), với thư viện React Router để điều hướng và kiểm soát trang theo vai trò. Phần kết nối thời gian thực được đóng gói trong một hook dùng chung, đảm nhiệm việc xác thực, kiểm tra kết nối định kỳ và tự kết nối lại với khoảng chờ tăng dần.
+Mô hình này phù hợp với YC5 vì màn hình làm bài có nhiều vùng cùng thay đổi, gồm danh sách câu hỏi, trình soạn câu lệnh, bảng kết quả, cấu trúc CSDL và thời gian còn lại. Hệ thống sử dụng React 19 dưới dạng ứng dụng một trang (SPA), với thư viện React Router để điều hướng và kiểm soát trang theo vai trò. Các màn hình theo dõi phòng thi dùng chung một hook để quản lý kết nối WebSocket như trình bày ở mục~\ref{section:3.7}.
 
 Angular, Vue và JavaScript thuần là các lựa chọn thay thế. Angular là một khung đầy đủ với nhiều quy ước riêng nên cần thời gian làm quen dài hơn. Vue có mô hình thành phần tương tự React và cũng đáp ứng được yêu cầu. JavaScript thuần không cần thư viện nhưng khó duy trì sự đồng bộ giữa trạng thái và giao diện khi màn hình phức tạp. React được chọn vì kết hợp được với các thư viện Ant Design và TanStack Query mà hệ thống cần.
 
@@ -115,27 +142,56 @@ Ant Design cung cấp các thành phần như bảng, biểu mẫu và hộp tho
 
 TanStack Query quản lý dữ liệu lấy từ máy chủ, gồm lưu đệm, tải lại và theo dõi trạng thái \cite{tanstack_query}. So với Redux, thư viện này tập trung vào dữ liệu phía máy chủ nên giảm lượng mã phải viết cho các thao tác tải dữ liệu. PDF.js hiển thị bài giảng PDF ngay trong trình duyệt \cite{pdfjs}, giúp sinh viên đọc bài mà không cần rời khỏi hệ thống.
 
-\section{Các dịch vụ tích hợp}
+\section{Mô hình ngôn ngữ lớn Google Gemini}
 \label{section:3.6}
-
-\subsection{Mô hình ngôn ngữ lớn Google Gemini}
-\label{subsection:3.6.1}
 Mô hình ngôn ngữ lớn có khả năng sinh văn bản theo chỉ dẫn, phù hợp với việc soạn câu hỏi trắc nghiệm ở YC6. Hệ thống dùng Gemini API của Google. Nội dung văn bản của bài giảng được trích bằng thư viện pypdf, đánh dấu theo số trang và đưa vào câu lệnh gửi cho mô hình, kèm yêu cầu chỉ dựa trên nội dung được cung cấp. Mỗi câu hỏi có thể đi kèm số trang nguồn để sinh viên đối chiếu.
 
 Một khó khăn khi tích hợp mô hình ngôn ngữ là đầu ra có định dạng không ổn định. Gemini hỗ trợ đầu ra có cấu trúc, trong đó kết quả tuân theo một lược đồ JSON cho trước \cite{gemini_structured}. Sau khi nhận kết quả, máy chủ tiếp tục loại bỏ các câu thiếu đáp án, trùng nội dung hoặc có đáp án trùng nhau. Bước kiểm tra này chỉ bảo đảm cấu trúc, chưa bảo đảm tính đúng đắn về chuyên môn. Vì vậy, câu hỏi do mô hình sinh ra chỉ dùng để ôn tập, được lưu tách khỏi ngân hàng câu hỏi của giảng viên và không tham gia vào việc chấm bài SQL.
 
 Phương án thay thế là tự vận hành một mô hình mã nguồn mở. Phương án này giữ dữ liệu trong hệ thống và không phụ thuộc nhà cung cấp, nhưng đòi hỏi phần cứng đồ họa và công sức vận hành. Sử dụng API cũng có hạn chế về hạn mức và độ sẵn sàng. Hệ thống xử lý bằng cách giới hạn mặc định ba lượt tạo đề mỗi ngày cho một sinh viên, thử lại khi gặp lỗi tạm thời và chuyển sang mô hình dự phòng khi mô hình chính không đáp ứng.
 
-\subsection{Chuỗi khối Ethereum Sepolia}
-\label{subsection:3.6.2}
-Chuỗi khối Ethereum lưu các giao dịch có chữ ký trong một chuỗi khối liên kết bằng mã băm \cite{wood2014ethereum}. Dữ liệu đã được xác nhận vì thế rất khó bị sửa đổi mà không bị phát hiện. Hệ thống khai thác tính chất này cho YC7 ở mức thử nghiệm. Sau khi một lượt thi được chốt, máy chủ tính mã băm SHA-256 từ mã lượt thi, tổng điểm và một chuỗi ngẫu nhiên, rồi ghi mã băm vào một giao dịch trên mạng thử nghiệm Sepolia \cite{ethereum_networks}.
+\section{Giám sát phòng thi qua WebSocket}
+\label{section:3.7}
 
-Điểm số không được công khai trên chuỗi khối. Do số giá trị điểm có thể có là nhỏ, nếu chỉ băm điểm số thì người ngoài có thể thử lần lượt để tìm ra điểm; chuỗi ngẫu nhiên được thêm vào để ngăn cách dò này. Khi cần đối chiếu, mã băm có thể được tính lại từ điểm đang lưu cùng chuỗi ngẫu nhiên, rồi so sánh với mã băm trên chuỗi khối.
+\subsection{Nguyên lý hoạt động và lý do lựa chọn}
+\label{subsection:3.7.1}
+Giảng viên cần theo dõi thời điểm sinh viên vào phòng, nộp bài và kết thúc lượt thi (YC3). Nếu trình duyệt gửi yêu cầu theo chu kỳ, việc rút ngắn thời gian chờ sẽ làm tăng số yêu cầu ngay cả khi phòng thi không có thay đổi.
 
-Phương án đơn giản hơn là lưu nhật ký thay đổi trong CSDL, nhưng người có quyền quản trị CSDL vẫn có thể sửa cả điểm lẫn nhật ký. Phương án viết hợp đồng thông minh làm tăng độ phức tạp trong khi nhu cầu chỉ là lưu một mã băm. Vì vậy, hệ thống dùng giao dịch thông thường. Sepolia là mạng thử nghiệm nên chức năng này có tính minh họa, được bật tùy theo cấu hình và không ảnh hưởng đến việc chấm điểm.
+WebSocket cho phép hai bên chủ động gửi thông điệp trên cùng một kết nối. Theo RFC~6455, trình duyệt yêu cầu nâng cấp kết nối HTTP/1.1. Khi máy chủ chấp nhận và trả về mã trạng thái 101, hai bên bắt đầu trao đổi các khung dữ liệu WebSocket \cite{rfc6455}. Nhờ đó, máy chủ có thể thông báo ngay khi có bài nộp mới.
+
+\subsection{Xác thực và phân phối thông báo}
+\label{subsection:3.7.2}
+Hệ thống dùng một kênh chung cho danh sách phòng và một kênh riêng cho từng phòng. Trình duyệt gửi JWT trong thông điệp đầu tiên. Máy chủ kiểm tra mã truy cập và quyền vào phòng trước khi gửi trạng thái hiện tại của phòng qua thông điệp \texttt{room\_snapshot}.
+
+Khi sinh viên nộp một câu trả lời qua API REST, máy chủ chấm điểm và lưu bài nộp. Chỉ sau khi giao dịch thành công, máy chủ mới gửi sự kiện \texttt{submission\_created} tới giảng viên, quản trị viên và chính sinh viên vừa nộp bài.
+
+\subsection{Duy trì kết nối và đồng bộ trạng thái}
+\label{subsection:3.7.3}
+Cứ 20 giây, trình duyệt gửi thông điệp \texttt{ping}. Nếu sau 10 giây chưa nhận được \texttt{pong}, trình duyệt thử kết nối lại với thời gian chờ tăng dần. Khi kết nối được khôi phục, trình duyệt nhận trạng thái mới nhất của phòng mà không tạo lượt thi mới hay gửi lại bài nộp.
+
+Máy chủ đếm sinh viên trực tuyến theo tài khoản nên mỗi sinh viên chỉ được tính một lần dù mở nhiều thẻ trình duyệt. Danh sách kết nối hiện nằm trong bộ nhớ của một tiến trình. Để triển khai nhiều tiến trình, hệ thống cần chia sẻ sự kiện và trạng thái trực tuyến giữa các tiến trình \cite{fastapi_websocket}.
+
+\section{Đối chiếu điểm thi bằng chuỗi khối (Blockchain)}
+\label{section:3.8}
+
+\subsection{Ethereum và mạng thử nghiệm Sepolia}
+\label{subsection:3.8.1}
+Ethereum tập hợp các giao dịch có chữ ký thành từng khối. Từ khối thứ hai, mỗi khối chứa mã băm của khối liền trước \cite{wood2014ethereum}. Nếu điểm và nhật ký thay đổi cùng nằm trong một CSDL, người quản trị có thể sửa cả hai. Để có căn cứ đối chiếu độc lập với CSDL (YC7), hệ thống ghi mã băm điểm thi lên Sepolia, mạng thử nghiệm của Ethereum dành cho các nhà phát triển ứng dụng \cite{ethereum_networks}.
+
+\subsection{Tạo và ghi mã băm điểm thi}
+\label{subsection:3.8.2}
+Khi chức năng này được bật, một tác vụ nền xử lý các lượt thi đã có tổng điểm sau khi sinh viên nộp bài hoặc hết giờ. Với mỗi lượt thi, máy chủ tạo một bản ghi JSON gồm mã lượt thi, tổng điểm với hai chữ số thập phân, phiên bản định dạng và một chuỗi ngẫu nhiên riêng. Máy chủ sắp xếp các khóa của bản ghi rồi tính mã băm SHA-256. Máy chủ lưu riêng chuỗi ngẫu nhiên trong SQLite để người ngoài khó dò điểm bằng cách thử lần lượt các giá trị trên thang điểm.
+
+Giao dịch Ethereum có trường dữ liệu đầu vào cho phép đính kèm mã băm \cite{ethereum_transactions}. Máy chủ ký một giao dịch gửi 0 ETH tới chính địa chỉ của mình và chỉ ghi mã băm vào trường này. Cách làm trên không cần hợp đồng thông minh và không công khai điểm số hay danh tính sinh viên.
+
+\subsection{Xác nhận giao dịch và đối chiếu điểm}
+\label{subsection:3.8.3}
+Trên Ethereum, các nút xác thực bỏ phiếu để thống nhất phần lịch sử giao dịch đã được xác nhận cuối cùng \cite{ethereum_pos}. Khi khối chứa giao dịch đạt trạng thái \texttt{finalized}, máy chủ kiểm tra kết quả thực thi của giao dịch. Hệ thống chỉ xác nhận bằng chứng điểm thi nếu giao dịch thành công, cả hai địa chỉ đều thuộc ví đã ký, giá trị chuyển bằng 0 và dữ liệu đầu vào khớp với mã băm đã lưu. Quá trình này diễn ra độc lập với việc chấm bài.
+
+Khi cần đối chiếu, người kiểm tra dùng mã giao dịch để tra cứu dữ liệu đầu vào trên Sepolia, rồi tính lại mã băm từ tổng điểm hiện lưu và các trường ban đầu. Hai mã băm trùng nhau cho thấy điểm hiện tại khớp với điểm đã ghi nhận. Phép đối chiếu này không đánh giá tính đúng đắn của đáp án hay cách chấm ban đầu.
 
 \section{Bảo đảm chất lượng và tổng hợp lựa chọn}
-\label{section:3.7}
+\label{section:3.9}
 Hệ thống dùng các công cụ tự động để duy trì chất lượng khi nhiều thành viên cùng phát triển. Công cụ uv và npm quản lý thư viện theo tệp khóa, giúp mọi môi trường cài cùng phiên bản \cite{uv_docs}. Ruff và ESLint kiểm tra mã nguồn tĩnh; pytest và Vitest lần lượt kiểm thử phần máy chủ và phần giao diện. GitHub Actions \cite{github_actions} chạy toàn bộ các bước kiểm tra này với mỗi yêu cầu hợp nhất mã nguồn. Danh sách công cụ kèm phiên bản cụ thể được trình bày ở Chương \ref{chapter:Experiment}.
 
 Bảng \ref{table:lua_chon_cong_nghe} tổng hợp quan hệ giữa các yêu cầu, công nghệ được chọn và phương án thay thế.
@@ -148,18 +204,18 @@ Bảng \ref{table:lua_chon_cong_nghe} tổng hợp quan hệ giữa các yêu c�
         \hline
         \textbf{Yêu cầu} & \textbf{Công nghệ chọn} & \textbf{Thay thế} & \textbf{Lý do chính} \\ \hline
         YC1: Chạy SQL cách ly & PostgreSQL 17, Docker & MySQL, SQLite, container riêng & Sao chép CSDL mẫu, phân quyền và giới hạn theo vai trò \\ \hline
-        YC2: Chấm tự động & PostgreSQL, SHA-256, biên nhận JWT & So sánh văn bản câu lệnh & Chấp nhận nhiều cách viết cho cùng kết quả \\ \hline
-        YC3: Thời gian thực & WebSocket trên FastAPI & Hỏi lặp theo chu kỳ & Máy chủ chủ động gửi thông báo \\ \hline
+        YC2: Chấm tự động & PostgreSQL, SHA-256, biên nhận JWT & So sánh văn bản câu lệnh & Đối chiếu bảng kết quả và trạng thái CSDL \\ \hline
+        YC3: Thời gian thực & WebSocket & Gửi yêu cầu theo chu kỳ & Thông báo theo phòng và quyền truy cập \\ \hline
         YC4: Xác thực, phân quyền & JWT, Argon2id & Phiên lưu tại máy chủ, bcrypt & Dùng chung cho REST và WebSocket \\ \hline
         YC5: Giao diện web & React 19, TypeScript, Ant Design & Angular, Vue & Tổ chức theo thành phần, thư viện giao diện phù hợp \\ \hline
         YC6: Sinh câu hỏi & Google Gemini API & Mô hình tự vận hành & Đầu ra có cấu trúc, không cần phần cứng đồ họa \\ \hline
-        YC7: Đối chiếu điểm & Ethereum Sepolia & Nhật ký trong CSDL & Bằng chứng nằm ngoài quyền của quản trị CSDL \\ \hline
+        YC7: Đối chiếu điểm & Ethereum Sepolia & Nhật ký trong CSDL & Lưu mã băm độc lập với CSDL điểm thi \\ \hline
         YC8: Môi trường đồng nhất & Docker Compose, uv, npm & Máy ảo, Kubernetes & Một tệp cấu hình, phù hợp quy mô một máy chủ \\ \hline
     \end{tabular}
     \caption{Tổng hợp lựa chọn công nghệ theo yêu cầu}
     \label{table:lua_chon_cong_nghe}
 \end{table}
 
-Chương này đã trình bày cơ sở lý thuyết và lý do lựa chọn công nghệ của hệ thống. PostgreSQL và Docker tạo nên môi trường thực thi SQL có kiểm soát; Python và FastAPI đảm nhiệm nghiệp vụ, chấm bài và truyền thông báo; ReactJS xây dựng giao diện tương tác; còn Gemini và Sepolia là các dịch vụ bổ trợ. Trên cơ sở đó, Chương \ref{chapter:Experiment} trình bày kiến trúc, thiết kế chi tiết và quá trình triển khai hệ thống.
+Chương này đã trình bày cơ sở lý thuyết và lý do lựa chọn công nghệ của hệ thống. PostgreSQL và Docker cung cấp môi trường thực thi SQL cách ly. Máy chủ dùng FastAPI để xử lý nghiệp vụ và chấm bài dựa trên kết quả truy vấn cùng trạng thái CSDL. WebSocket giúp giảng viên theo dõi phòng thi trên giao diện React, còn mã băm lưu trên Sepolia cho phép đối chiếu tổng điểm sau khi kết thúc lượt thi. Chương~\ref{chapter:Experiment} trình bày kiến trúc, thiết kế chi tiết và quá trình triển khai hệ thống.
 
 \end{document}

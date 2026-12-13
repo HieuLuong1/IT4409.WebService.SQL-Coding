@@ -2,17 +2,19 @@
 \addvspace {10\p@ }
 \addvspace {10\p@ }
 \addvspace {10\p@ }
+\contentsline {table}{\numberline {3.1}{\ignorespaces Ví dụ chấm các câu hỏi phụ thuộc trong bài thực hành thư viện số}}{10}{table.caption.7}%
+\contentsline {table}{\numberline {3.2}{\ignorespaces Tổng hợp lựa chọn công nghệ theo yêu cầu}}{15}{table.caption.8}%
 \addvspace {10\p@ }
-\contentsline {table}{\numberline {4.1}{\ignorespaces Danh sách thư viện và công cụ sử dụng}}{9}{table.caption.8}%
-\contentsline {table}{\numberline {4.2}{\ignorespaces Kiểm thử tạo phòng và quản lý sinh viên}}{11}{table.4.2}%
-\contentsline {table}{\numberline {4.3}{\ignorespaces Kiểm thử tạo database và câu hỏi SQL}}{11}{table.4.3}%
-\contentsline {table}{\numberline {4.4}{\ignorespaces Kiểm thử luồng thi SQL của sinh viên}}{12}{table.4.4}%
-\contentsline {table}{\numberline {4.5}{\ignorespaces Kiểm thử học lý thuyết và làm trắc nghiệm}}{12}{table.4.5}%
-\contentsline {table}{\numberline {4.6}{\ignorespaces Tổng hợp trạng thái kiểm thử các luồng chính}}{12}{table.caption.9}%
+\contentsline {table}{\numberline {4.1}{\ignorespaces Danh sách thư viện và công cụ sử dụng}}{18}{table.caption.11}%
+\contentsline {table}{\numberline {4.2}{\ignorespaces Kiểm thử tạo phòng và quản lý sinh viên}}{20}{table.4.2}%
+\contentsline {table}{\numberline {4.3}{\ignorespaces Kiểm thử tạo database và câu hỏi SQL}}{20}{table.4.3}%
+\contentsline {table}{\numberline {4.4}{\ignorespaces Kiểm thử luồng thi SQL của sinh viên}}{21}{table.4.4}%
+\contentsline {table}{\numberline {4.5}{\ignorespaces Kiểm thử học lý thuyết và làm trắc nghiệm}}{21}{table.4.5}%
+\contentsline {table}{\numberline {4.6}{\ignorespaces Tổng hợp trạng thái kiểm thử các luồng chính}}{21}{table.caption.12}%
 \addvspace {10\p@ }
 \addvspace {10\p@ }
 \addvspace {10\p@ }
-\contentsline {table}{\numberline {A.1}{\ignorespaces Table to test captions and labels.}}{22}{table.caption.14}%
+\contentsline {table}{\numberline {A.1}{\ignorespaces Table to test captions and labels.}}{33}{table.caption.17}%
 \addvspace {10\p@ }
 \contentsfinish 
 \contentsfinish 
