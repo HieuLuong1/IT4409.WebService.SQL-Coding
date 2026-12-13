@@ -2,6 +2,8 @@
 \begin{document}
 % Môi trường bảng đặc tả use case (dùng chung với Phụ lục B): 2 cột, tự ngắt trang nếu dài
 \ifcsname ucspec\endcsname\else
+% Sang trang mới nếu chỗ trống còn lại ít hơn #1 (tránh tiêu đề nằm một mình cuối trang)
+\newcommand{\qxneedspace}[1]{\par\ifdim\dimexpr\pagegoal-\pagetotal\relax<#1\newpage\fi}
 \newenvironment{ucspec}[2]{%
     \begingroup\small\renewcommand{\arraystretch}{1.2}%
     \begin{longtable}{|>{\raggedright\arraybackslash}p{3.2cm}|>{\raggedright\arraybackslash}p{10.85cm}|}
@@ -13,39 +15,61 @@
     \end{longtable}\endgroup
 }
 \fi
+Phụ lục này đặc tả thêm bốn use case không được trình bày trong phần \ref{section:2.3}.
 
-Phụ lục này đặc tả thêm ba use case không được trình bày trong phần \ref{section:2.3}.
-
+\qxneedspace{0.3\textheight}
 \section{Đặc tả use case ``Đăng nhập''}
 \begin{ucspec}{Đặc tả use case Đăng nhập}{table:uc_dang_nhap}
 \textbf{Mã use case} & UC08 \\ \hline
-\textbf{Tác nhân} & Sinh viên, giảng viên, quản trị viên \\ \hline
+\textbf{Tác nhân} & Khách \\ \hline
 \textbf{Tiền điều kiện} & Người dùng đã được quản trị viên cấp tài khoản \\ \hline
-\textbf{Luồng sự kiện chính} & 1. Người dùng mở trang đăng nhập và chọn vai trò.\newline
-2. Người dùng nhập tên đăng nhập, mật khẩu; có thể chọn ``Ghi nhớ đăng nhập''.\newline
+\textbf{Luồng sự kiện chính} & 1. Khách mở trang đăng nhập và chọn vai trò: Sinh viên, Giảng viên hoặc Quản trị.\newline
+2. Khách nhập tên đăng nhập, mật khẩu; có thể chọn ``Ghi nhớ đăng nhập trên thiết bị này''.\newline
 3. Hệ thống kiểm tra tài khoản, mật khẩu và vai trò.\newline
 4. Hệ thống cấp mã truy cập có hạn 8 giờ, hoặc 7 ngày nếu chọn ghi nhớ, rồi chuyển tới trang chủ của vai trò. \\ \hline
-\textbf{Luồng phát sinh} & 3a. Sai mật khẩu hoặc chọn sai vai trò: hệ thống hiển thị một thông báo chung, không cho biết trường nào sai. \\ \hline
+\textbf{Luồng phát sinh} & 2a. Bỏ trống tên đăng nhập hoặc mật khẩu: giao diện báo lỗi và không gửi yêu cầu.\newline
+3a. Sai mật khẩu hoặc chọn sai vai trò: hệ thống hiển thị thông báo chung ``Thông tin đăng nhập hoặc mật khẩu chưa chính xác'', không cho biết trường nào sai.\newline
+2b. Khách bấm ``Quên thông tin truy cập?'' và nhập tên đăng nhập: hệ thống sinh mật khẩu mới và gửi tới email của tài khoản; mỗi tài khoản chỉ được yêu cầu một lần trong một khoảng thời gian. \\ \hline
 \textbf{Hậu điều kiện} & Trình duyệt lưu mã truy cập và gửi kèm trong các yêu cầu tiếp theo \\ \hline
 \end{ucspec}
 
-\section{Đặc tả use case ``Gắn slide cho chương''}
-\begin{ucspec}{Đặc tả use case Gắn slide cho chương}{table:uc_gan_slide}
+\qxneedspace{0.3\textheight}
+\section{Đặc tả use case ``Tạo DB mẫu và câu hỏi SQL có đáp án''}
+\begin{ucspec}{Đặc tả use case Tạo DB mẫu và câu hỏi SQL có đáp án}{table:uc_tao_db}
 \textbf{Mã use case} & UC09 \\ \hline
 \textbf{Tác nhân} & Giảng viên \\ \hline
-\textbf{Tiền điều kiện} & Giảng viên sở hữu bài giảng; tệp trên Google Drive đã chia sẻ ở chế độ ``Bất kỳ ai có đường liên kết'' \\ \hline
-\textbf{Luồng sự kiện chính} & 1. Tại một chương, giảng viên chọn thêm slide.\newline
-2. Giảng viên nhập tiêu đề (mặc định là tên chương) và dán liên kết Google Drive hoặc Google Slides.\newline
-3. Hệ thống kiểm tra liên kết bắt đầu bằng \texttt{http://} hoặc \texttt{https://} và lưu slide.\newline
-4. Giảng viên chọn ``Xem'' để kiểm tra slide hiển thị như phía sinh viên. \\ \hline
-\textbf{Luồng phát sinh} & 3a. Liên kết không thuộc Google Drive: hệ thống vẫn lưu nhưng cảnh báo AI sẽ không đọc được slide này.\newline
-3b. Liên kết không bắt đầu bằng \texttt{http://} hoặc \texttt{https://}: hệ thống báo lỗi và không lưu. \\ \hline
-\textbf{Hậu điều kiện} & Sinh viên chọn ``Vào học'' ở chương sẽ mở thẳng slide này \\ \hline
+\textbf{Tiền điều kiện} & Giảng viên đã đăng nhập \\ \hline
+\textbf{Luồng sự kiện chính} & 1. Giảng viên bấm ``Tạo DB mẫu mới'', nhập tên database.\newline
+2. Giảng viên nhập trực tiếp hoặc chọn tệp \texttt{.sql} cho phần SQL tạo bảng (DDL) và phần dữ liệu mẫu, rồi bấm ``Tạo database''.\newline
+3. Hệ thống tạo CSDL mẫu trên máy chủ sandbox; giảng viên mở chi tiết để xem cấu trúc và dữ liệu.\newline
+4. Giảng viên bấm ``Soạn câu hỏi'', chọn database, nhập nội dung, điểm, thứ tự và SQL đáp án; chọn câu tiên quyết hoặc xác nhận câu hỏi độc lập.\newline
+5. Giảng viên bấm ``Chạy SQL và dùng kết quả làm đáp án''; hệ thống chạy SQL đáp án và hiển thị kết quả mong đợi.\newline
+6. Giảng viên bấm ``Lưu câu hỏi'' và mở câu hỏi để dùng trong phòng. \\ \hline
+\textbf{Luồng phát sinh} & 1a. Tên database không hợp lệ (chỉ gồm chữ cái, số, gạch dưới, không bắt đầu bằng số): hệ thống báo lỗi.\newline
+2a. Tệp không phải \texttt{.sql} hoặc lớn hơn 100 KB: hệ thống báo lỗi.\newline
+6a. Chưa chạy SQL đáp án hoặc kết quả chưa đầy đủ: hệ thống yêu cầu chạy lại trước khi lưu. \\ \hline
+\textbf{Hậu điều kiện} & Câu hỏi có đáp án tự chấm, chọn được khi tạo phòng luyện tập hoặc phòng thi \\ \hline
 \end{ucspec}
 
-\section{Đặc tả use case ``Xem nhật ký phiên ôn tập''}
-\begin{ucspec}{Đặc tả use case Xem nhật ký phiên ôn tập}{table:uc_log_on_tap}
+\qxneedspace{0.3\textheight}
+\section{Đặc tả use case ``Tạo tài khoản đơn lẻ, theo danh sách''}
+\begin{ucspec}{Đặc tả use case Tạo tài khoản đơn lẻ, theo danh sách}{table:uc_tao_tai_khoan}
 \textbf{Mã use case} & UC10 \\ \hline
+\textbf{Tác nhân} & Quản trị viên \\ \hline
+\textbf{Tiền điều kiện} & Quản trị viên đã đăng nhập; máy chủ đã cấu hình gửi email \\ \hline
+\textbf{Luồng sự kiện chính} & 1. Quản trị viên mở màn hình Tài khoản, chọn tạo tài khoản đơn lẻ hoặc tạo theo danh sách, và chọn vai trò.\newline
+2. Quản trị viên nhập họ tên, email và thông tin riêng của vai trò như mã số sinh viên, ngành học hoặc mã giảng viên; với tạo theo danh sách, nhập nhiều dòng cùng lúc.\newline
+3. Hệ thống sinh tên đăng nhập theo quy tắc email của trường (ví dụ sinh viên Lương Quý Hiếu, mã số 20235711 có tên đăng nhập \texttt{hieu.lq235711}) và một mật khẩu ngẫu nhiên.\newline
+4. Hệ thống gửi email chứa thông tin đăng nhập tới từng người; chỉ khi gửi thành công tài khoản mới được lưu. \\ \hline
+\textbf{Luồng phát sinh} & 2a. Tên đăng nhập hoặc email đã tồn tại: hệ thống báo lỗi; khi tạo theo danh sách, dòng sai hoặc trùng bị bỏ qua và được liệt kê trong kết quả.\newline
+4a. Gửi email thất bại: tài khoản tương ứng không được lưu. \\ \hline
+\textbf{Hậu điều kiện} & Tài khoản mới đăng nhập được với vai trò tương ứng; quản trị viên không nhìn thấy mật khẩu \\ \hline
+\end{ucspec}
+
+\qxneedspace{0.3\textheight}
+\section{Đặc tả use case ``Xem log ôn tập trắc nghiệm''}
+\begin{ucspec}{Đặc tả use case Xem log ôn tập trắc nghiệm}{table:uc_log_on_tap}
+\textbf{Mã use case} & UC11 \\ \hline
 \textbf{Tác nhân} & Quản trị viên \\ \hline
 \textbf{Tiền điều kiện} & Quản trị viên đã đăng nhập \\ \hline
 \textbf{Luồng sự kiện chính} & 1. Quản trị viên mở màn hình Log ôn tập.\newline

@@ -8,7 +8,9 @@ Chương \ref{chapter:Introduction} đã nêu bối cảnh và mục tiêu tổn
 
 \subsection{Nguồn thu thập yêu cầu}
 \label{subsection:2.1.1}
-Yêu cầu của hệ thống được tổng hợp từ ba nguồn. Nguồn thứ nhất là đề bài của học phần, mô tả một ứng dụng giúp sinh viên ôn tập lý thuyết, luyện tập và thi lập trình SQL trên PostgreSQL với ba vai trò: quản trị viên, giảng viên và sinh viên. Nguồn thứ hai là trải nghiệm của chính các thành viên khi học học phần Cơ sở dữ liệu. Trong thực tế, slide bài giảng thường được phát dưới dạng tệp rời, bài tập SQL được chạy trên máy cá nhân với dữ liệu tự nhập, còn bài kiểm tra thực hành phải chấm thủ công. Nguồn thứ ba là các sản phẩm mà sinh viên đang dùng để tự học SQL và ôn tập trắc nghiệm.
+Yêu cầu của hệ thống được tổng hợp chủ yếu từ trải nghiệm của chính các thành viên khi học học phần Cơ sở dữ liệu. Nhiều sinh viên Việt Nhật chưa có nền tảng lập trình SQL vững, trong khi các môn học sau đều cần dùng đến ngôn ngữ này. Trong quá trình học, nhóm nhận thấy ba khó khăn chính. Thứ nhất, slide bài giảng được phát dưới dạng tệp rời, sinh viên khó theo dõi theo từng chương và thiếu câu hỏi để tự kiểm tra sau khi học. Thứ hai, bài tập SQL phải chạy trên máy cá nhân với dữ liệu tự nhập, sinh viên không biết câu lệnh của mình đúng hay sai nếu không có người kiểm tra. Thứ ba, bài kiểm tra thực hành SQL phải chấm thủ công, tốn thời gian của giảng viên và sinh viên phải chờ lâu mới biết kết quả.
+
+Từ những khó khăn trên, nhóm xác định cần một phần mềm cho phép sinh viên và giảng viên ôn tập, luyện tập và thi các nội dung liên quan đến lập trình SQL trên cùng một hệ thống. Bên cạnh đó, nhóm tham khảo đề bài của học phần và một số sản phẩm hỗ trợ học SQL mà sinh viên đang dùng để bổ sung và đối chiếu các yêu cầu.
 
 \subsection{Phân tích đề bài}
 \label{subsection:2.1.2}
@@ -45,7 +47,7 @@ Mỗi nhóm sản phẩm chỉ đáp ứng một phần nhu cầu. Các nền t�
 
 \subsection{Các tác nhân của hệ thống}
 \label{subsection:2.2.1}
-Hệ thống có ba tác nhân người dùng và một hệ thống bên ngoài, được mô tả trong Bảng \ref{table:tac_nhan}. Mọi tác nhân người dùng đều phải đăng nhập; vai trò của tài khoản quyết định giao diện hiển thị và các chức năng được phép sử dụng.
+Hệ thống có bốn tác nhân, được mô tả trong Bảng \ref{table:tac_nhan}. Ngoài ra, chức năng tạo đề ôn tập bằng AI sử dụng dịch vụ bên ngoài Google Gemini; dịch vụ này được máy chủ gọi tới và không tương tác trực tiếp với người dùng.
 
 \begin{table}[H]
     \centering
@@ -54,10 +56,10 @@ Hệ thống có ba tác nhân người dùng và một hệ thống bên ngoài
     \begin{tabular}{|>{\raggedright\arraybackslash}p{2.3cm}|>{\raggedright\arraybackslash}p{4.2cm}|>{\raggedright\arraybackslash}p{7.0cm}|}
         \hline
         \textbf{Tác nhân} & \textbf{Mô tả} & \textbf{Chức năng chính} \\ \hline
-        Sinh viên & Người học, được cấp tài khoản theo mã số sinh viên & Xem bài giảng, ôn tập trắc nghiệm với đề từ ngân hàng hoặc đề do AI tạo, luyện tập và thi SQL, xem điểm \\ \hline
-        Giảng viên & Người dạy, quản lý nội dung do mình tạo & Quản lý bài giảng, chương, slide và câu hỏi trắc nghiệm; quản lý CSDL mẫu, câu hỏi SQL, phòng luyện tập và phòng thi; giám sát và thống kê kết quả \\ \hline
-        Quản trị viên & Người vận hành hệ thống & Cấp và quản lý tài khoản; xem tổng quan, nhật ký hệ thống và nhật ký phiên ôn tập \\ \hline
-        Google Gemini & Dịch vụ AI bên ngoài & Sinh câu hỏi trắc nghiệm từ nội dung slide khi sinh viên chọn đề do AI tạo \\ \hline
+        Khách & Người chưa đăng nhập & Đăng nhập; yêu cầu cấp lại mật khẩu khi quên \\ \hline
+        Sinh viên & Người học, được quản trị viên cấp tài khoản theo mã số sinh viên & Xem bài giảng, ôn tập câu hỏi trắc nghiệm, luyện tập viết câu lệnh SQL, làm bài thi, xem kết quả thi \\ \hline
+        Giảng viên & Người dạy, quản lý nội dung do mình tạo & Quản lý bài giảng, quản lý ngân hàng câu hỏi, tạo và quản lý phòng luyện tập, phòng thi; theo dõi, thống kê, xem bài làm \\ \hline
+        Quản trị viên & Người vận hành hệ thống & Quản lý tài khoản, theo dõi toàn bộ hệ thống \\ \hline
     \end{tabular}
     \caption{Các tác nhân của hệ thống}
     \label{table:tac_nhan}
@@ -65,51 +67,51 @@ Hệ thống có ba tác nhân người dùng và một hệ thống bên ngoài
 
 \subsection{Biểu đồ use case tổng quát}
 \label{subsection:2.2.2}
-Biểu đồ use case tổng quát của hệ thống được trình bày trong Hình \ref{fig:uc_tong_quat}. Sinh viên tham gia ba use case Ôn tập lý thuyết, Luyện tập SQL và Dự thi SQL. Giảng viên tham gia bốn use case Quản lý bài giảng, Quản lý CSDL mẫu và ngân hàng câu hỏi SQL, Quản lý phòng luyện tập và phòng thi, Theo dõi và thống kê kết quả. Quản trị viên tham gia hai use case Quản lý tài khoản và Xem nhật ký. Cả ba vai trò dùng chung use case Đăng nhập và đổi mật khẩu. Use case Ôn tập lý thuyết có liên kết với hệ thống bên ngoài Google Gemini khi sinh viên làm đề do AI tạo.
+Biểu đồ use case tổng quát được trình bày trong Hình \ref{fig:uc_tong_quat}. Khách chỉ có use case Đăng nhập; sau khi đăng nhập, vai trò của tài khoản quyết định các chức năng được sử dụng. Sinh viên có năm use case: Xem bài giảng, học lý thuyết; Ôn tập câu hỏi trắc nghiệm; Luyện tập viết câu lệnh SQL; Làm bài thi; Xem kết quả thi. Giảng viên có năm use case: Quản lý bài giảng; Quản lý ngân hàng câu hỏi; Tạo và quản lý phòng luyện tập; Tạo và quản lý phòng thi; Theo dõi, thống kê, xem bài làm. Quản trị viên có hai use case: Quản lý tài khoản và Theo dõi toàn bộ hệ thống.
 
 \begin{figure}[H]
     \centering
-    \includegraphics[width=0.85\linewidth]{UC_tong_quat.png}
+    \includegraphics[width=\linewidth]{UC_tong_quat.png}
     \caption{Biểu đồ use case tổng quát}
     \label{fig:uc_tong_quat}
 \end{figure}
 
 \subsection{Biểu đồ use case phân rã Ôn tập lý thuyết}
 \label{subsection:2.2.3}
-Hình \ref{fig:uc_on_tap} phân rã use case Ôn tập lý thuyết. Sinh viên xem danh sách bài giảng và chương, sau đó mở slide của chương để xem ngay trong trang; use case Trình chiếu toàn màn hình mở rộng (extend) use case Xem slide. Khi ôn tập, sinh viên chọn loại đề. Hai use case Làm đề từ ngân hàng và Làm đề do AI tạo cùng mở rộng use case Chọn loại đề, và đều bao gồm (include) use case Kiểm tra đáp án từng câu. Use case Làm đợt mới cho phép sinh viên nhận một bộ câu hỏi khác sau khi xem kết quả.
+Hình \ref{fig:uc_on_tap} phân rã hai use case Xem bài giảng, học lý thuyết và Ôn tập câu hỏi trắc nghiệm của sinh viên. Sinh viên xem danh sách bài giảng và chương, mở slide của chương để xem ngay trong trang. Khi ôn tập, sinh viên chọn loại đề; hai use case Làm đề từ ngân hàng câu hỏi và Làm đề do AI tạo từ slide mở rộng (extend) use case Chọn loại đề ôn tập. Với đề ngân hàng, hệ thống rút ngẫu nhiên năm câu do giảng viên soạn; với đề AI, hệ thống dùng Google Gemini soạn năm câu mới từ nội dung slide của chương, mỗi sinh viên được tạo tối đa ba đề AI mỗi ngày.
 
 \begin{figure}[H]
     \centering
-    \includegraphics[width=\linewidth]{UC_on_tap_ly_thuyet.png}
+    \includegraphics[width=0.95\linewidth]{UC_on_tap_ly_thuyet.png}
     \caption{Biểu đồ use case phân rã Ôn tập lý thuyết}
     \label{fig:uc_on_tap}
 \end{figure}
 
 \subsection{Biểu đồ use case phân rã Quản lý bài giảng}
 \label{subsection:2.2.4}
-Hình \ref{fig:uc_bai_giang} phân rã use case Quản lý bài giảng của giảng viên. Giảng viên có thể thêm, sửa, xóa bài giảng và chương; gắn slide lưu trên Google Drive cho từng chương; thêm, sửa, xóa câu hỏi trắc nghiệm; tạm ẩn hoặc dùng lại câu hỏi; và làm thử đề như sinh viên. Các use case ghi dữ liệu đều bao gồm use case Kiểm tra quyền sở hữu bài giảng, thể hiện quy tắc giảng viên chỉ chỉnh sửa được bài giảng do chính mình tạo.
+Hình \ref{fig:uc_bai_giang} phân rã use case Quản lý bài giảng của giảng viên. Giảng viên thêm, sửa, xóa bài giảng; thêm, sửa, xóa chương của bài giảng và gắn slide lưu trên Google Drive cho từng chương; thêm, sửa, xóa câu hỏi trắc nghiệm của chương. Giảng viên chỉ chỉnh sửa được bài giảng do mình tạo; bài giảng của giảng viên khác chỉ được xem. Use case Làm thử như sinh viên cho phép giảng viên mở slide và làm đề ôn tập để kiểm tra nội dung trước khi sinh viên sử dụng.
 
 \begin{figure}[H]
     \centering
-    \includegraphics[width=\linewidth]{UC_quan_ly_bai_giang.png}
+    \includegraphics[width=0.85\linewidth]{UC_quan_ly_bai_giang.png}
     \caption{Biểu đồ use case phân rã Quản lý bài giảng}
     \label{fig:uc_bai_giang}
 \end{figure}
 
 \subsection{Biểu đồ use case phân rã Luyện tập và thi SQL}
 \label{subsection:2.2.5}
-Hình \ref{fig:uc_sql} trình bày các use case thực hành SQL. Phía sinh viên gồm vào phòng bằng mã, xem dữ liệu mẫu, chạy truy vấn trên CSDL riêng, lưu câu trả lời, nộp toàn bộ để kết thúc lượt làm và xem điểm. Phía giảng viên gồm tạo CSDL mẫu và câu hỏi SQL kèm đáp án, tạo phòng luyện tập hoặc phòng thi, theo dõi phòng thi theo thời gian thực, xem thống kê và xem chi tiết bài làm.
+Hình \ref{fig:uc_sql} phân rã các use case liên quan tới thực hành SQL, gồm Luyện tập viết câu lệnh SQL, Làm bài thi, Xem kết quả thi của sinh viên và Quản lý ngân hàng câu hỏi, Tạo và quản lý phòng luyện tập, phòng thi, Theo dõi, thống kê của giảng viên. Phía sinh viên, sinh viên vào phòng bằng mã, xem dữ liệu mẫu, chạy truy vấn SQL trên CSDL riêng của lượt làm (sandbox), nộp từng câu trả lời, nộp toàn bộ để kết thúc lượt làm và xem điểm. Phía giảng viên, giảng viên tạo DB mẫu và câu hỏi SQL có đáp án, tạo phòng luyện tập hoặc phòng thi, theo dõi phòng thi theo thời gian thực, xem thống kê và bài làm.
 
 \begin{figure}[H]
     \centering
-    \includegraphics[width=0.72\linewidth]{UC_luyen_tap_thi_SQL.png}
+    \includegraphics[width=0.95\linewidth]{UC_luyen_tap_thi_SQL.png}
     \caption{Biểu đồ use case phân rã Luyện tập và thi SQL}
     \label{fig:uc_sql}
 \end{figure}
 
 \subsection{Biểu đồ use case phân rã Quản trị hệ thống}
 \label{subsection:2.2.6}
-Hình \ref{fig:uc_quan_tri} trình bày các use case của quản trị viên: tạo tài khoản đơn lẻ hoặc theo danh sách, sửa thông tin, đặt lại mật khẩu, xem tổng quan hoạt động, nhật ký hệ thống và nhật ký phiên ôn tập. Các use case tạo tài khoản và đặt lại mật khẩu đều bao gồm use case Gửi mật khẩu qua email, vì mật khẩu do hệ thống sinh ngẫu nhiên và chỉ chủ tài khoản được nhận.
+Hình \ref{fig:uc_quan_tri} phân rã hai use case Quản lý tài khoản và Theo dõi toàn bộ hệ thống của quản trị viên. Quản trị viên tạo tài khoản đơn lẻ hoặc theo danh sách, đặt lại mật khẩu, sửa thông tin tài khoản, xem tổng quan hoạt động, nhật ký hệ thống và nhật ký ôn tập trắc nghiệm. Hai use case Tạo tài khoản và Đặt lại mật khẩu bao gồm (include) use case Gửi mật khẩu qua email, vì mật khẩu do hệ thống sinh ngẫu nhiên và chỉ chủ tài khoản được nhận.
 
 \begin{figure}[H]
     \centering
@@ -120,25 +122,61 @@ Hình \ref{fig:uc_quan_tri} trình bày các use case của quản trị viên: 
 
 \subsection{Quy trình nghiệp vụ}
 \label{subsection:2.2.7}
-\textbf{Quy trình ôn tập lý thuyết} được minh họa trong Hình \ref{fig:hd_on_tap}. Sinh viên mở màn hình Bài giảng, chọn chương và xem slide. Khi muốn ôn tập, sinh viên chọn loại đề. Với đề từ ngân hàng, hệ thống rút ngẫu nhiên năm câu đang được sử dụng của chương. Với đề do AI tạo, hệ thống kiểm tra sinh viên còn lượt trong ngày, sau đó để AI đọc slide và soạn năm câu; lượt chỉ bị trừ khi tạo đề thành công. Tiếp theo, hệ thống tạo một phiên ôn tập; sinh viên trả lời và kiểm tra từng câu. Phiên được ghi nhận là hoàn thành khi sinh viên xem kết quả, hoặc bỏ dở nếu sinh viên rời trang giữa chừng. Sau khi xem kết quả, sinh viên có thể làm đợt mới với bộ câu hỏi khác.
+Phần này mô tả năm quy trình nghiệp vụ chính của hệ thống. Mỗi quy trình kết hợp nhiều use case và được minh họa bằng biểu đồ hoạt động, trong đó mỗi làn thể hiện một tác nhân hoặc hệ thống.
+
+\textbf{Quy trình ôn tập lý thuyết} được minh họa trong Hình \ref{fig:hd_on_tap}. Sinh viên chọn chương trong màn hình Bài giảng và xem slide. Ở màn hình Ôn tập trắc nghiệm, sinh viên bấm ``Bắt đầu làm''; hệ thống hiển thị hộp thoại chọn loại đề kèm số lượt AI còn lại trong ngày. Với đề ngân hàng, hệ thống rút ngẫu nhiên năm câu đang dùng của chương. Với đề AI, hệ thống đọc chữ trong slide, gửi cho Google Gemini soạn năm câu, lọc các câu sai cấu trúc rồi lưu đề và trừ một lượt; nếu AI lỗi thì không trừ lượt. Sau đó hệ thống tạo phiên ôn tập, sinh viên trả lời và kiểm tra từng câu. Phiên được ghi nhận là hoàn thành khi sinh viên xem kết quả, hoặc bỏ dở nếu sinh viên rời trang giữa chừng. Ôn tập không tính điểm.
 
 \begin{figure}[H]
     \centering
-    \includegraphics[height=0.62\textheight]{HD_quy_trinh_on_tap.png}
+    \includegraphics[width=\linewidth,height=0.8\textheight,keepaspectratio]{HD_quy_trinh_on_tap.png}
     \caption{Biểu đồ hoạt động quy trình ôn tập lý thuyết}
     \label{fig:hd_on_tap}
 \end{figure}
 
-\textbf{Quy trình soạn bài giảng} của giảng viên diễn ra theo thứ tự: tạo bài giảng, thêm các chương theo thứ tự, gắn slide cho từng chương bằng liên kết Google Drive đã chia sẻ công khai, sau đó soạn câu hỏi trắc nghiệm cho chương. Câu hỏi mới mặc định ở trạng thái đang dùng và xuất hiện ngay trong đề ngân hàng của sinh viên. Khi muốn tạm bỏ một câu, giảng viên chuyển câu sang trạng thái tạm ẩn thay vì xóa, để không làm mất dữ liệu trong nhật ký ôn tập.
+\textbf{Quy trình soạn bài giảng} của giảng viên được minh họa trong Hình \ref{fig:hd_soan_bai_giang}. Giảng viên tạo bài giảng, thêm các chương theo thứ tự và gắn slide cho từng chương bằng liên kết Google Drive đã chia sẻ công khai. Liên kết không thuộc Google Drive vẫn được lưu nhưng kèm cảnh báo rằng AI không đọc được slide đó. Tiếp theo, giảng viên soạn câu hỏi trắc nghiệm cho chương trong màn hình Ngân hàng câu hỏi trắc nghiệm. Câu hỏi ở trạng thái đang dùng xuất hiện ngay trong đề ngân hàng của sinh viên; khi muốn tạm bỏ một câu, giảng viên chuyển câu sang trạng thái tạm ẩn thay vì xóa.
 
-\textbf{Quy trình thi SQL} gồm các bước: giảng viên tạo CSDL mẫu và câu hỏi có đáp án, tạo phòng thi với lịch và thời lượng rồi cung cấp mã phòng; sinh viên nhập mã trong thời gian thi, làm bài trên CSDL riêng và nộp bài; hệ thống chấm tự động; giảng viên theo dõi trạng thái thí sinh theo thời gian thực và xem thống kê sau khi thi.
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth,height=0.8\textheight,keepaspectratio]{HD_quy_trinh_soan_bai_giang.png}
+    \caption{Biểu đồ hoạt động quy trình soạn bài giảng}
+    \label{fig:hd_soan_bai_giang}
+\end{figure}
+
+\textbf{Quy trình luyện tập SQL} được minh họa trong Hình \ref{fig:hd_luyen_tap}. Phòng luyện tập không có lịch; sinh viên vào phòng công khai hoặc nhập mã của phòng riêng tư. Nếu đang có lượt làm chưa kết thúc, hệ thống mở lại lượt đó; nếu chưa, hệ thống tạo lượt mới, chốt bộ đề và sao chép DB mẫu thành một CSDL riêng cho lượt. Sinh viên chạy thử câu lệnh nhiều lần, khi muốn thì nộp câu trả lời và nhận ngay kết quả chấm của câu. Sau khi nộp toàn bộ, hệ thống tính tổng điểm và xóa CSDL riêng; sinh viên có thể bắt đầu một lượt luyện tập mới.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth,height=0.8\textheight,keepaspectratio]{HD_quy_trinh_luyen_tap_SQL.png}
+    \caption{Biểu đồ hoạt động quy trình luyện tập SQL}
+    \label{fig:hd_luyen_tap}
+\end{figure}
+
+\textbf{Quy trình tổ chức thi SQL} được minh họa trong Hình \ref{fig:hd_thi_sql}. Giảng viên tạo DB mẫu từ tệp tạo bảng và tệp dữ liệu mẫu, thêm câu hỏi SQL và chạy SQL đáp án để hệ thống lưu kết quả mong đợi. Giảng viên tạo phòng thi với mã phòng, giờ bắt đầu, giờ kết thúc, thời lượng và bộ câu hỏi; hệ thống yêu cầu bổ sung các câu tiên quyết còn thiếu. Trong giờ thi, sinh viên nhập mã phòng; mỗi sinh viên chỉ có một lượt làm và được cấp một CSDL riêng. Mỗi lần nộp câu, hệ thống chấm và báo cho giảng viên qua kết nối thời gian thực. Khi sinh viên nộp toàn bộ hoặc hết giờ, hệ thống chấm các câu trả lời cuối, tính tổng điểm và xóa CSDL riêng; giảng viên xem thống kê và chi tiết bài làm.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth,height=0.8\textheight,keepaspectratio]{HD_quy_trinh_thi_SQL.png}
+    \caption{Biểu đồ hoạt động quy trình tổ chức thi SQL}
+    \label{fig:hd_thi_sql}
+\end{figure}
+
+\textbf{Quy trình cấp tài khoản} được minh họa trong Hình \ref{fig:hd_cap_tai_khoan}. Hệ thống không có chức năng tự đăng ký. Quản trị viên tạo tài khoản đơn lẻ hoặc theo danh sách, nhập vai trò, họ tên, email và mã số. Hệ thống sinh tên đăng nhập theo quy tắc email của trường và một mật khẩu ngẫu nhiên, rồi gửi thẳng tới email của người dùng; quản trị viên không nhìn thấy mật khẩu. Tài khoản chỉ được lưu khi gửi email thành công. Khi tạo theo danh sách, các dòng sai hoặc trùng bị bỏ qua, các dòng còn lại vẫn được tạo. Người dùng nhận email, đăng nhập và đổi mật khẩu.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth,height=0.8\textheight,keepaspectratio]{HD_quy_trinh_cap_tai_khoan.png}
+    \caption{Biểu đồ hoạt động quy trình cấp tài khoản}
+    \label{fig:hd_cap_tai_khoan}
+\end{figure}
 
 \section{Đặc tả chức năng}
 \label{section:2.3}
-Phần này đặc tả bảy use case quan trọng nhất của hệ thống. Mỗi đặc tả gồm mã và tên use case, tác nhân, tiền điều kiện, luồng sự kiện chính, luồng sự kiện phát sinh và hậu điều kiện. Đặc tả của các use case Đăng nhập, Gắn slide cho chương và Xem nhật ký phiên ôn tập được trình bày trong Phụ lục B.
+Phần này đặc tả bảy use case quan trọng nhất của hệ thống. Mỗi đặc tả gồm mã và tên use case, tác nhân, tiền điều kiện, luồng sự kiện chính, luồng sự kiện phát sinh và hậu điều kiện. Đặc tả của các use case Đăng nhập, Tạo DB mẫu và câu hỏi SQL có đáp án, Tạo tài khoản và Xem log ôn tập trắc nghiệm được trình bày trong Phụ lục B.
 
 % Môi trường bảng đặc tả use case (dùng chung với Phụ lục B): 2 cột, tự ngắt trang nếu dài
 \ifcsname ucspec\endcsname\else
+% Sang trang mới nếu chỗ trống còn lại ít hơn #1 (tránh tiêu đề nằm một mình cuối trang)
+\newcommand{\qxneedspace}[1]{\par\ifdim\dimexpr\pagegoal-\pagetotal\relax<#1\newpage\fi}
 \newenvironment{ucspec}[2]{%
     \begingroup\small\renewcommand{\arraystretch}{1.2}%
     \begin{longtable}{|>{\raggedright\arraybackslash}p{3.2cm}|>{\raggedright\arraybackslash}p{10.85cm}|}
@@ -151,46 +189,49 @@ Phần này đặc tả bảy use case quan trọng nhất của hệ thống. M
 }
 \fi
 
+\qxneedspace{0.3\textheight}
 \subsection{Đặc tả use case Xem slide bài giảng}
 \label{subsection:2.3.1}
 \begin{ucspec}{Đặc tả use case Xem slide bài giảng}{table:uc_xem_slide}
 \textbf{Mã use case} & UC01 \\ \hline
-\textbf{Tác nhân} & Sinh viên; giảng viên dùng chức năng này để kiểm tra slide đã gắn \\ \hline
-\textbf{Tiền điều kiện} & Người dùng đã đăng nhập; chương có ít nhất một slide \\ \hline
-\textbf{Luồng sự kiện chính} & 1. Sinh viên mở màn hình Bài giảng; có thể lọc theo bài giảng, chương, trạng thái và tìm theo tên chương.\newline
-2. Sinh viên chọn ``Vào học'' ở một chương.\newline
-3. Hệ thống mở trang xem slide, tải tệp PDF của slide và hiển thị ngay trong trang.\newline
-4. Sinh viên có thể chọn ``Trình chiếu'' để xem toàn màn hình, tải tệp gốc, hoặc chuyển sang ôn tập trắc nghiệm của chương. \\ \hline
+\textbf{Tác nhân} & Sinh viên \\ \hline
+\textbf{Tiền điều kiện} & Sinh viên đã đăng nhập; chương có slide \\ \hline
+\textbf{Luồng sự kiện chính} & 1. Sinh viên mở màn hình Bài giảng; có thể lọc theo bài giảng, trạng thái và tìm theo tên chương.\newline
+2. Sinh viên bấm ``Vào học'' ở một chương.\newline
+3. Hệ thống mở trang xem slide, tải tệp PDF của slide từ Google Drive và hiển thị ngay trong trang.\newline
+4. Sinh viên có thể bấm ``Trình chiếu'' để xem toàn màn hình, tải tệp gốc, hoặc chuyển sang ôn tập trắc nghiệm của chương. \\ \hline
 \textbf{Luồng phát sinh} & 3a. Tệp trên Google Drive chưa được chia sẻ công khai: hệ thống báo lỗi kèm hướng dẫn chia sẻ.\newline
 3b. Liên kết không thuộc Google Drive: hệ thống nhúng trực tiếp liên kết và cung cấp lối mở ở thẻ mới. \\ \hline
 \textbf{Hậu điều kiện} & Không thay đổi dữ liệu \\ \hline
 \end{ucspec}
 
-\subsection{Đặc tả use case Làm đề ôn tập từ ngân hàng câu hỏi}
+\qxneedspace{0.3\textheight}
+\subsection{Đặc tả use case Làm đề từ ngân hàng câu hỏi}
 \label{subsection:2.3.2}
-\begin{ucspec}{Đặc tả use case Làm đề ôn tập từ ngân hàng câu hỏi}{table:uc_de_ngan_hang}
+\begin{ucspec}{Đặc tả use case Làm đề từ ngân hàng câu hỏi}{table:uc_de_ngan_hang}
 \textbf{Mã use case} & UC02 \\ \hline
 \textbf{Tác nhân} & Sinh viên \\ \hline
 \textbf{Tiền điều kiện} & Sinh viên đã đăng nhập; chương có câu hỏi ở trạng thái đang dùng \\ \hline
-\textbf{Luồng sự kiện chính} & 1. Sinh viên mở màn hình Ôn tập trắc nghiệm và chọn ``Bắt đầu làm'' ở một chương.\newline
+\textbf{Luồng sự kiện chính} & 1. Sinh viên mở màn hình Ôn tập trắc nghiệm và bấm ``Bắt đầu làm'' ở một chương.\newline
 2. Hệ thống hiển thị hộp thoại chọn loại đề; sinh viên chọn ``Ngân hàng câu hỏi''.\newline
 3. Hệ thống rút ngẫu nhiên năm câu đang dùng của chương và tạo một phiên ôn tập.\newline
-4. Với mỗi câu, sinh viên chọn đáp án và chọn ``Kiểm tra''; hệ thống đánh dấu đúng hoặc sai và chỉ ra đáp án đúng.\newline
+4. Với mỗi câu, sinh viên chọn đáp án và bấm ``Kiểm tra''; hệ thống báo đúng hoặc sai và chỉ ra đáp án đúng.\newline
 5. Sau câu cuối cùng, sinh viên xem kết quả tổng hợp; phiên chuyển sang trạng thái hoàn thành. \\ \hline
 \textbf{Luồng phát sinh} & 5a. Sinh viên rời trang khi chưa xem kết quả: phiên được ghi nhận là bỏ dở.\newline
-5b. Sinh viên chọn ``Làm đợt mới'': phiên cũ nếu chưa xong được ghi nhận là bỏ dở, hệ thống rút một bộ câu mới. \\ \hline
+5b. Sinh viên bấm ``Làm đợt mới'': phiên cũ nếu chưa xong được ghi nhận là bỏ dở, hệ thống rút một bộ câu mới. \\ \hline
 \textbf{Hậu điều kiện} & Không lưu điểm; phiên ôn tập và danh sách câu hỏi được ghi vào nhật ký \\ \hline
 \end{ucspec}
 
-\subsection{Đặc tả use case Làm đề ôn tập do AI tạo}
+\qxneedspace{0.3\textheight}
+\subsection{Đặc tả use case Làm đề do AI tạo từ slide}
 \label{subsection:2.3.3}
-\begin{ucspec}{Đặc tả use case Làm đề ôn tập do AI tạo}{table:uc_de_ai}
+\begin{ucspec}{Đặc tả use case Làm đề do AI tạo từ slide}{table:uc_de_ai}
 \textbf{Mã use case} & UC03 \\ \hline
-\textbf{Tác nhân} & Sinh viên; hệ thống bên ngoài Google Gemini \\ \hline
+\textbf{Tác nhân} & Sinh viên \\ \hline
 \textbf{Tiền điều kiện} & Sinh viên đã đăng nhập; chương có slide lưu trên Google Drive; máy chủ đã cấu hình khóa Gemini; sinh viên còn lượt tạo đề trong ngày \\ \hline
-\textbf{Luồng sự kiện chính} & 1. Sinh viên chọn ``Bắt đầu làm''; hộp thoại hiển thị số lượt AI còn lại, ví dụ ``Còn 2/3 lượt hôm nay''.\newline
+\textbf{Luồng sự kiện chính} & 1. Sinh viên bấm ``Bắt đầu làm''; hộp thoại hiển thị số lượt AI còn lại, ví dụ ``Còn 2/3 lượt hôm nay''.\newline
 2. Sinh viên chọn ``Đề do AI tạo''; giao diện thông báo AI đang đọc slide và soạn đề.\newline
-3. Hệ thống đọc chữ trong slide và gửi cho Gemini yêu cầu soạn năm câu theo cấu trúc cố định.\newline
+3. Hệ thống đọc chữ trong slide và gửi cho Google Gemini yêu cầu soạn năm câu theo cấu trúc cố định.\newline
 4. Hệ thống loại các câu sai cấu trúc, lưu câu hỏi, trừ một lượt và tạo phiên ôn tập.\newline
 5. Sinh viên làm bài như use case UC02; mỗi câu ghi rõ trang slide chứa kiến thức. \\ \hline
 \textbf{Luồng phát sinh} & 1a. Sinh viên đã hết lượt: lựa chọn đề AI bị khóa kèm thông báo quay lại vào ngày hôm sau.\newline
@@ -200,67 +241,78 @@ Phần này đặc tả bảy use case quan trọng nhất của hệ thống. M
 \textbf{Hậu điều kiện} & Số lượt còn lại giảm một; câu hỏi do AI tạo được lưu riêng, không lẫn vào ngân hàng câu hỏi của giảng viên \\ \hline
 \end{ucspec}
 
-\subsection{Đặc tả use case Quản lý bài giảng và chương}
+\qxneedspace{0.3\textheight}
+\subsection{Đặc tả use case Thêm, sửa, xóa chương}
 \label{subsection:2.3.4}
-\begin{ucspec}{Đặc tả use case Quản lý bài giảng và chương}{table:uc_bai_giang}
+\begin{ucspec}{Đặc tả use case Thêm, sửa, xóa chương}{table:uc_chuong}
 \textbf{Mã use case} & UC04 \\ \hline
 \textbf{Tác nhân} & Giảng viên \\ \hline
-\textbf{Tiền điều kiện} & Giảng viên đã đăng nhập \\ \hline
+\textbf{Tiền điều kiện} & Giảng viên đã đăng nhập và là người tạo bài giảng \\ \hline
 \textbf{Luồng sự kiện chính} & 1. Giảng viên mở màn hình Quản lý bài giảng, thẻ ``Bài giảng của tôi''.\newline
-2. Giảng viên chọn ``Thêm bài giảng'', nhập tên và mô tả, rồi chọn ``Tạo bài giảng''.\newline
-3. Tại bài giảng vừa tạo, giảng viên chọn ``Thêm chương'', nhập thứ tự (hệ thống gợi ý sẵn số tiếp theo) và tên chương, rồi xác nhận.\newline
-4. Giảng viên có thể sửa hoặc xóa bài giảng và chương. \\ \hline
-\textbf{Luồng phát sinh} & 2a. Tên để trống: biểu mẫu báo lỗi và không đóng hộp thoại.\newline
-4a. Khi xóa, hệ thống yêu cầu xác nhận và nêu rõ chương, slide, câu hỏi và nhật ký ôn tập liên quan cũng bị xóa.\newline
-4b. Bài giảng của giảng viên khác (thẻ ``Tất cả bài giảng''): chỉ được xem, không có chức năng sửa, xóa. \\ \hline
-\textbf{Hậu điều kiện} & Bài giảng và chương mới hiển thị ngay trên màn hình Bài giảng của sinh viên \\ \hline
+2. Tại một bài giảng, giảng viên bấm ``Thêm chương'', nhập thứ tự (hệ thống gợi ý sẵn số tiếp theo) và tên chương, rồi xác nhận.\newline
+3. Hệ thống kiểm tra dữ liệu và lưu chương.\newline
+4. Giảng viên bấm ``+ Slide'' ở chương, nhập tiêu đề (mặc định là tên chương) và dán liên kết Google Drive hoặc Google Slides.\newline
+5. Hệ thống kiểm tra liên kết bắt đầu bằng \texttt{http://} hoặc \texttt{https://} và lưu slide.\newline
+6. Giảng viên bấm ``Xem'' để kiểm tra slide hiển thị như phía sinh viên; có thể sửa hoặc xóa chương bằng biểu tượng tương ứng. \\ \hline
+\textbf{Luồng phát sinh} & 2a. Tên chương để trống: biểu mẫu báo lỗi và không đóng hộp thoại.\newline
+5a. Liên kết không thuộc Google Drive: hệ thống vẫn lưu nhưng cảnh báo AI sẽ không đọc được slide này.\newline
+6a. Khi xóa chương, hệ thống yêu cầu xác nhận và nêu rõ slide, câu hỏi và nhật ký ôn tập của chương cũng bị xóa. \\ \hline
+\textbf{Hậu điều kiện} & Chương mới hiển thị ngay trên màn hình Bài giảng của sinh viên; bấm ``Vào học'' sẽ mở slide đã gắn \\ \hline
 \end{ucspec}
 
-\subsection{Đặc tả use case Quản lý câu hỏi trắc nghiệm}
+\qxneedspace{0.3\textheight}
+\subsection{Đặc tả use case Thêm, sửa, xóa câu hỏi trắc nghiệm}
 \label{subsection:2.3.5}
-\begin{ucspec}{Đặc tả use case Quản lý câu hỏi trắc nghiệm}{table:uc_cau_hoi}
+\begin{ucspec}{Đặc tả use case Thêm, sửa, xóa câu hỏi trắc nghiệm}{table:uc_cau_hoi}
 \textbf{Mã use case} & UC05 \\ \hline
 \textbf{Tác nhân} & Giảng viên \\ \hline
-\textbf{Tiền điều kiện} & Giảng viên sở hữu bài giảng chứa chương được chọn \\ \hline
+\textbf{Tiền điều kiện} & Giảng viên là người tạo bài giảng chứa chương được chọn \\ \hline
 \textbf{Luồng sự kiện chính} & 1. Giảng viên mở màn hình Ngân hàng câu hỏi trắc nghiệm, chọn bài giảng và chương; có thể lọc theo trạng thái và tìm theo nội dung.\newline
-2. Giảng viên chọn ``Thêm câu hỏi'', nhập nội dung, bốn đáp án A, B, C, D, chọn đáp án đúng, nguồn, trạng thái và slide gắn kèm nếu có.\newline
-3. Giảng viên xác nhận; hệ thống kiểm tra dữ liệu, lưu câu hỏi và đánh dấu đáp án đúng trong danh sách.\newline
-4. Với câu hỏi đã có, giảng viên có thể tạm ẩn, dùng lại, sửa hoặc xóa. \\ \hline
+2. Giảng viên bấm ``Thêm câu hỏi'', nhập nội dung, bốn đáp án A, B, C, D, chọn đáp án đúng, nguồn và trạng thái.\newline
+3. Giảng viên bấm ``Thêm vào ngân hàng''; hệ thống kiểm tra dữ liệu, lưu câu hỏi và đánh dấu đáp án đúng trong danh sách.\newline
+4. Với câu hỏi đã có, giảng viên có thể bấm ``Ẩn'' hoặc ``Dùng lại'' để đổi trạng thái, sửa hoặc xóa câu hỏi. \\ \hline
 \textbf{Luồng phát sinh} & 3a. Thiếu đáp án hoặc có hai đáp án trùng nhau: biểu mẫu báo lỗi.\newline
-1a. Chương thuộc bài giảng của giảng viên khác: chỉ được xem, chức năng thêm câu hỏi bị khóa. \\ \hline
+1a. Chương thuộc bài giảng của giảng viên khác: chỉ được xem, nút thêm câu hỏi bị khóa.\newline
+4a. Khi xóa, hệ thống yêu cầu xác nhận trước khi xóa. \\ \hline
 \textbf{Hậu điều kiện} & Câu hỏi đang dùng xuất hiện trong đề ngân hàng của sinh viên; câu hỏi tạm ẩn thì không \\ \hline
 \end{ucspec}
 
-\subsection{Đặc tả use case Làm bài trong phòng thi SQL}
+\qxneedspace{0.3\textheight}
+\subsection{Đặc tả use case Tạo phòng luyện tập, phòng thi}
 \label{subsection:2.3.6}
-\begin{ucspec}{Đặc tả use case Làm bài trong phòng thi SQL}{table:uc_thi_sql}
+\begin{ucspec}{Đặc tả use case Tạo phòng luyện tập, phòng thi}{table:uc_tao_phong}
 \textbf{Mã use case} & UC06 \\ \hline
-\textbf{Tác nhân} & Sinh viên \\ \hline
-\textbf{Tiền điều kiện} & Phòng thi đang trong lịch thi; sinh viên có mã phòng \\ \hline
-\textbf{Luồng sự kiện chính} & 1. Sinh viên nhập mã phòng tại màn hình Phòng học.\newline
-2. Hệ thống kiểm tra lịch thi, ghi danh sinh viên, tạo lượt làm và sao chép CSDL mẫu thành một CSDL riêng cho lượt làm.\newline
-3. Sinh viên xem dữ liệu mẫu, viết và chạy truy vấn, xem bảng kết quả.\newline
-4. Sinh viên lưu câu trả lời cho từng câu hỏi.\newline
-5. Sinh viên chọn ``Nộp toàn bộ và kết thúc''; hệ thống chấm và lưu điểm. \\ \hline
-\textbf{Luồng phát sinh} & 2a. Sinh viên đã có lượt làm chưa kết thúc: hệ thống dùng lại lượt làm đó.\newline
-3a. Truy vấn lỗi hoặc chạy quá thời gian cho phép: hệ thống hủy thay đổi và báo lỗi.\newline
-5a. Đã hết thời gian làm bài: máy chủ từ chối thao tác. \\ \hline
-\textbf{Hậu điều kiện} & Điểm được lưu; giảng viên thấy sinh viên ở trạng thái đã nộp \\ \hline
+\textbf{Tác nhân} & Giảng viên \\ \hline
+\textbf{Tiền điều kiện} & Giảng viên đã đăng nhập; đã có DB mẫu với câu hỏi đang mở và có đáp án hợp lệ \\ \hline
+\textbf{Luồng sự kiện chính} & 1. Giảng viên mở màn hình Phòng học, bấm ``Tạo phòng mới'' và chọn loại phòng luyện tập hoặc phòng thi.\newline
+2. Giảng viên nhập tên phòng, mã phòng, mô tả, chế độ truy cập (công khai hoặc riêng tư, yêu cầu mã phòng) và trạng thái (đang mở, tạm dừng, đã đóng).\newline
+3. Với phòng thi, giảng viên nhập giờ bắt đầu, giờ kết thúc và thời lượng làm bài.\newline
+4. Giảng viên chọn database và chọn câu hỏi; nếu câu được chọn có câu tiên quyết chưa chọn, hệ thống hỏi ``Bổ sung câu tiên quyết?''.\newline
+5. Giảng viên bấm ``Lưu phòng''; hệ thống kiểm tra dữ liệu và lưu phòng. \\ \hline
+\textbf{Luồng phát sinh} & 3a. Phòng thi thiếu lịch hoặc giờ kết thúc không sau giờ bắt đầu: hệ thống báo lỗi.\newline
+4a. Giảng viên không bổ sung câu tiên quyết: hệ thống yêu cầu bổ sung hoặc bỏ các câu phụ thuộc.\newline
+4b. Chưa chọn câu hỏi nào: hệ thống báo cần chọn ít nhất một câu.\newline
+5a. Phòng đã có lượt làm: không được đổi database và bộ câu hỏi. \\ \hline
+\textbf{Hậu điều kiện} & Phòng hiển thị trong danh sách; sinh viên vào được bằng mã phòng khi phòng mở và đúng lịch \\ \hline
 \end{ucspec}
 
-\subsection{Đặc tả use case Tạo tài khoản}
+\qxneedspace{0.3\textheight}
+\subsection{Đặc tả use case Làm bài thi}
 \label{subsection:2.3.7}
-\begin{ucspec}{Đặc tả use case Tạo tài khoản}{table:uc_tao_tai_khoan}
+\begin{ucspec}{Đặc tả use case Làm bài thi}{table:uc_thi_sql}
 \textbf{Mã use case} & UC07 \\ \hline
-\textbf{Tác nhân} & Quản trị viên \\ \hline
-\textbf{Tiền điều kiện} & Quản trị viên đã đăng nhập; máy chủ đã cấu hình gửi email \\ \hline
-\textbf{Luồng sự kiện chính} & 1. Quản trị viên mở màn hình Tài khoản, chọn ``Tạo tài khoản'' và chọn vai trò.\newline
-2. Quản trị viên nhập họ tên, email và thông tin riêng của vai trò như mã số sinh viên, ngành học hoặc mã giảng viên.\newline
-3. Hệ thống sinh tên đăng nhập theo quy tắc email của trường (ví dụ sinh viên Lương Quý Hiếu, mã số 20235711 có tên đăng nhập \texttt{hieu.lq235711}) và một mật khẩu ngẫu nhiên.\newline
-4. Hệ thống gửi email chứa thông tin đăng nhập; chỉ khi gửi thành công tài khoản mới được lưu. \\ \hline
-\textbf{Luồng phát sinh} & 2a. Tên đăng nhập hoặc email đã tồn tại: hệ thống báo lỗi.\newline
-4a. Gửi email thất bại: tài khoản không được lưu. \\ \hline
-\textbf{Hậu điều kiện} & Tài khoản mới đăng nhập được với vai trò tương ứng \\ \hline
+\textbf{Tác nhân} & Sinh viên \\ \hline
+\textbf{Tiền điều kiện} & Sinh viên đã đăng nhập và có mã phòng thi \\ \hline
+\textbf{Luồng sự kiện chính} & 1. Sinh viên nhập mã phòng tại màn hình Phòng học và bấm ``Vào phòng''.\newline
+2. Hệ thống kiểm tra mã phòng, trạng thái và lịch thi; tạo lượt làm, chốt đề và sao chép DB mẫu thành một CSDL riêng cho lượt.\newline
+3. Sinh viên xem dữ liệu mẫu, viết câu lệnh và bấm ``Chạy SQL''; hệ thống chạy trên CSDL riêng và trả bảng kết quả hoặc lỗi.\newline
+4. Sinh viên bấm ``Nộp câu trả lời''; hệ thống chấm câu và lưu bài nộp, giảng viên thấy cập nhật ngay.\newline
+5. Sinh viên bấm ``Nộp toàn bộ \& kết thúc'' và xác nhận; hệ thống chấm các câu trả lời cuối, tính tổng điểm và xóa CSDL riêng. \\ \hline
+\textbf{Luồng phát sinh} & 2a. Sai mã, phòng chưa mở hoặc chưa đến giờ bắt đầu: hệ thống báo lỗi tương ứng.\newline
+2b. Sinh viên đã có lượt làm trong phòng thi: hệ thống mở lại lượt đó, không tạo lượt mới.\newline
+3a. Câu lệnh lỗi hoặc chạy quá thời gian cho phép: hệ thống hủy thay đổi và báo lỗi.\newline
+5a. Hết thời gian làm bài: hệ thống tự kết thúc lượt và chấm các câu trả lời đã nộp. \\ \hline
+\textbf{Hậu điều kiện} & Điểm được lưu; sinh viên xem được điểm, giảng viên xem được bài làm và thống kê \\ \hline
 \end{ucspec}
 
 \section{Yêu cầu phi chức năng}
@@ -297,6 +349,6 @@ Từ các yêu cầu chức năng và phi chức năng nêu trên, nhóm tổng 
     \label{table:yeu_cau_ky_thuat}
 \end{table}
 
-Chương này đã xác định các tác nhân, các nhóm chức năng và quy trình nghiệp vụ chính, đặc tả bảy use case quan trọng và nêu các yêu cầu phi chức năng của hệ thống. Chương \ref{chapter:Methodology} sẽ trình bày nền tảng lý thuyết và các công nghệ được lựa chọn để đáp ứng những yêu cầu này.
+Chương này đã xác định các tác nhân, các nhóm chức năng và năm quy trình nghiệp vụ chính, đặc tả bảy use case quan trọng và nêu các yêu cầu phi chức năng của hệ thống. Chương \ref{chapter:Methodology} sẽ trình bày nền tảng lý thuyết và các công nghệ được lựa chọn để đáp ứng những yêu cầu này.
 
 \end{document}

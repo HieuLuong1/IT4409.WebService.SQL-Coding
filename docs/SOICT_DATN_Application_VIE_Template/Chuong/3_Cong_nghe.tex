@@ -39,15 +39,21 @@ REST là một phong cách kiến trúc cho hệ thống phân tán, trong đó 
 
 \subsection{Python và FastAPI}
 \label{subsection:3.2.1}
-Python là ngôn ngữ lập trình bậc cao có hệ sinh thái thư viện rộng cho cả phát triển web, xử lý tài liệu và trí tuệ nhân tạo \cite{python_docs}. Hệ thống sử dụng Python 3.13 cho toàn bộ phần máy chủ. Nhờ đó, các chức năng nghiệp vụ, chấm bài, đọc nội dung bài giảng PDF và gọi mô hình ngôn ngữ được xây dựng trong cùng một ứng dụng.
+Python là ngôn ngữ lập trình bậc cao có nhiều thư viện cho phát triển web, xử lý tài liệu và trí tuệ nhân tạo \cite{python_docs}. Hệ thống dùng Python 3.13 cho toàn bộ máy chủ, nên chức năng nghiệp vụ, chấm bài, đọc slide PDF và gọi Gemini nằm chung một ứng dụng.
 
-FastAPI là khung phát triển API dựa trên khai báo kiểu của Python \cite{fastapi_features}. Khung này được xây dựng trên Starlette, thư viện đảm nhận định tuyến, middleware và WebSocket theo chuẩn ASGI \cite{starlette_docs}. Chuẩn ASGI là giao diện giữa máy chủ web và ứng dụng Python, hỗ trợ cả yêu cầu HTTP lẫn kết nối dài hạn \cite{asgi_spec}. Việc kiểm tra và chuyển đổi dữ liệu do Pydantic đảm nhận \cite{pydantic_docs}: dữ liệu vào được mô tả bằng các lớp có khai báo kiểu, và yêu cầu không hợp lệ bị từ chối với mã 422 trước khi vào hàm xử lý. Ví dụ, câu hỏi trắc nghiệm bắt buộc có đủ bốn đáp án khác nhau và đáp án đúng thuộc tập A, B, C, D. Từ các khai báo này, FastAPI tự sinh tài liệu API theo chuẩn OpenAPI tại đường dẫn \texttt{/api/docs}.
+FastAPI là framework Python để xây dựng API \cite{fastapi_features}. Mỗi API là một hàm Python gắn với một đường dẫn. Ví dụ, hàm \texttt{ai\_quiz} dưới đây là API tạo đề ôn tập bằng Gemini: khi giao diện gửi yêu cầu tới đường dẫn \nolinkurl{/api/v1/lectures/chapters/12/ai-quiz}, FastAPI gọi hàm này để tạo đề cho chương 12 và trả kết quả dạng JSON.
 
-Cơ chế tiêm phụ thuộc cho phép một điểm cuối khai báo những thành phần nó cần; FastAPI tự tạo các thành phần đó trước khi gọi hàm xử lý \cite{fastapi_dependencies}. Hệ thống dùng cơ chế này để đọc mã JWT, nạp tài khoản và kiểm tra vai trò. Mỗi điểm cuối chỉ cần khai báo tham số có kiểu tương ứng với vai trò được phép, chẳng hạn chỉ giảng viên được thêm câu hỏi trắc nghiệm, qua đó đáp ứng YC4. Cấu hình như chuỗi kết nối CSDL, khóa Gemini hay số lượt AI mỗi ngày được đọc từ biến môi trường thông qua pydantic-settings \cite{fastapi_settings}, nên có thể thay đổi mà không sửa mã nguồn.
+\begin{center}
+\fbox{\begin{minipage}{0.9\linewidth}\small\ttfamily
+@router.post("/chapters/\{chapter\_id\}/ai-quiz")\\
+def ai\_quiz(chapter\_id: int, service: AiQuiz, count: int = 5):\\
+\hspace*{2em}return service.generate(chapter\_id, count)
+\end{minipage}}
+\end{center}
 
-Với các hàm xử lý khai báo bằng \texttt{def} thông thường, FastAPI chạy hàm trong một nhóm luồng để không chặn vòng lặp sự kiện \cite{fastapi_async}. Hệ thống tận dụng đặc điểm này cho các thao tác chờ lâu như truy vấn CSDL, tải slide từ Google Drive và gọi Gemini API. FastAPI cũng hỗ trợ WebSocket trong cùng ứng dụng \cite{fastapi_websocket}, đáp ứng YC3 mà không cần thêm một máy chủ riêng; chi tiết được trình bày ở phần \ref{section:3.7}.
+Từ kiểu dữ liệu khai báo trong hàm, FastAPI tự kiểm tra dữ liệu vào bằng thư viện Pydantic \cite{pydantic_docs}, tự trả lỗi khi dữ liệu sai và tự sinh trang tài liệu API tại \texttt{/api/docs}. Cơ chế tiêm phụ thuộc cho phép khai báo các bước dùng chung như đọc mã JWT, nạp người dùng và kiểm tra vai trò ngay tại từng API \cite{fastapi_dependencies}, qua đó đáp ứng YC4. Các hàm chờ lâu như truy vấn CSDL hay gọi Gemini được FastAPI chạy trong luồng riêng nên không làm chậm các yêu cầu khác \cite{fastapi_async}. FastAPI cũng hỗ trợ WebSocket trong cùng ứng dụng \cite{fastapi_websocket}, đáp ứng YC3 như trình bày ở phần \ref{section:3.7}.
 
-Các lựa chọn thay thế gồm Django, Flask, Express trên Node.js và Spring Boot. Django cung cấp sẵn nhiều thành phần như trang quản trị và hệ thống mẫu giao diện, nhưng những thành phần này ít được sử dụng khi giao diện được tách thành ứng dụng React riêng. Flask gọn nhẹ nhưng cần bổ sung thư viện để kiểm tra dữ liệu, sinh tài liệu và xử lý WebSocket. Express và Spring Boot đều đáp ứng được yêu cầu, song sẽ làm phần xử lý PDF và trí tuệ nhân tạo tách khỏi phần còn lại của máy chủ. Vì vậy, FastAPI được lựa chọn.
+Các lựa chọn thay thế gồm Django, Flask, Express trên Node.js và Spring Boot. Django có nhiều thành phần dựng sẵn ít dùng đến khi giao diện là ứng dụng React riêng; Flask phải thêm thư viện để kiểm tra dữ liệu và sinh tài liệu; Express và Spring Boot sẽ tách phần xử lý PDF và gọi Gemini khỏi máy chủ. Vì vậy, FastAPI được lựa chọn.
 
 \subsection{Truy cập dữ liệu với SQLAlchemy và Psycopg}
 \label{subsection:3.2.2}
@@ -121,36 +127,34 @@ TanStack Query quản lý dữ liệu lấy từ máy chủ, gồm lưu đệm, 
 
 \section{Mô hình ngôn ngữ lớn Google Gemini}
 \label{section:3.6}
-Phần này trình bày cơ sở của mô hình ngôn ngữ lớn và cách hệ thống tích hợp Google Gemini để sinh câu hỏi trắc nghiệm ôn tập từ nội dung slide (YC6), gồm kiến trúc tích hợp, cách trích nội dung slide, câu lệnh prompt và logic xử lý kết quả, lỗi và lượt sử dụng.
 
-\subsection{Mô hình ngôn ngữ lớn và lý do lựa chọn Gemini}
+\subsection{Gemini và cấu hình sử dụng}
 \label{subsection:3.6.1}
-Mô hình ngôn ngữ lớn là mạng nơ-ron học sâu, thường dựa trên kiến trúc Transformer \cite{vaswani2017attention}, được huấn luyện trên lượng văn bản rất lớn để dự đoán phần văn bản tiếp theo. Các mô hình đủ lớn có thể thực hiện nhiệm vụ mới chỉ từ chỉ dẫn và dữ liệu đặt trong câu lệnh, gọi là prompt, mà không cần huấn luyện lại \cite{brown2020language}. Khả năng này phù hợp với việc ôn tập: đưa nội dung slide của một chương vào prompt và yêu cầu mô hình soạn câu hỏi dựa trên nội dung đó.
+Gemini là họ mô hình AI tạo sinh của Google: nhận đầu vào là một câu lệnh bằng ngôn ngữ tự nhiên (prompt) và trả về văn bản trả lời \cite{gemini_api}. Hệ thống dùng Gemini để soạn câu hỏi trắc nghiệm ôn tập từ nội dung slide của một chương.
 
-Hệ thống dùng Gemini API của Google \cite{gemini_api}. Gemini được chọn vì có gói miễn phí đủ cho quy mô đề tài, các mô hình dòng Flash phản hồi nhanh, và API hỗ trợ đầu ra có cấu trúc: lời gọi kèm một lược đồ JSON, và kết quả phải tuân theo lược đồ đó \cite{gemini_structured}. Tên mô hình chính và các mô hình dự phòng được đặt trong biến môi trường, nên có thể đổi sang mô hình mới khi Google ngừng hỗ trợ mô hình cũ mà không sửa mã nguồn.
+Hệ thống gọi Gemini qua Gemini API với khóa API tạo tại Google AI Studio và dùng gói miễn phí (free tier), không trả phí. Gói miễn phí bị giới hạn số lượt gọi và đôi khi báo quá tải, nên mỗi sinh viên chỉ được tạo tối đa ba đề AI mỗi ngày. Mô hình chính là \texttt{gemini-3.8-flash}; dòng Flash phản hồi nhanh và có trong gói miễn phí. Khi mô hình chính lỗi, hệ thống chuyển sang hai mô hình dự phòng \texttt{gemini-3.5-flash} và \texttt{gemini-3.5-flash-lite}. Các giá trị này là cấu hình mặc định trong tệp \texttt{app/core/config.py} và được đổi qua biến môi trường trong tệp \texttt{backend/.env}, như Bảng \ref{table:cau_hinh_ai}.
 
-\subsection{Kiến trúc tích hợp}
-\label{subsection:3.6.2}
-Toàn bộ việc gọi Gemini diễn ra ở máy chủ. Khóa API chỉ lưu trong biến môi trường của máy chủ, trình duyệt không gọi trực tiếp Gemini nên không biết khóa. Ở máy chủ, chức năng được chia thành ba thành phần: \texttt{SlideTextReader} đọc chữ trong slide, \texttt{GeminiClient} gọi API và xử lý lỗi, còn \texttt{AiQuizService} điều phối toàn bộ nghiệp vụ. Giao diện dùng hai điểm cuối: một điểm cuối cho biết chức năng AI đã bật chưa và sinh viên còn bao nhiêu lượt, một điểm cuối nhận yêu cầu tạo đề cho một chương.
-
-Hình \ref{fig:tt_sinh_de_ai} minh họa luồng tạo đề. Khi sinh viên chọn ``Đề do AI tạo'', máy chủ lần lượt kiểm tra khóa API và số lượt còn lại, lấy danh sách slide của chương, trích chữ từ slide, dựng prompt, gọi Gemini, lọc các câu không hợp lệ, rồi lưu đề và trả về cho giao diện. Sau khi đọc dữ liệu chương, máy chủ trả kết nối CSDL về nhóm kết nối trong lúc chờ Gemini, vì bước này có thể mất vài chục giây.
-
-\begin{figure}[H]
+\begin{table}[H]
     \centering
-    \includegraphics[width=\linewidth]{TT_sinh_de_AI.png}
-    \caption{Biểu đồ trình tự sinh đề ôn tập bằng AI}
-    \label{fig:tt_sinh_de_ai}
-\end{figure}
+    \small
+    \renewcommand{\arraystretch}{1.15}
+    \begin{tabular}{|>{\raggedright\arraybackslash}p{4.9cm}|>{\raggedright\arraybackslash}p{4.9cm}|>{\raggedright\arraybackslash}p{3.9cm}|}
+        \hline
+        \textbf{Biến} & \textbf{Ý nghĩa} & \textbf{Mặc định} \\ \hline
+        \texttt{GEMINI\_API\_KEY} & Khóa API; để trống thì tắt chức năng đề AI & (trống) \\ \hline
+        \texttt{GEMINI\_MODEL} & Mô hình chính & \texttt{gemini-3.8-flash} \\ \hline
+        \nolinkurl{GEMINI_FALLBACK_MODELS} & Các mô hình dự phòng & \nolinkurl{gemini-3.5-flash}, \nolinkurl{gemini-3.5-flash-lite} \\ \hline
+        \texttt{AI\_DAILY\_LIMIT} & Số đề AI mỗi sinh viên được tạo trong ngày & 3 \\ \hline
+    \end{tabular}
+    \caption{Cấu hình chức năng sinh đề AI}
+    \label{table:cau_hinh_ai}
+\end{table}
 
-\subsection{Trích nội dung slide}
-\label{subsection:3.6.3}
-Slide của chương được lưu dưới dạng liên kết Google Drive. Máy chủ tải tệp PDF, kiểm tra tệp đúng định dạng PDF và không quá 80 MB, rồi lưu đệm một giờ; bộ đệm này dùng chung với trang xem slide. Thư viện pypdf trích chữ của từng trang \cite{pypdf_docs}. Mỗi trang được gắn nhãn dạng ``[Tên slide - Trang N]'' để mô hình biết nội dung thuộc trang nào. Hai slide cùng trỏ tới một tệp chỉ được đọc một lần.
+\subsection{Đầu vào: nội dung slide và câu lệnh prompt}
+\label{subsection:3.6.2}
+Đầu vào gửi cho Gemini gồm hai phần ghép thành một prompt. Phần thứ nhất là nội dung slide của chương. Backend tải tệp PDF của slide từ Google Drive, dùng thư viện pypdf trích chữ từng trang \cite{pypdf_docs} và gắn nhãn ``[Tên slide - Trang N]'' trước mỗi trang để AI ghi được số trang cho từng câu hỏi. Nhóm đặt giới hạn 60.000 ký tự cho phần này (hằng \texttt{MAX\_CHARS} trong tệp \texttt{ai\_quiz\_service.py}), đủ cho khoảng 100 trang slide, để prompt không quá dài. Nếu đọc được dưới 200 ký tự (hằng \texttt{MIN\_CHARS}), thường do slide là ảnh chụp, backend báo lỗi và không gọi AI.
 
-Văn bản ghép được giới hạn ở 60.000 ký tự, tương ứng khoảng 100 trang slide, để kiểm soát kích thước đầu vào. Nếu đọc được dưới 200 ký tự, thường do slide là ảnh chụp, máy chủ dừng lại và báo lỗi thay vì để mô hình tự suy diễn nội dung.
-
-\subsection{Câu lệnh prompt}
-\label{subsection:3.6.4}
-Prompt được viết theo các khuyến nghị của nhà cung cấp \cite{gemini_prompting}: gán vai trò cho mô hình, giới hạn nguồn kiến thức, nêu rõ nhiệm vụ, định dạng và các ràng buộc. Nguyên văn prompt được trình bày trong Hình \ref{fig:prompt}. Ba giá trị trong ngoặc nhọn được thay bằng tên chương, số câu hỏi (mặc định là 5) và một số ngẫu nhiên; phần cuối là nội dung slide đã ghép ở bước trước.
+Phần thứ hai là yêu cầu soạn đề, được viết sẵn trong hàm \texttt{build\_prompt}, như Hình \ref{fig:prompt}. Ba giá trị trong ngoặc nhọn được thay bằng tên chương, số câu hỏi (mặc định 5) và một số ngẫu nhiên. Số ngẫu nhiên giúp mỗi lần tạo đề cho một bộ câu khác nhau.
 
 \begin{figure}[H]
 \centering
@@ -174,31 +178,55 @@ NỘI DUNG SLIDE:\\
 \label{fig:prompt}
 \end{figure}
 
-Mỗi yêu cầu trong prompt nhằm khắc phục một lỗi thường gặp của câu hỏi do mô hình sinh ra. Vai trò giảng viên định hướng văn phong và mức độ chuyên môn. Cụm ``dựa duy nhất vào nội dung slide'' hạn chế mô hình dùng kiến thức ngoài bài giảng. Yêu cầu về đáp án tránh các đáp án sai quá dễ loại trừ, đáp án phụ thuộc lẫn nhau và đáp án đúng dồn vào một chữ cái. Yêu cầu hỏi về các ý khác nhau tránh nhiều câu lặp cùng một ý, còn trường số trang giúp sinh viên đối chiếu lại slide. Mã đề ngẫu nhiên kết hợp với nhiệt độ lấy mẫu bằng 1,0 làm mỗi lần tạo đề cho một bộ câu khác nhau, nên khi sinh viên làm đợt mới sẽ không gặp lại đề cũ.
+\subsection{Xử lý ở backend và kết quả trả về}
+\label{subsection:3.6.3}
+Hình \ref{fig:luong_sinh_de_ai} trình bày luồng xử lý khi sinh viên chọn đề do AI tạo. Toàn bộ luồng chạy ở backend, trình duyệt không gọi trực tiếp Gemini nên khóa API không bị lộ.
 
-\subsection{Đầu ra có cấu trúc và kiểm tra kết quả}
-\label{subsection:3.6.5}
-Lời gọi API gửi kèm lược đồ JSON quy định kết quả là một danh sách câu hỏi. Mỗi câu gồm nội dung, đối tượng đáp án có đủ bốn khóa A, B, C, D, đáp án đúng thuộc tập A, B, C, D và số trang (không bắt buộc). Nhờ ràng buộc này, máy chủ đọc kết quả trực tiếp bằng bộ phân tích JSON mà không phải tách câu hỏi từ văn bản tự do. Nếu mô hình có phần suy luận nội bộ, phần này được bỏ qua và chỉ phần văn bản kết quả được đọc.
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{Luong_sinh_de_AI.png}
+    \caption{Luồng xử lý sinh đề ôn tập bằng Gemini}
+    \label{fig:luong_sinh_de_ai}
+\end{figure}
 
-Dù có lược đồ, câu hỏi trả về vẫn có thể có đáp án rỗng, hai đáp án giống nhau hoặc trùng nội dung với câu khác. Máy chủ duyệt từng câu và loại các câu thiếu nội dung, thiếu một trong bốn đáp án, có hai đáp án trùng nhau, có đáp án đúng ngoài tập A--D, hoặc trùng nội dung với câu đã nhận mà không phân biệt chữ hoa, chữ thường. Số trang chỉ được giữ khi là số nguyên dương. Nếu không còn câu hợp lệ nào, máy chủ báo lỗi để sinh viên thử lại.
+Chức năng được tổ chức trong các tệp ở Bảng \ref{table:tep_ai}. Phần gọi Gemini được tách riêng khỏi nghiệp vụ, nên khi đổi nhà cung cấp AI chỉ cần sửa tệp \texttt{gemini.py}.
 
-\subsection{Xử lý lỗi, thử lại và mô hình dự phòng}
-\label{subsection:3.6.6}
-Gói miễn phí của Gemini thường báo quá tải với mã 503, và Google có thể ngừng một mô hình theo thời gian. Vì vậy, máy chủ duyệt lần lượt danh sách gồm mô hình chính và các mô hình dự phòng. Với lỗi tạm thời phía Google (mã 500, 502, 503, 504) hoặc lỗi kết nối, máy chủ thử lại tối đa ba lần, chờ 2 giây rồi 5 giây giữa các lần; nếu vẫn lỗi thì chuyển sang mô hình dự phòng. Khi mô hình không tồn tại (mã 404) hoặc hết hạn mức (mã 429), máy chủ chuyển ngay sang mô hình dự phòng. Khi khóa API sai hoặc không có quyền (mã 401, 403), máy chủ dừng ngay và báo lỗi cấu hình.
+\begin{table}[H]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.15}
+    \begin{tabular}{|>{\raggedright\arraybackslash}p{6.4cm}|>{\raggedright\arraybackslash}p{7.3cm}|}
+        \hline
+        \textbf{Tệp} & \textbf{Nhiệm vụ} \\ \hline
+        \nolinkurl{frontend/.../review/components/QuizModeModal.tsx} & Hộp thoại chọn đề ngân hàng hoặc đề AI, hiện số lượt còn lại \\ \hline
+        \nolinkurl{backend/app/modules/lectures/routers/ai_quiz.py} & Hai API: xem trạng thái lượt AI và tạo đề AI cho một chương \\ \hline
+        \nolinkurl{backend/app/modules/lectures/ai_quiz_service.py} & Đọc slide, dựng prompt, lọc câu hỏi, lưu đề, trừ lượt \\ \hline
+        \nolinkurl{backend/app/integrations/gemini.py} & Gọi Gemini API, thử lại, chuyển model dự phòng \\ \hline
+        \nolinkurl{backend/app/integrations/google_drive.py} & Tải và lưu đệm tệp PDF của slide \\ \hline
+        \nolinkurl{backend/sql/ai_quota.sql} & Thêm cột lượt AI và lịch đặt lại lượt lúc 0 giờ \\ \hline
+    \end{tabular}
+    \caption{Các tệp mã nguồn của chức năng sinh đề AI}
+    \label{table:tep_ai}
+\end{table}
 
-Mỗi lời gọi có thời gian chờ tối đa 120 giây. Nếu mọi mô hình đều thất bại, máy chủ trả thông báo tiếng Việt kèm lý do Google trả về cho từng mô hình, giúp người cài đặt biết nên đổi mô hình trong cấu hình hay chỉ cần chờ.
+Khi gọi Gemini, backend gửi kèm một lược đồ JSON, buộc kết quả trả về có dạng như Hình \ref{fig:ket_qua_json} \cite{gemini_structured}. Nhờ đó, backend đọc thẳng từng câu hỏi mà không phải tách chữ. Nếu Gemini báo quá tải, backend thử lại tối đa ba lần, rồi chuyển sang mô hình dự phòng.
 
-\subsection{Lưu đề và giới hạn lượt sử dụng}
-\label{subsection:3.6.7}
-Các câu hợp lệ được lưu vào bảng câu hỏi với trạng thái riêng \texttt{ai} và nguồn ghi tên mô hình cùng số trang. Ngân hàng câu hỏi của giảng viên và đề ngân hàng của sinh viên chỉ lấy câu ở trạng thái đang dùng, nên câu do AI tạo không lẫn vào ngân hàng; tuy vậy nhật ký phiên ôn tập vẫn tham chiếu được để quản trị viên xem lại.
+\begin{figure}[H]
+\centering
+\fbox{\begin{minipage}{0.9\linewidth}\small\ttfamily
+\{"questions": [\\
+\hspace*{1em}\{"content": "Khóa chính có đặc điểm nào?",\\
+\hspace*{2em}"options": \{"A": "...", "B": "...", ..., "D": "..."\},\\
+\hspace*{2em}"correct": "B",\\
+\hspace*{2em}"page": 3\},\\
+\hspace*{1em}...\\
+]\}
+\end{minipage}}
+\caption{Dạng kết quả JSON Gemini trả về}
+\label{fig:ket_qua_json}
+\end{figure}
 
-Để một sinh viên không dùng hết hạn mức miễn phí của cả hệ thống, mỗi sinh viên được tạo tối đa ba đề AI mỗi ngày; giảng viên và quản trị viên không bị giới hạn. Số lượt còn lại lưu trong cột \texttt{ai\_quota\_remaining} của bảng \texttt{students}. Trước khi gọi AI, nếu sinh viên đã hết lượt thì máy chủ từ chối ngay và không gọi Gemini. Lượt chỉ bị trừ khi tạo đề thành công, bằng câu lệnh cập nhật có điều kiện số lượt lớn hơn 0. Câu lệnh này nằm cùng một giao dịch với việc lưu câu hỏi và tạo phiên ôn tập, nên lỗi ở bất kỳ bước nào cũng không làm mất lượt, và gửi nhiều yêu cầu cùng lúc không trừ quá số lượt. Một tác vụ định kỳ của pg\_cron \cite{pg_cron} trên Supabase \cite{supabase_cron} chạy lúc 0 giờ theo giờ Việt Nam để đặt lại số lượt của mọi sinh viên về 3.
-
-\subsection{Hạn chế và phương án thay thế}
-\label{subsection:3.6.8}
-Bước kiểm tra ở máy chủ chỉ bảo đảm cấu trúc, chưa bảo đảm tính đúng đắn về chuyên môn của câu hỏi. Vì vậy, câu hỏi do mô hình sinh ra chỉ dùng để ôn tập và không tham gia chấm bài SQL. Ngoài ra, chức năng chỉ đọc được slide có lớp văn bản; slide dạng ảnh chụp cần thêm bước nhận dạng ký tự quang học.
-
-Phương án thay thế là tự vận hành một mô hình mã nguồn mở. Phương án này giữ dữ liệu trong hệ thống và không phụ thuộc nhà cung cấp, nhưng đòi hỏi phần cứng đồ họa và công sức vận hành. Sử dụng API có hạn chế về hạn mức và độ sẵn sàng; hệ thống giảm thiểu hạn chế này bằng giới hạn lượt, cơ chế thử lại và mô hình dự phòng như đã trình bày.
+Sau khi nhận kết quả, backend loại các câu thiếu nội dung, thiếu đáp án, có hai đáp án trùng nhau hoặc trùng với câu khác. Các câu còn lại được lưu với trạng thái riêng \texttt{ai}, nên không lẫn vào ngân hàng câu hỏi của giảng viên. Cùng lúc đó, backend trừ một lượt của sinh viên và tạo phiên ôn tập. Ba thao tác này nằm trong một giao dịch, nên nếu có lỗi thì sinh viên không bị mất lượt. Số lượt được đặt lại về 3 lúc 0 giờ mỗi ngày bằng một tác vụ định kỳ pg\_cron trên Supabase \cite{pg_cron}. Câu hỏi do AI tạo chỉ dùng để ôn tập, không tính điểm.
 
 \section{Giám sát phòng thi qua WebSocket}
 \label{section:3.7}
