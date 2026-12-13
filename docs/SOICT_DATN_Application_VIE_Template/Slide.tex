@@ -1,0 +1,205 @@
+% !TEX program = xelatex
+\documentclass[aspectratio=169, 11pt]{beamer}
+
+% ===================================================
+% 1. CẤU HÌNH FONT & TIẾNG VIỆT (Dùng Latin Modern mặc định)
+% ===================================================
+\usepackage{fontspec}
+\usepackage[vietnamese]{babel}
+
+% ===================================================
+% 2. GIAO DIỆN & MÀU SẮC SLIDE (Phong cách tối giản, chuẩn bảo vệ ĐATN)
+% ===================================================
+\usetheme{Madrid}
+\usecolortheme{default}
+
+% Tông màu đỏ đô HUST (có thể đổi thành xanh navy nếu thích)
+\definecolor{HustRed}{RGB}{170, 29, 43}
+\definecolor{DarkGray}{RGB}{45, 45, 45}
+\setbeamercolor{structure}{fg=HustRed}
+\setbeamercolor{palette primary}{bg=HustRed, fg=white}
+\setbeamercolor{palette secondary}{bg=HustRed!85!black, fg=white}
+\setbeamercolor{palette tertiary}{bg=HustRed!70!black, fg=white}
+\setbeamercolor{frametitle}{bg=HustRed, fg=white}
+\setbeamercolor{normal text}{fg=DarkGray}
+
+% Bỏ thanh điều hướng rườm rà ở góc dưới
+\setbeamertemplate{navigation symbols}{}
+% Đánh số trang gọn ở góc dưới bên phải
+\setbeamertemplate{footline}[frame number]
+
+% ===================================================
+% 3. CÁC GÓI HỖ TRỢ NỘI DUNG
+% ===================================================
+\usepackage{graphicx}
+\usepackage{booktabs}   % Kẻ bảng đẹp
+\usepackage{amsmath, amssymb}
+\usepackage{listings}   % Chèn code đẹp
+\usepackage{xcolor}
+
+\graphicspath{{figures/}{Hinhve/}}
+
+% Cấu hình khung hiển thị code (dùng font monospace mặc định của LaTeX)
+\lstset{
+    basicstyle=\ttfamily\footnotesize,
+    backgroundcolor=\color{gray!10},
+    frame=single,
+    rulecolor=\color{gray!40},
+    breaklines=true,
+    keywordstyle=\color{blue}\bfseries,
+    commentstyle=\color{green!50!black}\itshape,
+    stringstyle=\color{red!70!black},
+    showstringspaces=false
+}
+
+% ===================================================
+% 4. THÔNG TIN TRANG BÌA SLIDE
+% ===================================================
+\title[Đồ án tốt nghiệp]{TÊN ĐỀ TÀI ĐỒ ÁN TỐT NGHIỆP CỦA BẠN}
+\subtitle{Báo cáo bảo vệ Đồ án Tốt nghiệp}
+\author[Lương Quý Hiếu]{Sinh viên thực hiện: \textbf{Lương Quý Hiếu} \\ \small GVHD: PGS. TS. Phạm Văn ABC}
+\institute[SOICT - HUST]{Trường Công nghệ Thông tin và Truyền thông \\ Đại học Bách khoa Hà Nội}
+\date{Hà Nội, Tháng 06/2026}
+
+% Tự động hiện slide Mục lục đầu mỗi phần (Section)
+\AtBeginSection[]{
+  \begin{frame}{Nội dung trình bày}
+    \tableofcontents[currentsection]
+  \end{frame}
+}
+
+% ===================================================
+% 5. NỘI DUNG CÁC SLIDE
+% ===================================================
+\begin{document}
+
+% --- Slide 1: Trang bìa ---
+\begin{frame}[plain]
+    \titlepage
+\end{frame}
+
+% --- Slide 2: Tổng quan nội dung ---
+\begin{frame}{Nội dung trình bày}
+    \tableofcontents
+\end{frame}
+
+% ===================================================
+\section{Giới thiệu đề tài}
+% ===================================================
+
+\begin{frame}{Đặt vấn đề \& Mục tiêu}
+    \begin{block}{Bối cảnh \& Bài toán}
+        \begin{itemize}
+            \item Nêu ngắn gọn thực trạng và hạn chế của các hệ thống/phương pháp hiện tại.
+            \item Lý do cần thiết phải giải quyết bài toán này.
+        \end{itemize}
+    \end{block}
+    \vspace{0.3cm}
+    \begin{alertblock}{Mục tiêu đồ án}
+        \begin{itemize}
+            \item Xây dựng mô hình/hệ thống giải quyết vấn đề X.
+            \item Đạt được hiệu năng Y và triển khai thử nghiệm thực tế.
+        \end{itemize}
+    \end{alertblock}
+\end{frame}
+
+% ===================================================
+\section{Phương pháp \& Thiết kế hệ thống}
+% ===================================================
+
+\begin{frame}{Kiến trúc tổng thể hệ thống}
+    \begin{columns}[c]
+        \begin{column}{0.48\textwidth}
+            \textbf{Các thành phần chính:}
+            \begin{itemize}
+                \item \textbf{Tầng dữ liệu:} Thu thập, tiền xử lý và lưu trữ.
+                \item \textbf{Tầng xử lý lõi:} Áp dụng thuật toán / mô hình học máy.
+                \item \textbf{Tầng giao diện:} Trực quan hóa kết quả cho người dùng.
+            \end{itemize}
+        \end{column}
+        \begin{column}{0.52\textwidth}
+            \centering
+            % Thay Picture1.png bằng sơ đồ kiến trúc của bạn
+            \includegraphics[width=0.95\linewidth]{Picture1.png}
+            \par\smallskip
+            {\scriptsize\textit{Hình 1: Kiến trúc tổng quan hệ thống}}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{Minh họa thuật toán / Mã nguồn}
+    Mô tả ngắn gọn luồng xử lý chính hoặc công thức toán học:
+    \begin{equation}
+        \mathcal{L}(\theta) = -\frac{1}{N} \sum_{i=1}^{N} y_i \log(\hat{y}_i)
+    \end{equation}
+    
+    \begin{lstlisting}[language=Python]
+def predict_pipeline(input_data, model):
+    features = extract_features(input_data)
+    score = model.forward(features)
+    return score
+    \end{lstlisting}
+\end{frame}
+
+% ===================================================
+\section{Kết quả thực nghiệm \& Đánh giá}
+% ===================================================
+
+\begin{frame}{So sánh kết quả thực nghiệm}
+    \begin{table}
+        \centering
+        \caption{Đánh giá hiệu năng trên tập dữ liệu kiểm thử}
+        \begin{tabular}{lccc}
+            \toprule
+            \textbf{Phương pháp} & \textbf{Precision (\%)} & \textbf{Recall (\%)} & \textbf{F1-Score (\%)} \\
+            \midrule
+            Baseline 1 & 82.4 & 80.1 & 81.2 \\
+            Baseline 2 & 85.9 & 84.5 & 85.2 \\
+            \textbf{Đề xuất (Của nhóm)} & \textbf{91.2} & \textbf{90.8} & \textbf{91.0} \\
+            \bottomrule
+        \end{tabular}
+    \end{table}
+    
+    \vspace{0.2cm}
+    \textbf{Nhận xét:} Phương pháp đề xuất cải thiện \textbf{5.8\%} F1-Score so với mô hình tốt nhất trước đó.
+\end{frame}
+
+% ===================================================
+\section{Kết luận \& Hướng phát triển}
+% ===================================================
+
+\begin{frame}{Kết luận \& Hướng phát triển}
+    \begin{columns}[t]
+        \begin{column}{0.48\textwidth}
+            \begin{exampleblock}{Kết quả đạt được}
+                \begin{itemize}
+                    \item Hoàn thiện thiết kế và cài đặt hệ thống theo đúng mục tiêu.
+                    \item Chứng minh hiệu quả qua thực nghiệm định lượng.
+                \end{itemize}
+            \end{exampleblock}
+        \end{column}
+        \begin{column}{0.48\textwidth}
+            \begin{block}{Hướng phát triển}
+                \begin{itemize}
+                    \item Mở rộng tập dữ liệu kiểm thử đa dạng hơn.
+                    \item Tối ưu tốc độ suy luận thời gian thực.
+                \end{itemize}
+            \end{block}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+% --- Slide cuối: Cảm ơn ---
+\begin{frame}[plain]
+    \centering
+    \vspace{1.5cm}
+    {\Huge\bfseries\color{HustRed} CẢM ƠN THẦY CÔ ĐÃ LẮNG NGHE!}
+    \vspace{0.8cm}
+    
+    {\large Rất mong nhận được ý kiến đóng góp của Hội đồng.}
+    \vspace{1.2cm}
+    
+    {\small\color{gray} Liên hệ: \texttt{hieu.lq...@sis.hust.edu.vn}}
+\end{frame}
+
+\end{document}

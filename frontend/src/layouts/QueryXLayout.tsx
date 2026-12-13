@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { App as AntApp } from 'antd'
-import { Link, matchPath, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
+import { matchPath, Outlet, useLocation, useNavigate } from 'react-router'
 import { useRealtimeChannel } from '@/api/realtime'
 import { workspaceSocketPath } from '@/api/workspace-realtime'
 import type { RoomPresence, WorkspaceEvent } from '@/api/workspace-realtime'
@@ -10,10 +10,17 @@ import { apiError, blankRoom, roomHasEnded, roomMode, workspaceApi } from '@/fea
 import type { Room } from '@/features/rooms/model'
 import type { Workspace } from '@/hooks/useWorkspace'
 import { blankDesign } from '@/features/rooms/design'
-import { AccountMenu } from '@/features/auth/AccountMenu'
-import { clearSession, useSession } from '@/features/auth/session'
+import { useSession } from '@/features/auth/session'
 import type { RoomDesign, RoomMode } from '@/features/rooms/design'
-import './queryx.css'
+import { AppShell } from './AppShell'
+import type { ShellSection } from './AppShell'
+
+/** Tiêu đề nhóm menu theo vai trò: cùng cấu trúc với cổng quản trị (AdminLayout). */
+const NAV_LABEL = {
+  teacher: 'GIẢNG DẠY',
+  student: 'HỌC TẬP',
+  admin: 'KHÔNG GIAN HỌC TẬP',
+}
 
 type EditorState = { room: Room; step: number; mode?: RoomMode } | null
 const navigation: {
@@ -40,9 +47,9 @@ export function QueryXLayout() {
   const [rooms, setRooms] = useState<Room[]>([])
   const [designs, setDesigns] = useState<Record<string, RoomDesign>>({})
   const [loading, setLoading] = useState(true)
+  const [roomLoad, setRoomLoad] = useState<{ key?: string; status: 'ready' | 'error' }>()
   const [error, setError] = useState('')
   const [editor, setEditor] = useState<EditorState>(null)
-  const [mobileMenu, setMobileMenu] = useState(false)
   const [search, setSearch] = useState('')
   const [realtimeVersion, setRealtimeVersion] = useState(0)
   const [presence, setPresence] = useState<Record<string, RoomPresence>>({})
@@ -63,12 +70,19 @@ export function QueryXLayout() {
     roomMatch && ['rooms', 'student'].includes(roomMatch.params.page || '')
       ? roomMatch.params.id
       : undefined
+  // Joining by code can navigate to the same room URL again.
+  const studentRoomKey = student && roomMatch?.params.page === 'student' ? location.key : undefined
+  const roomLoadStatus = !studentRoomKey
+    ? 'ready'
+    : !loading && roomLoad?.key === studentRoomKey
+      ? roomLoad.status
+      : 'loading'
   const socketRoomId =
     activeRoomId &&
     (canManage || rooms.some((r) => r.id === activeRoomId && r.joined && r.status !== 'closed'))
       ? activeRoomId
       : undefined
-  const activeRoomRef = useRef(activeRoomId)
+  const activeRoomRef = useRef({ id: activeRoomId, key: studentRoomKey })
   const roomSaveVersion = useRef(0)
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const mounted = useRef(false)
@@ -88,30 +102,45 @@ export function QueryXLayout() {
       try {
         do {
           state.again = false
-          const roomId = activeRoomRef.current
+          const requestedRoom = activeRoomRef.current
+          const roomId = requestedRoom.id
           const saveVersion = roomSaveVersion.current
-          const index = await workspaceApi.rooms()
-          const detail =
-            roomId && index.some((r) => r.id === roomId) ? await workspaceApi.room(roomId) : null
-          const data = detail ? index.map((r) => (r.id === detail.id ? detail : r)) : index
-          // A GET started before a successful save must not restore the old question selection.
-          if (saveVersion !== roomSaveVersion.current) {
-            state.again = true
-            continue
-          }
-          if (mounted.current && roomId === activeRoomRef.current) {
-            setRooms(data)
-            setDesigns(
-              Object.fromEntries(data.map((r) => [r.id, r.design || blankDesign(roomMode(r))])),
-            )
-            setError('')
-          } else if (mounted.current) {
-            state.again = true
+          try {
+            const index = await workspaceApi.rooms()
+            const detail =
+              roomId && index.some((r) => r.id === roomId) ? await workspaceApi.room(roomId) : null
+            const data = detail ? index.map((r) => (r.id === detail.id ? detail : r)) : index
+            // A GET started before a successful save must not restore the old question selection.
+            if (saveVersion !== roomSaveVersion.current) {
+              state.again = true
+              continue
+            }
+            if (mounted.current && requestedRoom === activeRoomRef.current) {
+              setRooms(data)
+              setDesigns(
+                Object.fromEntries(data.map((r) => [r.id, r.design || blankDesign(roomMode(r))])),
+              )
+              setRoomLoad({ key: requestedRoom.key, status: 'ready' })
+              setError('')
+            } else if (mounted.current) {
+              state.again = true
+            }
+          } catch (error) {
+            if (mounted.current) {
+              if (requestedRoom !== activeRoomRef.current) {
+                state.again = true
+                continue
+              }
+              setRoomLoad((previous) =>
+                previous?.key === requestedRoom.key && previous?.status === 'ready'
+                  ? previous
+                  : { key: requestedRoom.key, status: 'error' },
+              )
+              setError(apiError(error))
+            }
+            throw error
           }
         } while (state.again && mounted.current)
-      } catch (error) {
-        if (mounted.current) setError(apiError(error))
-        throw error
       } finally {
         state.pending = null
         if (mounted.current) setLoading(false)
@@ -127,9 +156,9 @@ export function QueryXLayout() {
     }
   }, [refresh])
   useEffect(() => {
-    activeRoomRef.current = activeRoomId
+    activeRoomRef.current = { id: activeRoomId, key: studentRoomKey }
     void refresh().catch(() => {})
-  }, [activeRoomId, refresh])
+  }, [activeRoomId, studentRoomKey, refresh])
   useEffect(() => {
     let nextDeadline = Infinity
     for (const room of rooms) {
@@ -228,205 +257,158 @@ export function QueryXLayout() {
       },
     })
   }
+  const role = session?.user.role
+  const sections: ShellSection[] = [
+    {
+      label: NAV_LABEL[role === 'admin' || role === 'teacher' ? role : 'student'],
+      items: navigation
+        .filter(
+          (item) =>
+            (canManage || item.to !== '/workspace/resources') &&
+            // Log ôn tập chỉ dành cho quản trị viên
+            (item.to !== '/workspace/quiz-sessions' || role === 'admin'),
+        )
+        .map((item) => ({
+          to: item.to,
+          icon: item.icon,
+          end: item.end,
+          label: role === 'teacher' && item.manageLabel ? item.manageLabel : item.label,
+          active:
+            item.to === '/workspace' && /^\/workspace\/(rooms|student)\//.test(location.pathname)
+              ? true
+              : undefined,
+        })),
+    },
+    ...(role === 'admin'
+      ? [
+          {
+            label: 'QUẢN TRỊ HỆ THỐNG',
+            items: [{ to: '/admin', label: 'Cổng quản trị', icon: 'shield' }],
+          },
+        ]
+      : []),
+  ]
   return (
-    <div className="qx-app">
-      <aside className={`qx-sidebar ${mobileMenu ? 'mobile-open' : ''}`}>
-        <Link to="/workspace" className="qx-brand" onClick={() => setMobileMenu(false)}>
-          <span className="qx-brand-mark">Q</span>
-          <div>
-            <strong>
-              QueryX <small>EDU</small>
-            </strong>
-          </div>
-        </Link>
-        <nav>
-          {navigation
-            .filter(
-              (item) =>
-                (canManage || item.to !== '/workspace/resources') &&
-                // Log ôn tập chỉ dành cho quản trị viên
-                (item.to !== '/workspace/quiz-sessions' || session?.user.role === 'admin'),
-            )
-            .map((item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                className={({ isActive }) =>
-                  isActive ||
-                  (item.to === '/workspace' &&
-                    /^\/workspace\/(rooms|student)\//.test(location.pathname))
-                    ? 'active'
-                    : undefined
-                }
-                onClick={() => {
-                  setMobileMenu(false)
-                  setSearch('')
-                }}
-              >
-                <Icon name={item.icon} />
-                {session?.user.role === 'teacher' && item.manageLabel
-                  ? item.manageLabel
-                  : item.label}
-              </NavLink>
-            ))}
-        </nav>
-        {session?.user.role === 'admin' && (
-          <>
-            <div className="qx-nav-label">QUẢN TRỊ HỆ THỐNG</div>
-            <nav>
-              <NavLink to="/admin" onClick={() => setMobileMenu(false)}>
-                <Icon name="shield" />
-                Cổng quản trị
-              </NavLink>
-            </nav>
-          </>
-        )}
-      </aside>
-      {mobileMenu && (
-        <button
-          className="qx-menu-scrim"
-          aria-label="Đóng menu"
-          onClick={() => setMobileMenu(false)}
-        />
-      )}
-      <div className="qx-main">
-        <header className="qx-topbar">
-          <button
-            className="qx-icon-btn qx-mobile-toggle"
-            aria-label="Mở menu"
-            onClick={() => setMobileMenu(!mobileMenu)}
-          >
-            ☰
-          </button>
-          {!pageSearch && (
-            <div className="qx-top-search">
-              <Icon name="search" size={17} />
-              <input
-                aria-label={
-                  location.pathname === '/workspace/resources'
-                    ? 'Tìm kiếm phòng và câu hỏi'
-                    : 'Tìm kiếm phòng'
-                }
-                placeholder={
-                  location.pathname === '/workspace/resources'
-                    ? 'Tìm phòng hoặc nội dung câu hỏi…'
-                    : 'Tìm kiếm tên phòng hoặc mã phòng…'
-                }
-                value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value)
-                  if (!['/workspace', '/workspace/resources'].includes(location.pathname))
-                    navigate('/workspace')
-                }}
-              />
-              {search && (
-                <button
-                  className="qx-icon-btn"
-                  aria-label="Xóa tìm kiếm"
-                  onClick={() => setSearch('')}
-                >
-                  <Icon name="close" size={14} />
-                </button>
-              )}
-            </div>
-          )}
-          <span className="qx-separator" />
-          <div className="qx-profile">
-            <AccountMenu fallbackName="QueryX Workspace" fallbackInitials="QX" />
-            {session && (
+    <AppShell
+      home="/workspace"
+      badge="EDU"
+      sections={sections}
+      account={{ fallbackName: 'QueryX Workspace', fallbackInitials: 'QX' }}
+      showLogout={Boolean(session)}
+      onNavigate={() => setSearch('')}
+      topbarStart={
+        !pageSearch && (
+          <div className="qx-top-search">
+            <Icon name="search" size={17} />
+            <input
+              aria-label={
+                location.pathname === '/workspace/resources'
+                  ? 'Tìm kiếm phòng và câu hỏi'
+                  : 'Tìm kiếm phòng'
+              }
+              placeholder={
+                location.pathname === '/workspace/resources'
+                  ? 'Tìm phòng hoặc nội dung câu hỏi…'
+                  : 'Tìm kiếm tên phòng hoặc mã phòng…'
+              }
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value)
+                if (!['/workspace', '/workspace/resources'].includes(location.pathname))
+                  navigate('/workspace')
+              }}
+            />
+            {search && (
               <button
                 className="qx-icon-btn"
-                aria-label="Đăng xuất"
-                title="Đăng xuất"
-                onClick={() => {
-                  clearSession()
-                  navigate('/login', { replace: true })
-                }}
+                aria-label="Xóa tìm kiếm"
+                onClick={() => setSearch('')}
               >
-                <Icon name="logout" size={17} />
+                <Icon name="close" size={14} />
               </button>
             )}
           </div>
-        </header>
-        <main className="qx-content">
-          {error && !standalone && (
-            <div className="qx-alert error" role="alert">
-              {error}
-              <button
-                className="qx-btn"
-                onClick={() => {
-                  setLoading(true)
-                  void refresh().catch(() => {})
-                }}
-              >
-                Thử lại
-              </button>
-            </div>
-          )}
-          {!pageSearch && (error || connection === 'reconnecting' || connection === 'closed') && (
-            <div className="qx-connection-status">
-              <span
-                className={`qx-dot ${loading || error || connection !== 'open' ? 'amber' : 'green'}`}
-              />
-              {loading
-                ? 'Đang tải dữ liệu…'
-                : error
-                  ? 'Chưa thể đồng bộ dữ liệu'
-                  : connection === 'open'
-                    ? 'Dữ liệu đã đồng bộ · Đang nhận cập nhật trực tiếp'
-                    : connection === 'closed'
-                      ? 'Kết nối trực tiếp đã đóng · Tải lại trang để kết nối lại'
-                      : connection === 'reconnecting'
-                        ? 'Đang kết nối lại · Dữ liệu sẽ được đồng bộ khi kết nối phục hồi'
-                        : 'Đang kết nối cập nhật trực tiếp…'}
-            </div>
-          )}
-          {loading && !standalone ? (
-            <div className="qx-panel qx-empty" role="status">
-              Đang tải dữ liệu PostgreSQL…
-            </div>
-          ) : (
-            <Outlet
-              context={
-                {
-                  rooms,
-                  designs,
-                  saveRoom,
-                  removeRoom,
-                  editRoom: (room = blankRoom(), step = 0, mode?: RoomMode) =>
-                    canManage && setEditor({ room, step, mode }),
-                  notify,
-                  refresh,
-                  loading,
-                  search,
-                  student,
-                  realtimeVersion,
-                  presence,
-                } satisfies Workspace
-              }
-            />
-          )}
-        </main>
-      </div>
-      {editor && (
-        <RoomEditor
-          initial={editor.room}
-          initialStep={editor.step}
-          initialDesign={{
-            ...(designs[editor.room.id] || blankDesign()),
-            mode: editor.room.id.startsWith('new-')
-              ? editor.mode || 'practice'
-              : roomMode(editor.room),
-          }}
-          onClose={() => setEditor(null)}
-          onSave={async (room, design) => {
-            const success = await saveRoom(room, design)
-            if (success) void message.success('Đã lưu phòng.')
-            return success
-          }}
+        )
+      }
+      overlay={
+        editor && (
+          <RoomEditor
+            initial={editor.room}
+            initialStep={editor.step}
+            initialDesign={{
+              ...(designs[editor.room.id] || blankDesign()),
+              mode: editor.room.id.startsWith('new-')
+                ? editor.mode || 'practice'
+                : roomMode(editor.room),
+            }}
+            onClose={() => setEditor(null)}
+            onSave={async (room, design) => {
+              const success = await saveRoom(room, design)
+              if (success) void message.success('Đã lưu phòng.')
+              return success
+            }}
+          />
+        )
+      }
+    >
+      {error && !standalone && (
+        <div className="qx-alert error" role="alert">
+          {error}
+          <button
+            className="qx-btn"
+            onClick={() => {
+              setLoading(true)
+              void refresh().catch(() => {})
+            }}
+          >
+            Thử lại
+          </button>
+        </div>
+      )}
+      {!pageSearch && (error || connection === 'reconnecting' || connection === 'closed') && (
+        <div className="qx-connection-status">
+          <span
+            className={`qx-dot ${loading || error || connection !== 'open' ? 'amber' : 'green'}`}
+          />
+          {loading
+            ? 'Đang tải dữ liệu…'
+            : error
+              ? 'Chưa thể đồng bộ dữ liệu'
+              : connection === 'open'
+                ? 'Dữ liệu đã đồng bộ · Đang nhận cập nhật trực tiếp'
+                : connection === 'closed'
+                  ? 'Kết nối trực tiếp đã đóng · Tải lại trang để kết nối lại'
+                  : connection === 'reconnecting'
+                    ? 'Đang kết nối lại · Dữ liệu sẽ được đồng bộ khi kết nối phục hồi'
+                    : 'Đang kết nối cập nhật trực tiếp…'}
+        </div>
+      )}
+      {loading && !standalone && !studentRoomKey ? (
+        <div className="qx-panel qx-empty" role="status">
+          Đang tải dữ liệu PostgreSQL…
+        </div>
+      ) : (
+        <Outlet
+          context={
+            {
+              rooms,
+              designs,
+              saveRoom,
+              removeRoom,
+              editRoom: (room = blankRoom(), step = 0, mode?: RoomMode) =>
+                canManage && setEditor({ room, step, mode }),
+              notify,
+              refresh,
+              loading,
+              roomLoadStatus,
+              search,
+              student,
+              realtimeVersion,
+              presence,
+            } satisfies Workspace
+          }
         />
       )}
-    </div>
+    </AppShell>
   )
 }

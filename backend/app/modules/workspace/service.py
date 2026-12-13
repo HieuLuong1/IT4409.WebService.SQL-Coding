@@ -12,7 +12,7 @@ from app.modules.workspace.content import unpack
 from app.modules.workspace.repository import rows as rows
 from app.modules.workspace.schemas import JoinInput
 from app.modules.workspace.timing import serialize_dates
-from app.sandbox import catalog, runner
+from app.sandbox import catalog, runner, samples
 
 ROOM_CLOSED_MESSAGE = "Phòng đã đóng."
 
@@ -213,10 +213,10 @@ def owned_question_database(db, question_id, actor_id):
     return owned_database(db, found[0]["database_id"], actor_id)
 
 
-def selected_exam_questions(db, database_id, ids, revisions):
+def selected_room_questions(db, database_id, ids, revisions):
     repo.lock_definition(db, database_id)
     if not ids:
-        raise HTTPException(400, "Chọn ít nhất một câu hỏi cho đề thi.")
+        raise HTTPException(400, "Chọn ít nhất một câu hỏi cho phòng.")
     questions = repo.bank_questions(db, database_id)
     nodes = dependencies.graph(questions)
     if any(i not in nodes or not nodes[i]["unlock"] for i in ids):
@@ -247,7 +247,6 @@ def selected_exam_questions(db, database_id, ids, revisions):
     selected.sort(key=lambda q: (q["question_order"], q["question_id"]))
     for q in selected:
         q["source_question_order"] = q["question_order"]
-    # Freeze the bank's fixed answer verbatim. Saving a room never runs SQL or changes its rubric.
     return selected
 
 
@@ -268,6 +267,8 @@ def save_room(db, data, room_id=None):
         raise HTTPException(409, "Phòng đã có lượt làm, không đổi DB sử dụng để giữ lịch sử.")
     if old_room and bool(data.duration) != bool(old_room["duration"]) and used:
         raise HTTPException(409, "Phòng đã có lượt làm, không đổi loại phòng để giữ lịch sử.")
+    if data.design and data.design.databaseSql:
+        raise HTTPException(400, "Quản lý SQL đầu vào trong mục DB & Câu hỏi.")
     database_id = None
     if data.databases:
         selected = data.databases[0]
@@ -279,18 +280,18 @@ def save_room(db, data, room_id=None):
         if stored["database_name"] != selected.databaseName:
             raise HTTPException(400, "Database được chọn không khớp thông tin đã lưu.")
         database_id = selected.id
-    # Older clients omit questionIds; validate their full selection with the same dependency rules.
+        if old_room is None or database_id != old_room["database_id"]:
+            samples.ensure_room_template(stored["database_name"])
+    source_changed = old_room is not None and (
+        database_id != old_room["database_id"] or bool(data.duration) != bool(old_room["duration"])
+    )
+    # Older clients omit questionIds. Metadata-only updates must preserve an existing selection.
     if (
         data.questionIds is None
         and data.duration
         and database_id is not None
-        and (
-            old_room is None
-            or (
-                not used
-                and (selected_id != old_room["database_id"] or not repo.has_definition(db, room_id))
-            )
-        )
+        and not used
+        and (old_room is None or source_changed or not repo.has_definition(db, room_id))
     ):
         data.questionIds = [
             q["question_id"]
@@ -301,37 +302,26 @@ def save_room(db, data, room_id=None):
                 database=database_id,
             )
         ]
-    capture_selection = False
     selected_definition = None
     if data.questionIds is not None:
-        if not data.duration or database_id is None:
-            raise HTTPException(400, "Chọn câu hỏi áp dụng cho phòng thi có database.")
+        if database_id is None:
+            raise HTTPException(400, "Chọn database trước khi chọn câu hỏi cho phòng.")
         if used:
             existing = {q["question_id"] for q in repo.room_questions(db, room_id)}
             if set(data.questionIds) != existing:
                 raise HTTPException(409, "Phòng đã có lượt làm, không thể thay danh sách câu hỏi.")
         else:
-            selected_definition = selected_exam_questions(
+            selected_definition = selected_room_questions(
                 db, database_id, data.questionIds, data.questionRevisions
             )
-            capture_selection = True
-    if data.design and data.design.databaseSql:
-        raise HTTPException(400, "Quản lý SQL đầu vào trong mục DB & Câu hỏi.")
-    if (
-        old_room
-        and not used
-        and (capture_selection or database_id != old_room["database_id"] or not data.duration)
-    ):
+    if old_room and not used and (selected_definition is not None or source_changed):
         db.execute(text("DELETE FROM sql_question_in_rooms WHERE room_id=:id"), {"id": room_id})
     room_id = repo.save_room(db, data, room_id, database_id)
-    if capture_selection:
-        repo.freeze_definition(
-            db,
-            room_id,
-            database_id,
-            question_ids=data.questionIds,
-            question_snapshots=selected_definition,
-        )
+    if selected_definition is not None:
+        if data.duration:
+            repo.freeze_definition(db, room_id, database_id, question_snapshots=selected_definition)
+        else:
+            repo.save_practice_selection(db, room_id, data.questionIds)
     room = get_room(db, room_id)
     db.commit()
     return room
@@ -421,9 +411,20 @@ def join_room(db, room_id, data):
             available = [
                 q["question_id"] for q in repo.bank_questions(db, database_id) if q["unlock"]
             ]
-            definition = selected_exam_questions(db, database_id, available, None)
+            definition = selected_room_questions(db, database_id, available, None)
             repo.freeze_definition(db, room_id, database_id, question_snapshots=definition)
     question_set = [q for q in repo.room_questions(db, room_id) if q["unlock"]]
+    if not room["duration"]:
+        # A selected practice question can acquire a new prerequisite after the room was saved.
+        available_ids = {q["question_id"] for q in question_set}
+        if any(
+            parent not in available_ids
+            for q in question_set
+            for parent in dependencies.prerequisite_ids(q)
+        ):
+            raise HTTPException(
+                409, "Phòng luyện tập thiếu câu tiên quyết. Giảng viên cần kiểm tra lại bộ câu hỏi."
+            )
     if not question_set or any(
         not grading.valid_answer(q["expected_result"]) for q in question_set
     ):
@@ -440,7 +441,9 @@ def join_room(db, room_id, data):
     name = f"db_attempt_{attempt_id}_{data.userId}_{suffix}"
     created = False
     try:
-        runner.clone_template(template["database_name"], name)
+        runner.clone_template(
+            template["database_name"], name, load_missing=samples.room_template_sql
+        )
         created = True
         fingerprints = {
             q["expected_result"].get("templateDigest")
@@ -555,13 +558,14 @@ def run_attempt(db, attempt_id, data):
         raise HTTPException(409, "Lượt cũ chưa có sandbox. Liên hệ giảng viên để xử lý.")
     error = None
     try:
-        result = runner.run_attempt(a["sandbox_db_name"], data.query, capture_state=True)
+        result = runner.run_attempt(a["sandbox_db_name"], data.query, capture_changes=True)
     except HTTPException as exc:
         # Only SQL errors are an assessable result; capacity/connection errors must be retried.
         if exc.status_code != 400:
             raise
-        error = str(exc.detail)
-        result = dict(columns=[], rows=[], truncated=False, message=error)
+        detail = exc.detail
+        error = str(detail.get("message", detail) if isinstance(detail, dict) else detail)
+        result = dict(columns=[], rows=[], truncated=False, executionCode=-1, message=error)
     return {
         **result,
         "executionError": error,
@@ -573,11 +577,14 @@ def run_attempt(db, attempt_id, data):
 
 def submit(db, attempt_id, data):
     a, question = check_question(db, attempt_id, data, share=True)
-    result, error = grading.verify_execution(
-        data.executionToken, a, data, execution_storage.database_scope(db)
+    scope = execution_storage.database_scope(db)
+    result, error = grading.verify_execution(data.executionToken, a, data, scope)
+    max_score = question["points"] or 0
+    score, correct, message = grading.grade_result(
+        question["expected_result"], result, max_score, error
     )
-    saved = repo.submit(db, attempt_id, data, None, None)
-    archive = execution_storage.save(execution_storage.database_scope(db), saved, result, error)
+    saved = repo.submit(db, attempt_id, data, score, correct)
+    archive = execution_storage.save(scope, saved, result, error)
     try:
         db.commit()
     except BaseException:
@@ -588,21 +595,34 @@ def submit(db, attempt_id, data):
         id=str(submission_id),
         roomId=str(a["room_id"]),
         userId=str(a["user_id"]),
-        score=None,
-        maxScore=question["points"] or 0,
-        correct=None,
-        message="Đã lưu câu trả lời. Điểm được tính khi nộp toàn bộ bài.",
+        score=score,
+        maxScore=max_score,
+        correct=correct,
+        message=message,
     )
 
 
-def finish_attempt(db, attempt_id, user_id):
+def finish_attempt(db, attempt_id, user_id, *, expired_only=False):
     a = attempt_record(db, attempt_id, user_id, lock=True)
-    if a["status"] == "in_progress":
+    in_progress = a["status"] == "in_progress"
+    if expired_only and not in_progress:
+        return None
+    if in_progress:
+        room = room_record(db, a["room_id"])
+        # Recheck the deadline under the room and attempt locks.
+        if expired_only and (
+            (room["duration"] or 0) <= 0 or timing.state(room, a, timing.now(db)) != "expired"
+        ):
+            return None
         if not repo.complete_attempt_definition(db, attempt_id):
+            if expired_only:
+                return None
             raise HTTPException(409, "Lượt làm cũ chưa lưu đầy đủ đề và đáp án để chấm.")
-        # Only final submission grades the latest saved answer for each question.
+        # Both manual submission and expiry grade the latest saved answer for each question.
         scope = execution_storage.database_scope(db)
         for answer in repo.latest_answers(db, attempt_id):
+            if answer["score"] is not None:
+                continue
             captured = execution_storage.load(scope, answer)
             expected = answer["expected_result"]
             score, correct, _ = grading.grade_result(
@@ -615,10 +635,9 @@ def finish_attempt(db, attempt_id, user_id):
         repo.update_total_score(db, attempt_id)
     if a["sandbox_db_name"]:
         runner.drop_attempt(a["sandbox_db_name"])
-    if a["status"] == "in_progress":
-        room = room_record(db, a["room_id"])
-        state = timing.state(room, a, timing.now(db))
-        repo.finish_attempt(db, attempt_id, "expired" if state == "expired" else "submitted")
+    if in_progress:
+        expired = expired_only or timing.state(room, a, timing.now(db)) == "expired"
+        repo.finish_attempt(db, attempt_id, "expired" if expired else "submitted")
     result = get_attempt(db, attempt_id, user_id)
     db.commit()
     return result
@@ -849,7 +868,8 @@ def copy_question(db, question_id, room_id):
         raise HTTPException(409, "Phòng nhận chưa ghi nhận DB sử dụng. Hãy cấu hình DB trước.")
     if room["database_id"] != old["database_id"]:
         raise HTTPException(409, "Database của câu hỏi khác database phòng đang sử dụng.")
-    # The room already exposes the bank of its database. Do not duplicate shared questions.
+    if not repo.room_has_question(db, room_id, question_id):
+        raise HTTPException(409, "Câu hỏi chưa được chọn trong danh sách câu hỏi của phòng.")
     return get_room(db, room_id)
 
 
@@ -891,7 +911,7 @@ def preview_bank_question(
     ids = prerequisite_ids or []
     context = dependencies.draft_context(db, database_id, question_id, order, ids)
     setup = "\n;\n".join(q["reference_sql"] or "" for q in context)
-    result = runner.preview(template["database_name"], query, setup=setup, capture_state=True)
+    result = runner.preview(template["database_name"], query, setup=setup, capture_changes=True)
     if actor_id is not None:
         key = dependencies.context_key(database_id, question_id, order, query, ids, context)
         return {**result, "previewToken": dependencies.sign_preview(actor_id, key, result)}
