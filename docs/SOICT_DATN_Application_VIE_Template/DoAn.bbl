@@ -1,5 +1,5 @@
 % $ biblatex auxiliary file $
-% $ biblatex bbl format version 3.3 $
+% $ biblatex bbl format version 3.2 $
 % Do not modify the above lines!
 %
 % This is an auxiliary file used by the 'biblatex' package.
@@ -16,8 +16,8 @@
   {}
 \endgroup
 
-\datalist[entry]{none/global//global/global/global}
-  \entry{codd1970relational}{article}{}{}
+\datalist[entry]{none/global//global/global}
+  \entry{codd1970relational}{article}{}
     \name{author}{1}{}{%
       {{hash=CEF}{%
          family={Codd},
@@ -41,7 +41,7 @@
     \field{year}{1970}
   \endentry
 
-  \entry{abiteboul1995foundations}{book}{}{}
+  \entry{abiteboul1995foundations}{book}{}
     \name{author}{3}{}{%
       {{hash=AS}{%
          family={Abiteboul},
@@ -65,7 +65,7 @@
     \list{publisher}{1}{%
       {Addison-Wesley}%
     }
-    \strng{namehash}{AS+1}
+    \strng{namehash}{ASHRVV1}
     \strng{fullhash}{ASHRVV1}
     \field{labelnamesource}{author}
     \field{labeltitlesource}{title}
@@ -73,7 +73,7 @@
     \field{year}{1995}
   \endentry
 
-  \entry{rfc6234}{report}{}{}
+  \entry{rfc6234}{report}{}
     \name{author}{2}{}{%
       {{hash=ED}{%
          family={Eastlake},
@@ -105,7 +105,7 @@
     \field{year}{2011}
   \endentry
 
-  \entry{haerder1983principles}{article}{}{}
+  \entry{haerder1983principles}{article}{}
     \name{author}{2}{}{%
       {{hash=HT}{%
          family={Haerder},
@@ -135,7 +135,7 @@
     \field{year}{1983}
   \endentry
 
-  \entry{fielding2000architectural}{thesis}{}{}
+  \entry{fielding2000architectural}{thesis}{}
     \name{author}{1}{}{%
       {{hash=FRT}{%
          family={Fielding},
@@ -157,15 +157,15 @@
     \field{year}{2000}
   \endentry
 
-  \entry{python_docs}{misc}{}{}
+  \entry{python_docs}{misc}{}
     \name{author}{1}{}{%
       {{hash=P}{%
          family={{Python Software Foundation}},
          familyi={P\bibinitperiod},
       }}%
     }
-    \strng{namehash}{P4}
-    \strng{fullhash}{P4}
+    \strng{namehash}{P1}
+    \strng{fullhash}{P1}
     \field{labelnamesource}{author}
     \field{labeltitlesource}{title}
     \field{title}{{Python} 3.13 documentation}
@@ -177,7 +177,7 @@
     \field{urlyear}{2026}
   \endentry
 
-  \entry{fastapi_features}{misc}{}{}
+  \entry{fastapi_features}{misc}{}
     \name{author}{1}{}{%
       {{hash=F}{%
          family={{FastAPI}},
@@ -197,7 +197,148 @@
     \field{urlyear}{2026}
   \endentry
 
-  \entry{sqlalchemy_docs}{misc}{}{}
+  \entry{starlette_docs}{misc}{}
+    \name{author}{1}{}{%
+      {{hash=E}{%
+         family={{Encode}},
+         familyi={E\bibinitperiod},
+      }}%
+    }
+    \strng{namehash}{E1}
+    \strng{fullhash}{E1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{title}{{Starlette} documentation}
+    \verb{url}
+    \verb https://www.starlette.io/
+    \endverb
+    \field{urlday}{13}
+    \field{urlmonth}{12}
+    \field{urlyear}{2026}
+  \endentry
+
+  \entry{asgi_spec}{misc}{}
+    \name{author}{1}{}{%
+      {{hash=A}{%
+         family={{ASGI Team}},
+         familyi={A\bibinitperiod},
+      }}%
+    }
+    \strng{namehash}{A3}
+    \strng{fullhash}{A3}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{title}{{ASGI} ({Asynchronous Server Gateway Interface})
+  specification}
+    \verb{url}
+    \verb https://asgi.readthedocs.io/en/latest/
+    \endverb
+    \field{urlday}{13}
+    \field{urlmonth}{12}
+    \field{urlyear}{2026}
+  \endentry
+
+  \entry{pydantic_docs}{misc}{}
+    \name{author}{1}{}{%
+      {{hash=P}{%
+         family={{Pydantic}},
+         familyi={P\bibinitperiod},
+      }}%
+    }
+    \strng{namehash}{P4}
+    \strng{fullhash}{P4}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{title}{{Pydantic} documentation}
+    \verb{url}
+    \verb https://docs.pydantic.dev/latest/
+    \endverb
+    \field{urlday}{13}
+    \field{urlmonth}{12}
+    \field{urlyear}{2026}
+  \endentry
+
+  \entry{fastapi_dependencies}{misc}{}
+    \name{author}{1}{}{%
+      {{hash=F}{%
+         family={{FastAPI}},
+         familyi={F\bibinitperiod},
+      }}%
+    }
+    \strng{namehash}{F1}
+    \strng{fullhash}{F1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{title}{{FastAPI} documentation: Dependencies}
+    \verb{url}
+    \verb https://fastapi.tiangolo.com/tutorial/dependencies/
+    \endverb
+    \field{urlday}{13}
+    \field{urlmonth}{12}
+    \field{urlyear}{2026}
+  \endentry
+
+  \entry{fastapi_settings}{misc}{}
+    \name{author}{1}{}{%
+      {{hash=F}{%
+         family={{FastAPI}},
+         familyi={F\bibinitperiod},
+      }}%
+    }
+    \strng{namehash}{F1}
+    \strng{fullhash}{F1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{title}{{FastAPI} documentation: Settings and Environment Variables}
+    \verb{url}
+    \verb https://fastapi.tiangolo.com/advanced/settings/
+    \endverb
+    \field{urlday}{13}
+    \field{urlmonth}{12}
+    \field{urlyear}{2026}
+  \endentry
+
+  \entry{fastapi_async}{misc}{}
+    \name{author}{1}{}{%
+      {{hash=F}{%
+         family={{FastAPI}},
+         familyi={F\bibinitperiod},
+      }}%
+    }
+    \strng{namehash}{F1}
+    \strng{fullhash}{F1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{title}{{FastAPI} documentation: Concurrency and async / await}
+    \verb{url}
+    \verb https://fastapi.tiangolo.com/async/
+    \endverb
+    \field{urlday}{13}
+    \field{urlmonth}{12}
+    \field{urlyear}{2026}
+  \endentry
+
+  \entry{fastapi_websocket}{misc}{}
+    \name{author}{1}{}{%
+      {{hash=F}{%
+         family={{FastAPI}},
+         familyi={F\bibinitperiod},
+      }}%
+    }
+    \strng{namehash}{F1}
+    \strng{fullhash}{F1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{title}{{FastAPI} documentation: {WebSockets}}
+    \verb{url}
+    \verb https://fastapi.tiangolo.com/advanced/websockets/
+    \endverb
+    \field{urlday}{13}
+    \field{urlmonth}{12}
+    \field{urlyear}{2026}
+  \endentry
+
+  \entry{sqlalchemy_docs}{misc}{}
     \name{author}{1}{}{%
       {{hash=S}{%
          family={{SQLAlchemy}},
@@ -217,15 +358,15 @@
     \field{urlyear}{2026}
   \endentry
 
-  \entry{psycopg_docs}{misc}{}{}
+  \entry{psycopg_docs}{misc}{}
     \name{author}{1}{}{%
       {{hash=T}{%
          family={{The Psycopg Team}},
          familyi={T\bibinitperiod},
       }}%
     }
-    \strng{namehash}{T2}
-    \strng{fullhash}{T2}
+    \strng{namehash}{T3}
+    \strng{fullhash}{T3}
     \field{labelnamesource}{author}
     \field{labeltitlesource}{title}
     \field{title}{{Psycopg} 3 documentation}
@@ -237,7 +378,7 @@
     \field{urlyear}{2026}
   \endentry
 
-  \entry{rfc7519}{report}{}{}
+  \entry{rfc7519}{report}{}
     \name{author}{3}{}{%
       {{hash=JM}{%
          family={Jones},
@@ -258,7 +399,7 @@
          giveni={N\bibinitperiod},
       }}%
     }
-    \strng{namehash}{JM+1}
+    \strng{namehash}{JMBJSN1}
     \strng{fullhash}{JMBJSN1}
     \field{labelnamesource}{author}
     \field{labeltitlesource}{title}
@@ -274,7 +415,7 @@
     \field{year}{2015}
   \endentry
 
-  \entry{rfc9106}{report}{}{}
+  \entry{rfc9106}{report}{}
     \name{author}{4}{}{%
       {{hash=BA}{%
          family={Biryukov},
@@ -301,7 +442,7 @@
          giveni={S\bibinitperiod},
       }}%
     }
-    \strng{namehash}{BA+1}
+    \strng{namehash}{BADDKD+1}
     \strng{fullhash}{BADDKDJS1}
     \field{labelnamesource}{author}
     \field{labeltitlesource}{title}
@@ -318,7 +459,7 @@
     \field{year}{2021}
   \endentry
 
-  \entry{supabase_docs}{misc}{}{}
+  \entry{supabase_docs}{misc}{}
     \name{author}{1}{}{%
       {{hash=S}{%
          family={{Supabase}},
@@ -338,7 +479,7 @@
     \field{urlyear}{2026}
   \endentry
 
-  \entry{postgres_template}{misc}{}{}
+  \entry{postgres_template}{misc}{}
     \name{author}{1}{}{%
       {{hash=P}{%
          family={{PostgreSQL Global Development Group}},
@@ -358,7 +499,7 @@
     \field{urlyear}{2026}
   \endentry
 
-  \entry{postgres_locking}{misc}{}{}
+  \entry{postgres_locking}{misc}{}
     \name{author}{1}{}{%
       {{hash=P}{%
          family={{PostgreSQL Global Development Group}},
@@ -378,7 +519,7 @@
     \field{urlyear}{2026}
   \endentry
 
-  \entry{postgres_ddl}{misc}{}{}
+  \entry{postgres_ddl}{misc}{}
     \name{author}{1}{}{%
       {{hash=P}{%
          family={{PostgreSQL Wiki}},
@@ -399,7 +540,7 @@
     \field{urlyear}{2026}
   \endentry
 
-  \entry{postgres_alter}{misc}{}{}
+  \entry{postgres_alter}{misc}{}
     \name{author}{1}{}{%
       {{hash=P}{%
          family={{PostgreSQL Global Development Group}},
@@ -419,7 +560,7 @@
     \field{urlyear}{2026}
   \endentry
 
-  \entry{postgres_attribute}{misc}{}{}
+  \entry{postgres_attribute}{misc}{}
     \name{author}{1}{}{%
       {{hash=P}{%
          family={{PostgreSQL Global Development Group}},
@@ -439,7 +580,7 @@
     \field{urlyear}{2026}
   \endentry
 
-  \entry{postgres_returning}{misc}{}{}
+  \entry{postgres_returning}{misc}{}
     \name{author}{1}{}{%
       {{hash=P}{%
          family={{PostgreSQL Global Development Group}},
@@ -460,7 +601,7 @@
     \field{urlyear}{2026}
   \endentry
 
-  \entry{merkel2014docker}{article}{}{}
+  \entry{merkel2014docker}{article}{}
     \name{author}{1}{}{%
       {{hash=MD}{%
          family={Merkel},
@@ -481,7 +622,7 @@
     \field{year}{2014}
   \endentry
 
-  \entry{docker_overview}{misc}{}{}
+  \entry{docker_overview}{misc}{}
     \name{author}{1}{}{%
       {{hash=D}{%
          family={{Docker Inc.}},
@@ -502,7 +643,7 @@
     \field{urlyear}{2026}
   \endentry
 
-  \entry{docker_compose}{misc}{}{}
+  \entry{docker_compose}{misc}{}
     \name{author}{1}{}{%
       {{hash=D}{%
          family={{Docker Inc.}},
@@ -522,7 +663,7 @@
     \field{urlyear}{2026}
   \endentry
 
-  \entry{docker_resource}{misc}{}{}
+  \entry{docker_resource}{misc}{}
     \name{author}{1}{}{%
       {{hash=D}{%
          family={{Docker Inc.}},
@@ -542,7 +683,7 @@
     \field{urlyear}{2026}
   \endentry
 
-  \entry{react_learn}{misc}{}{}
+  \entry{react_learn}{misc}{}
     \name{author}{1}{}{%
       {{hash=R}{%
          family={{React}},
@@ -562,7 +703,7 @@
     \field{urlyear}{2026}
   \endentry
 
-  \entry{react_render}{misc}{}{}
+  \entry{react_render}{misc}{}
     \name{author}{1}{}{%
       {{hash=R}{%
          family={{React}},
@@ -582,7 +723,7 @@
     \field{urlyear}{2026}
   \endentry
 
-  \entry{typescript_handbook}{misc}{}{}
+  \entry{typescript_handbook}{misc}{}
     \name{author}{1}{}{%
       {{hash=M}{%
          family={{Microsoft}},
@@ -602,7 +743,7 @@
     \field{urlyear}{2026}
   \endentry
 
-  \entry{vite_why}{misc}{}{}
+  \entry{vite_why}{misc}{}
     \name{author}{1}{}{%
       {{hash=V}{%
          family={{Vite}},
@@ -622,15 +763,15 @@
     \field{urlyear}{2026}
   \endentry
 
-  \entry{antd_docs}{misc}{}{}
+  \entry{antd_docs}{misc}{}
     \name{author}{1}{}{%
       {{hash=A}{%
          family={{Ant Design}},
          familyi={A\bibinitperiod},
       }}%
     }
-    \strng{namehash}{A1}
-    \strng{fullhash}{A1}
+    \strng{namehash}{A2}
+    \strng{fullhash}{A2}
     \field{labelnamesource}{author}
     \field{labeltitlesource}{title}
     \field{title}{{Ant Design} of {React}}
@@ -642,15 +783,15 @@
     \field{urlyear}{2026}
   \endentry
 
-  \entry{tanstack_query}{misc}{}{}
+  \entry{tanstack_query}{misc}{}
     \name{author}{1}{}{%
       {{hash=T}{%
          family={{TanStack}},
          familyi={T\bibinitperiod},
       }}%
     }
-    \strng{namehash}{T1}
-    \strng{fullhash}{T1}
+    \strng{namehash}{T2}
+    \strng{fullhash}{T2}
     \field{labelnamesource}{author}
     \field{labeltitlesource}{title}
     \field{title}{{TanStack Query} documentation: Overview}
@@ -662,7 +803,7 @@
     \field{urlyear}{2026}
   \endentry
 
-  \entry{pdfjs}{misc}{}{}
+  \entry{pdfjs}{misc}{}
     \name{author}{1}{}{%
       {{hash=M}{%
          family={{Mozilla}},
@@ -682,7 +823,60 @@
     \field{urlyear}{2026}
   \endentry
 
-  \entry{gemini_structured}{misc}{}{}
+  \entry{vaswani2017attention}{article}{}
+    \name{author}{1}{}{%
+      {{hash=A}{%
+         family={{A. Vaswani và cộng sự}},
+         familyi={A\bibinitperiod},
+      }}%
+    }
+    \strng{namehash}{A1}
+    \strng{fullhash}{A1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{title}{Attention Is All You Need}
+    \field{journaltitle}{Advances in Neural Information Processing Systems 30}
+    \field{year}{2017}
+  \endentry
+
+  \entry{brown2020language}{article}{}
+    \name{author}{1}{}{%
+      {{hash=T}{%
+         family={{T. B. Brown và cộng sự}},
+         familyi={T\bibinitperiod},
+      }}%
+    }
+    \strng{namehash}{T1}
+    \strng{fullhash}{T1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{title}{Language Models are Few-Shot Learners}
+    \field{journaltitle}{Advances in Neural Information Processing Systems 33,
+  tr. 1877--1901}
+    \field{year}{2020}
+  \endentry
+
+  \entry{gemini_api}{misc}{}
+    \name{author}{1}{}{%
+      {{hash=G}{%
+         family={{Google}},
+         familyi={G\bibinitperiod},
+      }}%
+    }
+    \strng{namehash}{G2}
+    \strng{fullhash}{G2}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{title}{{Gemini API} documentation}
+    \verb{url}
+    \verb https://ai.google.dev/gemini-api/docs
+    \endverb
+    \field{urlday}{13}
+    \field{urlmonth}{12}
+    \field{urlyear}{2026}
+  \endentry
+
+  \entry{gemini_structured}{misc}{}
     \name{author}{1}{}{%
       {{hash=G}{%
          family={{Google}},
@@ -702,7 +896,87 @@
     \field{urlyear}{2026}
   \endentry
 
-  \entry{rfc6455}{report}{}{}
+  \entry{pypdf_docs}{misc}{}
+    \name{author}{1}{}{%
+      {{hash=p}{%
+         family={{pypdf}},
+         familyi={p\bibinitperiod},
+      }}%
+    }
+    \strng{namehash}{p1}
+    \strng{fullhash}{p1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{title}{pypdf documentation}
+    \verb{url}
+    \verb https://pypdf.readthedocs.io/
+    \endverb
+    \field{urlday}{13}
+    \field{urlmonth}{12}
+    \field{urlyear}{2026}
+  \endentry
+
+  \entry{gemini_prompting}{misc}{}
+    \name{author}{1}{}{%
+      {{hash=G}{%
+         family={{Google}},
+         familyi={G\bibinitperiod},
+      }}%
+    }
+    \strng{namehash}{G2}
+    \strng{fullhash}{G2}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{title}{{Gemini API}: Prompt design strategies}
+    \verb{url}
+    \verb https://ai.google.dev/gemini-api/docs/prompting-strategies
+    \endverb
+    \field{urlday}{13}
+    \field{urlmonth}{12}
+    \field{urlyear}{2026}
+  \endentry
+
+  \entry{pg_cron}{misc}{}
+    \name{author}{1}{}{%
+      {{hash=C}{%
+         family={{Citus Data}},
+         familyi={C\bibinitperiod},
+      }}%
+    }
+    \strng{namehash}{C1}
+    \strng{fullhash}{C1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{title}{pg\_cron: Run periodic jobs in {PostgreSQL}}
+    \verb{url}
+    \verb https://github.com/citusdata/pg_cron
+    \endverb
+    \field{urlday}{13}
+    \field{urlmonth}{12}
+    \field{urlyear}{2026}
+  \endentry
+
+  \entry{supabase_cron}{misc}{}
+    \name{author}{1}{}{%
+      {{hash=S}{%
+         family={{Supabase}},
+         familyi={S\bibinitperiod},
+      }}%
+    }
+    \strng{namehash}{S2}
+    \strng{fullhash}{S2}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{title}{Supabase Cron}
+    \verb{url}
+    \verb https://supabase.com/docs/guides/cron
+    \endverb
+    \field{urlday}{13}
+    \field{urlmonth}{12}
+    \field{urlyear}{2026}
+  \endentry
+
+  \entry{rfc6455}{report}{}
     \name{author}{2}{}{%
       {{hash=FI}{%
          family={Fette},
@@ -733,27 +1007,7 @@
     \field{year}{2011}
   \endentry
 
-  \entry{fastapi_websocket}{misc}{}{}
-    \name{author}{1}{}{%
-      {{hash=F}{%
-         family={{FastAPI}},
-         familyi={F\bibinitperiod},
-      }}%
-    }
-    \strng{namehash}{F1}
-    \strng{fullhash}{F1}
-    \field{labelnamesource}{author}
-    \field{labeltitlesource}{title}
-    \field{title}{{FastAPI} documentation: {WebSockets}}
-    \verb{url}
-    \verb https://fastapi.tiangolo.com/advanced/websockets/
-    \endverb
-    \field{urlday}{13}
-    \field{urlmonth}{12}
-    \field{urlyear}{2026}
-  \endentry
-
-  \entry{wood2014ethereum}{misc}{}{}
+  \entry{wood2014ethereum}{misc}{}
     \name{author}{1}{}{%
       {{hash=WG}{%
          family={Wood},
@@ -777,7 +1031,7 @@
     \field{urlyear}{2026}
   \endentry
 
-  \entry{ethereum_networks}{misc}{}{}
+  \entry{ethereum_networks}{misc}{}
     \name{author}{1}{}{%
       {{hash=e}{%
          family={{ethereum.org}},
@@ -797,7 +1051,7 @@
     \field{urlyear}{2026}
   \endentry
 
-  \entry{ethereum_transactions}{misc}{}{}
+  \entry{ethereum_transactions}{misc}{}
     \name{author}{1}{}{%
       {{hash=e}{%
          family={{ethereum.org}},
@@ -817,7 +1071,7 @@
     \field{urlyear}{2026}
   \endentry
 
-  \entry{ethereum_pos}{misc}{}{}
+  \entry{ethereum_pos}{misc}{}
     \name{author}{1}{}{%
       {{hash=e}{%
          family={{ethereum.org}},
@@ -837,15 +1091,15 @@
     \field{urlyear}{2026}
   \endentry
 
-  \entry{uv_docs}{misc}{}{}
+  \entry{uv_docs}{misc}{}
     \name{author}{1}{}{%
       {{hash=A}{%
          family={{Astral}},
          familyi={A\bibinitperiod},
       }}%
     }
-    \strng{namehash}{A2}
-    \strng{fullhash}{A2}
+    \strng{namehash}{A4}
+    \strng{fullhash}{A4}
     \field{labelnamesource}{author}
     \field{labeltitlesource}{title}
     \field{title}{{uv} documentation}
@@ -857,7 +1111,7 @@
     \field{urlyear}{2026}
   \endentry
 
-  \entry{github_actions}{misc}{}{}
+  \entry{github_actions}{misc}{}
     \name{author}{1}{}{%
       {{hash=G}{%
          family={{GitHub}},
@@ -877,7 +1131,7 @@
     \field{urlyear}{2026}
   \endentry
 
-  \entry{hovy1993automated}{article}{}{}
+  \entry{hovy1993automated}{article}{}
     \name{author}{1}{}{%
       {{hash=HEH}{%
          family={Hovy},
@@ -902,7 +1156,7 @@
     \field{year}{1993}
   \endentry
 
-  \entry{peterson2007computer}{book}{}{}
+  \entry{peterson2007computer}{book}{}
     \name{author}{2}{}{%
       {{hash=PLL}{%
          family={Peterson},
@@ -928,7 +1182,7 @@
     \field{year}{2007}
   \endentry
 
-  \entry{NguyenThucHai}{book}{}{}
+  \entry{NguyenThucHai}{book}{}
     \name{author}{1}{}{%
       {{hash=HNT}{%
          family={Hải},
@@ -948,7 +1202,7 @@
     \field{year}{1999}
   \endentry
 
-  \entry{poesio2001discourse}{inproceedings}{}{}
+  \entry{poesio2001discourse}{inproceedings}{}
     \name{author}{2}{}{%
       {{hash=PM}{%
          family={Poesio},
@@ -974,7 +1228,7 @@
     \field{year}{2001}
   \endentry
 
-  \entry{knott1996data}{thesis}{}{}
+  \entry{knott1996data}{thesis}{}
     \name{author}{1}{}{%
       {{hash=KA}{%
          family={Knott},
@@ -996,7 +1250,7 @@
     \field{year}{1996}
   \endentry
 
-  \entry{BernersTim}{misc}{}{}
+  \entry{BernersTim}{misc}{}
     \name{author}{1}{}{%
       {{hash=BLT}{%
          family={Berners-Lee},
@@ -1018,7 +1272,7 @@
     \field{urlyear}{2010}
   \endentry
 
-  \entry{LectureA}{misc}{}{}
+  \entry{LectureA}{misc}{}
     \name{author}{1}{}{%
       {{hash=P}{%
          family={{Princeton University}},
