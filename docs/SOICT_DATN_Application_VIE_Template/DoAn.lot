@@ -3,11 +3,16 @@
 \addvspace {10\p@ }
 \addvspace {10\p@ }
 \addvspace {10\p@ }
-\contentsline {table}{\numberline {4.1}{\ignorespaces Danh sách thư viện và công cụ sử dụng\relax }}{9}{table.caption.8}%
+\contentsline {table}{\numberline {4.1}{\ignorespaces Danh sách thư viện và công cụ sử dụng}}{9}{table.caption.8}%
+\contentsline {table}{\numberline {4.2}{\ignorespaces Kiểm thử tạo phòng và quản lý sinh viên}}{11}{table.4.2}%
+\contentsline {table}{\numberline {4.3}{\ignorespaces Kiểm thử tạo database và câu hỏi SQL}}{11}{table.4.3}%
+\contentsline {table}{\numberline {4.4}{\ignorespaces Kiểm thử luồng thi SQL của sinh viên}}{12}{table.4.4}%
+\contentsline {table}{\numberline {4.5}{\ignorespaces Kiểm thử học lý thuyết và làm trắc nghiệm}}{12}{table.4.5}%
+\contentsline {table}{\numberline {4.6}{\ignorespaces Tổng hợp trạng thái kiểm thử các luồng chính}}{12}{table.caption.9}%
 \addvspace {10\p@ }
 \addvspace {10\p@ }
 \addvspace {10\p@ }
-\contentsline {table}{\numberline {A.1}{\ignorespaces Table to test captions and labels.\relax }}{18}{table.caption.12}%
+\contentsline {table}{\numberline {A.1}{\ignorespaces Table to test captions and labels.}}{22}{table.caption.14}%
 \addvspace {10\p@ }
 \contentsfinish 
 \contentsfinish 

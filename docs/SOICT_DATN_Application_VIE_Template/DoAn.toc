@@ -37,27 +37,33 @@
 \contentsline {subsection}{\numberline {4.3.1}Thư viện và công cụ sử dụng}{9}{subsection.4.3.1}%
 \contentsline {subsection}{\numberline {4.3.2}Kết quả đạt được}{10}{subsection.4.3.2}%
 \contentsline {subsection}{\numberline {4.3.3}Minh họa các chức năng chính}{10}{subsection.4.3.3}%
-\contentsline {section}{\numberline {4.4}Kiểm thử}{10}{section.4.4}%
-\contentsline {section}{\numberline {4.5}Triển khai}{10}{section.4.5}%
-\contentsline {chapter}{\numberline {5}CÁC GIẢI PHÁP VÀ ĐÓNG GÓP NỔI BẬT}{11}{chapter.5}%
-\contentsline {chapter}{\numberline {6}KẾT LUẬN VÀ HƯỚNG PHÁT TRIỂN}{12}{chapter.6}%
-\contentsline {section}{\numberline {6.1}Kết luận}{12}{section.6.1}%
-\contentsline {section}{\numberline {6.2}Hướng phát triển}{12}{section.6.2}%
-\contentsline {chapter}{TÀI LIỆU THAM KHẢO}{15}{section*.10}%
-\contentsline {chapter}{PHỤ LỤC}{16}{section*.11}%
+\contentsline {section}{\numberline {4.4}Kiểm thử}{11}{section.4.4}%
+\contentsline {subsection}{\numberline {4.4.1}Phạm vi và phương pháp}{11}{subsection.4.4.1}%
+\contentsline {subsection}{\numberline {4.4.2}Giảng viên tạo phòng và quản lý sinh viên}{11}{subsection.4.4.2}%
+\contentsline {subsection}{\numberline {4.4.3}Giảng viên tạo database và câu hỏi SQL}{11}{subsection.4.4.3}%
+\contentsline {subsection}{\numberline {4.4.4}Sinh viên thi SQL}{12}{subsection.4.4.4}%
+\contentsline {subsection}{\numberline {4.4.5}Sinh viên học lý thuyết và làm trắc nghiệm}{12}{subsection.4.4.5}%
+\contentsline {subsection}{\numberline {4.4.6}Tổng hợp kết quả}{12}{subsection.4.4.6}%
+\contentsline {section}{\numberline {4.5}Triển khai}{13}{section.4.5}%
+\contentsline {chapter}{\numberline {5}CÁC GIẢI PHÁP VÀ ĐÓNG GÓP NỔI BẬT}{14}{chapter.5}%
+\contentsline {chapter}{\numberline {6}KẾT LUẬN VÀ HƯỚNG PHÁT TRIỂN}{15}{chapter.6}%
+\contentsline {section}{\numberline {6.1}Kết luận}{15}{section.6.1}%
+\contentsline {section}{\numberline {6.2}Hướng phát triển}{15}{section.6.2}%
+\contentsline {chapter}{TÀI LIỆU THAM KHẢO}{18}{section*.12}%
+\contentsline {chapter}{PHỤ LỤC}{20}{section*.13}%
 \ttl@change@i {\@ne }{chapter}{0.0cm}{\bfseries \vspace {0.3cm}}{{\bfseries {\scshape } \thecontentslabel .\ }}{}{\titlerule *[0.3pc]{.}\contentspage }\relax 
 \ttl@change@v {chapter}{}{}{}\relax 
-\contentsline {chapter}{\numberline {A}HƯỚNG DẪN VIẾT ĐỒ ÁN TỐT NGHIỆP}{16}{appendix.a.A}%
-\contentsline {section}{\numberline {A.1}Ngành học}{17}{section.a.A.1}%
-\contentsline {section}{\numberline {A.2}Đánh dấu (bullet) và đánh số (numering)}{17}{section.a.A.2}%
-\contentsline {section}{\numberline {A.3}Cách thêm bảng}{18}{section.a.A.3}%
-\contentsline {section}{\numberline {A.4}Chèn hình ảnh}{18}{section.a.A.4}%
-\contentsline {section}{\numberline {A.5}Tài liệu tham khảo}{19}{section.a.A.5}%
-\contentsline {paragraph}{Cách liệt kê}{19}{paragraph*.14}%
-\contentsline {paragraph}{Các loại tài liệu tham khảo}{19}{paragraph*.15}%
-\contentsline {section}{\numberline {A.6}Cách viết phương trình và công thức toán học}{19}{section.a.A.6}%
-\contentsline {section}{\numberline {A.7}Qui cách đóng quyển}{19}{section.a.A.7}%
-\contentsline {chapter}{\numberline {B}ĐẶC TẢ USE CASE}{21}{appendix.a.B}%
-\contentsline {section}{\numberline {B.1}Đặc tả use case ``Thống kê tình hình mượn sách''}{21}{section.a.B.1}%
-\contentsline {section}{\numberline {B.2}Đặc tả use case ``Đăng ký làm thẻ mượn''}{21}{section.a.B.2}%
+\contentsline {chapter}{\numberline {A}HƯỚNG DẪN VIẾT ĐỒ ÁN TỐT NGHIỆP}{20}{appendix.1.A}%
+\contentsline {section}{\numberline {A.1}Ngành học}{21}{section.1.A.1}%
+\contentsline {section}{\numberline {A.2}Đánh dấu (bullet) và đánh số (numering)}{21}{section.1.A.2}%
+\contentsline {section}{\numberline {A.3}Cách thêm bảng}{22}{section.1.A.3}%
+\contentsline {section}{\numberline {A.4}Chèn hình ảnh}{22}{section.1.A.4}%
+\contentsline {section}{\numberline {A.5}Tài liệu tham khảo}{23}{section.1.A.5}%
+\contentsline {paragraph}{Cách liệt kê}{23}{paragraph*.16}%
+\contentsline {paragraph}{Các loại tài liệu tham khảo}{23}{paragraph*.17}%
+\contentsline {section}{\numberline {A.6}Cách viết phương trình và công thức toán học}{23}{section.1.A.6}%
+\contentsline {section}{\numberline {A.7}Qui cách đóng quyển}{23}{section.1.A.7}%
+\contentsline {chapter}{\numberline {B}ĐẶC TẢ USE CASE}{25}{appendix.1.B}%
+\contentsline {section}{\numberline {B.1}Đặc tả use case ``Thống kê tình hình mượn sách''}{25}{section.1.B.1}%
+\contentsline {section}{\numberline {B.2}Đặc tả use case ``Đăng ký làm thẻ mượn''}{25}{section.1.B.2}%
 \contentsfinish 
