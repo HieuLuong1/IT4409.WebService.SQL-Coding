@@ -25,8 +25,6 @@
 
 % Bỏ thanh điều hướng rườm rà ở góc dưới
 \setbeamertemplate{navigation symbols}{}
-% Đánh số trang gọn ở góc dưới bên phải
-\setbeamertemplate{footline}[frame number]
 
 % ===================================================
 % 3. CÁC GÓI HỖ TRỢ NỘI DUNG
@@ -55,18 +53,14 @@
 % ===================================================
 % 4. THÔNG TIN TRANG BÌA SLIDE
 % ===================================================
-\title[Đồ án tốt nghiệp]{TÊN ĐỀ TÀI ĐỒ ÁN TỐT NGHIỆP CỦA BẠN}
-\subtitle{Báo cáo bảo vệ Đồ án Tốt nghiệp}
-\author[Lương Quý Hiếu]{Sinh viên thực hiện: \textbf{Lương Quý Hiếu} \\ \small GVHD: PGS. TS. Phạm Văn ABC}
-\institute[SOICT - HUST]{Trường Công nghệ Thông tin và Truyền thông \\ Đại học Bách khoa Hà Nội}
-\date{Hà Nội, Tháng 06/2026}
-
-% Tự động hiện slide Mục lục đầu mỗi phần (Section)
-\AtBeginSection[]{
-  \begin{frame}{Nội dung trình bày}
-    \tableofcontents[currentsection]
-  \end{frame}
+\title[QueryX]{QueryX}
+\subtitle{Hệ thống lập trình và ôn tập lí thuyết cho ngôn ngữ SQL}
+\author[Nhóm 22]{%
+    Nhóm 22 -- Mã lớp: 171147 -- Học phần: IT4409 \\[6pt]
+    \small\textit{GVHD: ThS. Lê Hải Nam -- Khoa Khoa học máy tính}
 }
+\institute[ĐHBK Hà Nội]{Đại học Bách Khoa Hà Nội}
+\date{\today}
 
 % ===================================================
 % 5. NỘI DUNG CÁC SLIDE
@@ -74,14 +68,40 @@
 \begin{document}
 
 % --- Slide 1: Trang bìa ---
-\begin{frame}[plain]
+\begin{frame}
     \titlepage
 \end{frame}
 
-% --- Slide 2: Tổng quan nội dung ---
+% --- Slide 2: Thông tin thành viên ---
+\section{Thông tin thành viên}
+\begin{frame}{Thông tin thành viên}
+    \centering
+    \renewcommand{\arraystretch}{1.35}
+    \resizebox{\textwidth}{!}{%
+    \begin{tabular}{|l|c|l|}
+        \hline
+        \textbf{Họ và tên} & \textbf{MSSV} & \textbf{Nhiệm vụ chính} \\ \hline
+        Lương Quý Hiếu     & 20235711      & Thiết kế CSDL \& Front-end phần Đăng nhập, Đăng kí \& Tối ưu thuật toán \& Kiểm thử hệ thống \& Slide, Báo cáo \\ \hline
+        Nguyễn Xuân Hưng       & 20235742      & Front-end phần GV \& Back-end phần GV \& Kiểm thử hệ thống \& Tái cấu trúc \& Deploy hệ thống \\ \hline
+        Đặng Kim Ngân       & 20235751      & Front-end phần Quản trị viên \& Back-end phần Quản trị viên \& Kiểm thử hệ thống \& Tái cấu trúc \& Báo cáo \\ \hline
+        Lê Minh Hiếu      & 20235710      & Front-end phần SV \& Back-end phần SV \& Kiểm thử hệ thống \& Thiết kế Blockchain \& Báo cáo \\ \hline
+        Đào Bảo Trâm     & 2023848      & Front-end phần SV \& Back-end phần SV \& Tích hợp Gemini \& Báo cáo \\ \hline
+    \end{tabular}%
+    }
+\end{frame}
+
+% Tự động hiện slide Mục lục đầu mỗi phần (Section) tiếp theo
+\AtBeginSection[]{
+  \begin{frame}{Nội dung trình bày}
+    \tableofcontents[currentsection]
+  \end{frame}
+}
+
+% --- Slide 3: Tổng quan nội dung ---
 \begin{frame}{Nội dung trình bày}
     \tableofcontents
 \end{frame}
+
 
 % ===================================================
 \section{Giới thiệu đề tài}
@@ -199,7 +219,7 @@ def predict_pipeline(input_data, model):
     {\large Rất mong nhận được ý kiến đóng góp của Hội đồng.}
     \vspace{1.2cm}
     
-    {\small\color{gray} Liên hệ: \texttt{hieu.lq...@sis.hust.edu.vn}}
+    {\small\color{gray} Liên hệ: \texttt{hieu.lq235711@sis.hust.edu.vn}}
 \end{frame}
 
 \end{document}
