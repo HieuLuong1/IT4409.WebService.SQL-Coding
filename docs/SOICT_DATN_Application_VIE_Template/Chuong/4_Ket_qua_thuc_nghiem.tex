@@ -44,19 +44,49 @@ Phần này có độ dài từ hai đến bốn trang. Sinh viên thiết kế,
 
 \section{Xây dựng ứng dụng}
 \subsection{Thư viện và công cụ sử dụng}
-Sinh viên liệt kê các công cụ, ngôn ngữ lập trình, API, thư viện, IDE, công cụ kiểm thử, v.v. mà mình sử dụng để phát triển ứng dụng. Mỗi công cụ phải được chỉ rõ phiên bản sử dụng. SV nên kẻ bảng mô tả tương tự như Bảng \ref{table:cong_cu}. Nếu có nhiều nội dung trình bày, sinh viên cần xoay ngang bảng.
+Bảng \ref{table:cong_cu} liệt kê các ngôn ngữ, thư viện, dịch vụ và công cụ được sử dụng để phát triển hệ thống. Phiên bản thư viện được lấy từ các tệp khóa phiên bản của dự án (\texttt{uv.lock} và \texttt{package-lock.json}).
 
-\begin{table}[H]
-    \centering
-    \begin{tabular}{lll}
-        \hline
-        \textbf{Mục đích} & \textbf{Công cụ}       & \textbf{Địa chỉ URL}    \\ \hline
-        IDE lập trình     & Eclipse Oxygen 64 bit  & \url{http://www.eclipse.org/} \\ \hline
-        v.v.              & v.v.                   & v.v.                    \\ \hline
-    \end{tabular}
-    \caption{Danh sách thư viện và công cụ sử dụng}
-    \label{table:cong_cu}
-\end{table}
+\begingroup
+\small
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.12}
+\begin{longtable}{|>{\raggedright\arraybackslash}p{3.4cm}|>{\raggedright\arraybackslash}p{3.6cm}|>{\raggedright\arraybackslash}p{2.5cm}|>{\raggedright\arraybackslash}p{4.3cm}|}
+\caption{Danh sách thư viện và công cụ sử dụng}\label{table:cong_cu}\\
+\hline
+\textbf{Mục đích} & \textbf{Công cụ} & \textbf{Phiên bản} & \textbf{Địa chỉ URL} \\ \hline
+\endfirsthead
+\hline
+\textbf{Mục đích} & \textbf{Công cụ} & \textbf{Phiên bản} & \textbf{Địa chỉ URL} \\ \hline
+\endhead
+Ngôn ngữ phía máy chủ & Python & 3.13 & \url{https://www.python.org/} \\ \hline
+Khung phát triển API & FastAPI (Starlette, Pydantic) & 0.162 (1.10, 2.14) & \url{https://fastapi.tiangolo.com/} \\ \hline
+Máy chủ ASGI & Uvicorn & 0.54 & \url{https://www.uvicorn.org/} \\ \hline
+Cấu hình từ biến môi trường & pydantic-settings & 2.16 & \url{https://docs.pydantic.dev/latest/concepts/pydantic_settings/} \\ \hline
+Truy cập CSDL & SQLAlchemy, Psycopg & 2.1.6, 3.3.6 & \url{https://www.sqlalchemy.org/} \\ \hline
+Quản lý lược đồ CSDL & Alembic & 1.20 & \url{https://alembic.sqlalchemy.org/} \\ \hline
+Mã truy cập JWT & PyJWT & 2.15 & \url{https://pyjwt.readthedocs.io/} \\ \hline
+Băm mật khẩu & pwdlib (Argon2id, bcrypt) & 0.3.1 & \url{https://frankie567.github.io/pwdlib/} \\ \hline
+Gọi Google Drive và Gemini API & httpx & 0.28 & \url{https://www.python-httpx.org/} \\ \hline
+Trích chữ từ PDF bài giảng & pypdf & 7.1 & \url{https://pypdf.readthedocs.io/} \\ \hline
+Sinh câu hỏi trắc nghiệm & Google Gemini API & v1beta; mô hình theo cấu hình & \url{https://ai.google.dev/gemini-api/docs} \\ \hline
+Đặt lại lượt AI hằng ngày & pg\_cron (Supabase Cron) & theo Supabase & \url{https://github.com/citusdata/pg_cron} \\ \hline
+CSDL chính & Supabase PostgreSQL & dịch vụ & \url{https://supabase.com/} \\ \hline
+CSDL sandbox & PostgreSQL (ảnh postgres:17-alpine) & 17 & \url{https://www.postgresql.org/} \\ \hline
+Đóng gói, triển khai & Docker, Docker Compose & -- & \url{https://www.docker.com/} \\ \hline
+Ngôn ngữ phía giao diện & TypeScript & 6.0.3 & \url{https://www.typescriptlang.org/} \\ \hline
+Môi trường chạy công cụ giao diện & Node.js & 24 & \url{https://nodejs.org/} \\ \hline
+Thư viện giao diện & React, React Router & 19.3.1, 8.5.1 & \url{https://react.dev/} \\ \hline
+Thành phần giao diện & Ant Design & 6.6.8 & \url{https://ant.design/} \\ \hline
+Quản lý dữ liệu từ máy chủ & TanStack Query, Axios & 5.105, 1.21 & \url{https://tanstack.com/query} \\ \hline
+Hiển thị slide PDF & pdfjs-dist (PDF.js) & 6.5.438 & \url{https://mozilla.github.io/pdf.js/} \\ \hline
+Công cụ xây dựng giao diện & Vite & 8.3.5 & \url{https://vite.dev/} \\ \hline
+Quản lý thư viện Python & uv & -- & \url{https://docs.astral.sh/uv/} \\ \hline
+Kiểm tra mã nguồn & Ruff, ESLint, Prettier & 0.17.3, 10.13, 3.9 & \url{https://docs.astral.sh/ruff/} \\ \hline
+Kiểm thử tự động & pytest, Vitest & 9.2.0, 5.0.5 & \url{https://docs.pytest.org/} \\ \hline
+Tích hợp liên tục & GitHub Actions & -- & \url{https://github.com/features/actions} \\ \hline
+Soạn báo cáo & XeLaTeX (TeX Live) & -- & \url{https://tug.org/texlive/} \\ \hline
+\end{longtable}
+\endgroup
 
 \subsection{Kết quả đạt được}
 Sinh viên trước tiên mô tả kết quả đạt được của mình là gì, ví dụ như các sản phẩm được đóng gói là gì, bao gồm những thành phần nào, ý nghĩa, vai trò?

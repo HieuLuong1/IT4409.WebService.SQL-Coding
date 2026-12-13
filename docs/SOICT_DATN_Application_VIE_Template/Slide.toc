@@ -1,5 +1,0 @@
-\babel@toc {vietnamese}{}\relax 
-\beamer@sectionintoc {1}{Giới thiệu đề tài}{3}{0}{1}
-\beamer@sectionintoc {2}{Phương pháp \& Thiết kế hệ thống}{5}{0}{2}
-\beamer@sectionintoc {3}{Kết quả thực nghiệm \& Đánh giá}{8}{0}{3}
-\beamer@sectionintoc {4}{Kết luận \& Hướng phát triển}{10}{0}{4}

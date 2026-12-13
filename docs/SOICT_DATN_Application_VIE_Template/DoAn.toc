@@ -6,8 +6,8 @@
 \ttl@change@i {\@ne }{subsection}{1.0cm}{\vspace {0.3cm}}{\thecontentslabel \ }{}{\titlerule *[0.3pc]{.}\contentspage }\relax 
 \ttl@change@v {subsection}{}{}{}\relax 
 \thispagestyle {empty}
-\contentsline {chapter}{DANH MỤC TỪ VIẾT TẮT}{vii}{chapter*.4}%
-\contentsline {chapter}{DANH MỤC THUẬT NGỮ}{viii}{chapter*.5}%
+\contentsline {chapter}{DANH MỤC TỪ VIẾT TẮT}{ix}{chapter*.4}%
+\contentsline {chapter}{DANH MỤC THUẬT NGỮ}{x}{chapter*.5}%
 \contentsline {chapter}{\numberline {1}GIỚI THIỆU ĐỀ TÀI}{1}{chapter.1}%
 \contentsline {section}{\numberline {1.1}Đặt vấn đề}{1}{section.1.1}%
 \contentsline {section}{\numberline {1.2}Mục tiêu và phạm vi đề tài}{2}{section.1.2}%
@@ -15,83 +15,104 @@
 \contentsline {section}{\numberline {1.4}Bố cục đồ án}{2}{section.1.4}%
 \contentsline {chapter}{\numberline {2}KHẢO SÁT VÀ PHÂN TÍCH YÊU CẦU}{4}{chapter.2}%
 \contentsline {section}{\numberline {2.1}Khảo sát hiện trạng}{4}{section.2.1}%
-\contentsline {section}{\numberline {2.2}Tổng quan chức năng}{4}{section.2.2}%
-\contentsline {subsection}{\numberline {2.2.1}Biểu đồ use case tổng quát}{4}{subsection.2.2.1}%
-\contentsline {subsection}{\numberline {2.2.2}Biểu đồ use case phân rã XYZ}{4}{subsection.2.2.2}%
-\contentsline {subsection}{\numberline {2.2.3}Quy trình nghiệp vụ}{4}{subsection.2.2.3}%
-\contentsline {section}{\numberline {2.3}Đặc tả chức năng}{5}{section.2.3}%
-\contentsline {subsection}{\numberline {2.3.1}Đặc tả use case A}{5}{subsection.2.3.1}%
-\contentsline {subsection}{\numberline {2.3.2}Đặc tả use case B}{5}{subsection.2.3.2}%
-\contentsline {section}{\numberline {2.4}Yêu cầu phi chức năng}{5}{section.2.4}%
-\contentsline {chapter}{\numberline {3}NỀN TẢNG LÝ THUYẾT VÀ CÔNG NGHỆ SỬ DỤNG}{6}{chapter.3}%
-\contentsline {section}{\numberline {3.1}Nền tảng lý thuyết}{6}{section.3.1}%
-\contentsline {subsection}{\numberline {3.1.1}Mô hình quan hệ và so sánh kết quả truy vấn}{6}{subsection.3.1.1}%
-\contentsline {subsection}{\numberline {3.1.2}Giao dịch và các tính chất ACID}{7}{subsection.3.1.2}%
-\contentsline {subsection}{\numberline {3.1.3}Kiến trúc REST}{7}{subsection.3.1.3}%
-\contentsline {section}{\numberline {3.2}Công nghệ phía máy chủ}{7}{section.3.2}%
-\contentsline {subsection}{\numberline {3.2.1}Python và FastAPI}{7}{subsection.3.2.1}%
-\contentsline {subsection}{\numberline {3.2.2}Truy cập dữ liệu với SQLAlchemy và Psycopg}{8}{subsection.3.2.2}%
-\contentsline {subsection}{\numberline {3.2.3}Xác thực bằng JWT và Argon2id}{8}{subsection.3.2.3}%
-\contentsline {section}{\numberline {3.3}Hệ quản trị cơ sở dữ liệu PostgreSQL}{9}{section.3.3}%
-\contentsline {subsection}{\numberline {3.3.1}Cách ly dữ liệu và giới hạn tài nguyên}{9}{subsection.3.3.1}%
-\contentsline {subsection}{\numberline {3.3.2}Chấm câu lệnh thay đổi dữ liệu và cấu trúc bảng}{9}{subsection.3.3.2}%
-\contentsline {section}{\numberline {3.4}Docker và công nghệ container}{10}{section.3.4}%
-\contentsline {subsection}{\numberline {3.4.1}Khái niệm và so sánh với máy ảo}{10}{subsection.3.4.1}%
-\contentsline {subsection}{\numberline {3.4.2}Ứng dụng trong hệ thống}{11}{subsection.3.4.2}%
-\contentsline {section}{\numberline {3.5}Công nghệ phía giao diện}{11}{section.3.5}%
-\contentsline {subsection}{\numberline {3.5.1}ReactJS}{11}{subsection.3.5.1}%
-\contentsline {subsection}{\numberline {3.5.2}TypeScript và Vite}{12}{subsection.3.5.2}%
-\contentsline {subsection}{\numberline {3.5.3}Các thư viện giao diện}{12}{subsection.3.5.3}%
-\contentsline {section}{\numberline {3.6}Mô hình ngôn ngữ lớn Google Gemini}{12}{section.3.6}%
-\contentsline {section}{\numberline {3.7}Giám sát phòng thi qua WebSocket}{13}{section.3.7}%
-\contentsline {subsection}{\numberline {3.7.1}Nguyên lý hoạt động và lý do lựa chọn}{13}{subsection.3.7.1}%
-\contentsline {subsection}{\numberline {3.7.2}Xác thực và phân phối thông báo}{13}{subsection.3.7.2}%
-\contentsline {subsection}{\numberline {3.7.3}Duy trì kết nối và đồng bộ trạng thái}{13}{subsection.3.7.3}%
-\contentsline {section}{\numberline {3.8}Đối chiếu điểm thi bằng chuỗi khối (Blockchain)}{14}{section.3.8}%
-\contentsline {subsection}{\numberline {3.8.1}Ethereum và mạng thử nghiệm Sepolia}{14}{subsection.3.8.1}%
-\contentsline {subsection}{\numberline {3.8.2}Tạo và ghi mã băm điểm thi}{14}{subsection.3.8.2}%
-\contentsline {subsection}{\numberline {3.8.3}Xác nhận giao dịch và đối chiếu điểm}{14}{subsection.3.8.3}%
-\contentsline {section}{\numberline {3.9}Bảo đảm chất lượng và tổng hợp lựa chọn}{15}{section.3.9}%
-\contentsline {chapter}{\numberline {4}PHÂN TÍCH THIẾT KẾ, TRIỂN KHAI VÀ ĐÁNH GIÁ HỆ THỐNG}{16}{chapter.4}%
-\contentsline {section}{\numberline {4.1}Thiết kế kiến trúc}{16}{section.4.1}%
-\contentsline {subsection}{\numberline {4.1.1}Lựa chọn kiến trúc phần mềm}{16}{subsection.4.1.1}%
-\contentsline {subsection}{\numberline {4.1.2}Thiết kế tổng quan}{16}{subsection.4.1.2}%
-\contentsline {subsection}{\numberline {4.1.3}Thiết kế chi tiết gói}{17}{subsection.4.1.3}%
-\contentsline {section}{\numberline {4.2}Thiết kế chi tiết}{18}{section.4.2}%
-\contentsline {subsection}{\numberline {4.2.1}Thiết kế giao diện}{18}{subsection.4.2.1}%
-\contentsline {subsection}{\numberline {4.2.2}Thiết kế lớp}{18}{subsection.4.2.2}%
-\contentsline {subsection}{\numberline {4.2.3}Thiết kế cơ sở dữ liệu}{18}{subsection.4.2.3}%
-\contentsline {section}{\numberline {4.3}Xây dựng ứng dụng}{18}{section.4.3}%
-\contentsline {subsection}{\numberline {4.3.1}Thư viện và công cụ sử dụng}{18}{subsection.4.3.1}%
-\contentsline {subsection}{\numberline {4.3.2}Kết quả đạt được}{19}{subsection.4.3.2}%
-\contentsline {subsection}{\numberline {4.3.3}Minh họa các chức năng chính}{19}{subsection.4.3.3}%
-\contentsline {section}{\numberline {4.4}Kiểm thử}{20}{section.4.4}%
-\contentsline {subsection}{\numberline {4.4.1}Phạm vi và phương pháp}{20}{subsection.4.4.1}%
-\contentsline {subsection}{\numberline {4.4.2}Giảng viên tạo phòng và quản lý sinh viên}{20}{subsection.4.4.2}%
-\contentsline {subsection}{\numberline {4.4.3}Giảng viên tạo database và câu hỏi SQL}{20}{subsection.4.4.3}%
-\contentsline {subsection}{\numberline {4.4.4}Sinh viên thi SQL}{21}{subsection.4.4.4}%
-\contentsline {subsection}{\numberline {4.4.5}Sinh viên học lý thuyết và làm trắc nghiệm}{21}{subsection.4.4.5}%
-\contentsline {subsection}{\numberline {4.4.6}Tổng hợp kết quả}{21}{subsection.4.4.6}%
-\contentsline {section}{\numberline {4.5}Triển khai}{22}{section.4.5}%
-\contentsline {chapter}{\numberline {5}CÁC GIẢI PHÁP VÀ ĐÓNG GÓP NỔI BẬT}{23}{chapter.5}%
-\contentsline {chapter}{\numberline {6}KẾT LUẬN VÀ HƯỚNG PHÁT TRIỂN}{24}{chapter.6}%
-\contentsline {section}{\numberline {6.1}Kết luận}{24}{section.6.1}%
-\contentsline {section}{\numberline {6.2}Hướng phát triển}{24}{section.6.2}%
-\contentsline {chapter}{TÀI LIỆU THAM KHẢO}{29}{section*.15}%
-\contentsline {chapter}{PHỤ LỤC}{31}{section*.16}%
+\contentsline {subsection}{\numberline {2.1.1}Nguồn thu thập yêu cầu}{4}{subsection.2.1.1}%
+\contentsline {subsection}{\numberline {2.1.2}Phân tích đề bài}{4}{subsection.2.1.2}%
+\contentsline {subsection}{\numberline {2.1.3}Khảo sát các sản phẩm tương tự}{5}{subsection.2.1.3}%
+\contentsline {section}{\numberline {2.2}Tổng quan chức năng}{5}{section.2.2}%
+\contentsline {subsection}{\numberline {2.2.1}Các tác nhân của hệ thống}{5}{subsection.2.2.1}%
+\contentsline {subsection}{\numberline {2.2.2}Biểu đồ use case tổng quát}{6}{subsection.2.2.2}%
+\contentsline {subsection}{\numberline {2.2.3}Biểu đồ use case phân rã Ôn tập lý thuyết}{6}{subsection.2.2.3}%
+\contentsline {subsection}{\numberline {2.2.4}Biểu đồ use case phân rã Quản lý bài giảng}{7}{subsection.2.2.4}%
+\contentsline {subsection}{\numberline {2.2.5}Biểu đồ use case phân rã Luyện tập và thi SQL}{8}{subsection.2.2.5}%
+\contentsline {subsection}{\numberline {2.2.6}Biểu đồ use case phân rã Quản trị hệ thống}{8}{subsection.2.2.6}%
+\contentsline {subsection}{\numberline {2.2.7}Quy trình nghiệp vụ}{9}{subsection.2.2.7}%
+\contentsline {section}{\numberline {2.3}Đặc tả chức năng}{11}{section.2.3}%
+\contentsline {subsection}{\numberline {2.3.1}Đặc tả use case Xem slide bài giảng}{11}{subsection.2.3.1}%
+\contentsline {subsection}{\numberline {2.3.2}Đặc tả use case Làm đề ôn tập từ ngân hàng câu hỏi}{11}{subsection.2.3.2}%
+\contentsline {subsection}{\numberline {2.3.3}Đặc tả use case Làm đề ôn tập do AI tạo}{12}{subsection.2.3.3}%
+\contentsline {subsection}{\numberline {2.3.4}Đặc tả use case Quản lý bài giảng và chương}{13}{subsection.2.3.4}%
+\contentsline {subsection}{\numberline {2.3.5}Đặc tả use case Quản lý câu hỏi trắc nghiệm}{13}{subsection.2.3.5}%
+\contentsline {subsection}{\numberline {2.3.6}Đặc tả use case Làm bài trong phòng thi SQL}{14}{subsection.2.3.6}%
+\contentsline {subsection}{\numberline {2.3.7}Đặc tả use case Tạo tài khoản}{15}{subsection.2.3.7}%
+\contentsline {section}{\numberline {2.4}Yêu cầu phi chức năng}{15}{section.2.4}%
+\contentsline {chapter}{\numberline {3}NỀN TẢNG LÝ THUYẾT VÀ CÔNG NGHỆ SỬ DỤNG}{17}{chapter.3}%
+\contentsline {section}{\numberline {3.1}Nền tảng lý thuyết}{17}{section.3.1}%
+\contentsline {subsection}{\numberline {3.1.1}Mô hình quan hệ và so sánh kết quả truy vấn}{17}{subsection.3.1.1}%
+\contentsline {subsection}{\numberline {3.1.2}Giao dịch và các tính chất ACID}{18}{subsection.3.1.2}%
+\contentsline {subsection}{\numberline {3.1.3}Kiến trúc REST}{18}{subsection.3.1.3}%
+\contentsline {section}{\numberline {3.2}Công nghệ phía máy chủ}{18}{section.3.2}%
+\contentsline {subsection}{\numberline {3.2.1}Python và FastAPI}{18}{subsection.3.2.1}%
+\contentsline {subsection}{\numberline {3.2.2}Truy cập dữ liệu với SQLAlchemy và Psycopg}{19}{subsection.3.2.2}%
+\contentsline {subsection}{\numberline {3.2.3}Xác thực bằng JWT và Argon2id}{20}{subsection.3.2.3}%
+\contentsline {section}{\numberline {3.3}Hệ quản trị cơ sở dữ liệu PostgreSQL}{20}{section.3.3}%
+\contentsline {subsection}{\numberline {3.3.1}Cách ly dữ liệu và giới hạn tài nguyên}{20}{subsection.3.3.1}%
+\contentsline {subsection}{\numberline {3.3.2}Chấm câu lệnh thay đổi dữ liệu và cấu trúc bảng}{21}{subsection.3.3.2}%
+\contentsline {section}{\numberline {3.4}Docker và công nghệ container}{22}{section.3.4}%
+\contentsline {subsection}{\numberline {3.4.1}Khái niệm và so sánh với máy ảo}{22}{subsection.3.4.1}%
+\contentsline {subsection}{\numberline {3.4.2}Ứng dụng trong hệ thống}{22}{subsection.3.4.2}%
+\contentsline {section}{\numberline {3.5}Công nghệ phía giao diện}{23}{section.3.5}%
+\contentsline {subsection}{\numberline {3.5.1}ReactJS}{23}{subsection.3.5.1}%
+\contentsline {subsection}{\numberline {3.5.2}TypeScript và Vite}{24}{subsection.3.5.2}%
+\contentsline {subsection}{\numberline {3.5.3}Các thư viện giao diện}{24}{subsection.3.5.3}%
+\contentsline {section}{\numberline {3.6}Mô hình ngôn ngữ lớn Google Gemini}{24}{section.3.6}%
+\contentsline {subsection}{\numberline {3.6.1}Mô hình ngôn ngữ lớn và lý do lựa chọn Gemini}{24}{subsection.3.6.1}%
+\contentsline {subsection}{\numberline {3.6.2}Kiến trúc tích hợp}{25}{subsection.3.6.2}%
+\contentsline {subsection}{\numberline {3.6.3}Trích nội dung slide}{25}{subsection.3.6.3}%
+\contentsline {subsection}{\numberline {3.6.4}Câu lệnh prompt}{26}{subsection.3.6.4}%
+\contentsline {subsection}{\numberline {3.6.5}Đầu ra có cấu trúc và kiểm tra kết quả}{26}{subsection.3.6.5}%
+\contentsline {subsection}{\numberline {3.6.6}Xử lý lỗi, thử lại và mô hình dự phòng}{27}{subsection.3.6.6}%
+\contentsline {subsection}{\numberline {3.6.7}Lưu đề và giới hạn lượt sử dụng}{27}{subsection.3.6.7}%
+\contentsline {subsection}{\numberline {3.6.8}Hạn chế và phương án thay thế}{27}{subsection.3.6.8}%
+\contentsline {section}{\numberline {3.7}Giám sát phòng thi qua WebSocket}{28}{section.3.7}%
+\contentsline {subsection}{\numberline {3.7.1}Nguyên lý hoạt động và lý do lựa chọn}{28}{subsection.3.7.1}%
+\contentsline {subsection}{\numberline {3.7.2}Xác thực và phân phối thông báo}{28}{subsection.3.7.2}%
+\contentsline {subsection}{\numberline {3.7.3}Duy trì kết nối và đồng bộ trạng thái}{28}{subsection.3.7.3}%
+\contentsline {section}{\numberline {3.8}Đối chiếu điểm thi bằng chuỗi khối (Blockchain)}{29}{section.3.8}%
+\contentsline {subsection}{\numberline {3.8.1}Ethereum và mạng thử nghiệm Sepolia}{29}{subsection.3.8.1}%
+\contentsline {subsection}{\numberline {3.8.2}Tạo và ghi mã băm điểm thi}{29}{subsection.3.8.2}%
+\contentsline {subsection}{\numberline {3.8.3}Xác nhận giao dịch và đối chiếu điểm}{29}{subsection.3.8.3}%
+\contentsline {section}{\numberline {3.9}Bảo đảm chất lượng và tổng hợp lựa chọn}{29}{section.3.9}%
+\contentsline {chapter}{\numberline {4}PHÂN TÍCH THIẾT KẾ, TRIỂN KHAI VÀ ĐÁNH GIÁ HỆ THỐNG}{31}{chapter.4}%
+\contentsline {section}{\numberline {4.1}Thiết kế kiến trúc}{31}{section.4.1}%
+\contentsline {subsection}{\numberline {4.1.1}Lựa chọn kiến trúc phần mềm}{31}{subsection.4.1.1}%
+\contentsline {subsection}{\numberline {4.1.2}Thiết kế tổng quan}{31}{subsection.4.1.2}%
+\contentsline {subsection}{\numberline {4.1.3}Thiết kế chi tiết gói}{32}{subsection.4.1.3}%
+\contentsline {section}{\numberline {4.2}Thiết kế chi tiết}{33}{section.4.2}%
+\contentsline {subsection}{\numberline {4.2.1}Thiết kế giao diện}{33}{subsection.4.2.1}%
+\contentsline {subsection}{\numberline {4.2.2}Thiết kế lớp}{33}{subsection.4.2.2}%
+\contentsline {subsection}{\numberline {4.2.3}Thiết kế cơ sở dữ liệu}{33}{subsection.4.2.3}%
+\contentsline {section}{\numberline {4.3}Xây dựng ứng dụng}{33}{section.4.3}%
+\contentsline {subsection}{\numberline {4.3.1}Thư viện và công cụ sử dụng}{33}{subsection.4.3.1}%
+\contentsline {subsection}{\numberline {4.3.2}Kết quả đạt được}{35}{subsection.4.3.2}%
+\contentsline {subsection}{\numberline {4.3.3}Minh họa các chức năng chính}{35}{subsection.4.3.3}%
+\contentsline {section}{\numberline {4.4}Kiểm thử}{36}{section.4.4}%
+\contentsline {subsection}{\numberline {4.4.1}Phạm vi và phương pháp}{36}{subsection.4.4.1}%
+\contentsline {subsection}{\numberline {4.4.2}Giảng viên tạo phòng và quản lý sinh viên}{36}{subsection.4.4.2}%
+\contentsline {subsection}{\numberline {4.4.3}Giảng viên tạo database và câu hỏi SQL}{36}{subsection.4.4.3}%
+\contentsline {subsection}{\numberline {4.4.4}Sinh viên thi SQL}{37}{subsection.4.4.4}%
+\contentsline {subsection}{\numberline {4.4.5}Sinh viên học lý thuyết và làm trắc nghiệm}{37}{subsection.4.4.5}%
+\contentsline {subsection}{\numberline {4.4.6}Tổng hợp kết quả}{37}{subsection.4.4.6}%
+\contentsline {section}{\numberline {4.5}Triển khai}{38}{section.4.5}%
+\contentsline {chapter}{\numberline {5}CÁC GIẢI PHÁP VÀ ĐÓNG GÓP NỔI BẬT}{39}{chapter.5}%
+\contentsline {chapter}{\numberline {6}KẾT LUẬN VÀ HƯỚNG PHÁT TRIỂN}{40}{chapter.6}%
+\contentsline {section}{\numberline {6.1}Kết luận}{40}{section.6.1}%
+\contentsline {section}{\numberline {6.2}Hướng phát triển}{40}{section.6.2}%
+\contentsline {chapter}{TÀI LIỆU THAM KHẢO}{46}{section*.25}%
+\contentsline {chapter}{PHỤ LỤC}{48}{section*.26}%
 \ttl@change@i {\@ne }{chapter}{0.0cm}{\bfseries \vspace {0.3cm}}{{\bfseries {\scshape } \thecontentslabel .\ }}{}{\titlerule *[0.3pc]{.}\contentspage }\relax 
 \ttl@change@v {chapter}{}{}{}\relax 
-\contentsline {chapter}{\numberline {A}HƯỚNG DẪN VIẾT ĐỒ ÁN TỐT NGHIỆP}{31}{appendix.1.A}%
-\contentsline {section}{\numberline {A.1}Ngành học}{32}{section.1.A.1}%
-\contentsline {section}{\numberline {A.2}Đánh dấu (bullet) và đánh số (numering)}{32}{section.1.A.2}%
-\contentsline {section}{\numberline {A.3}Cách thêm bảng}{33}{section.1.A.3}%
-\contentsline {section}{\numberline {A.4}Chèn hình ảnh}{33}{section.1.A.4}%
-\contentsline {section}{\numberline {A.5}Tài liệu tham khảo}{34}{section.1.A.5}%
-\contentsline {paragraph}{Cách liệt kê}{34}{paragraph*.19}%
-\contentsline {paragraph}{Các loại tài liệu tham khảo}{34}{paragraph*.20}%
-\contentsline {section}{\numberline {A.6}Cách viết phương trình và công thức toán học}{34}{section.1.A.6}%
-\contentsline {section}{\numberline {A.7}Qui cách đóng quyển}{34}{section.1.A.7}%
-\contentsline {chapter}{\numberline {B}ĐẶC TẢ USE CASE}{36}{appendix.1.B}%
-\contentsline {section}{\numberline {B.1}Đặc tả use case ``Thống kê tình hình mượn sách''}{36}{section.1.B.1}%
-\contentsline {section}{\numberline {B.2}Đặc tả use case ``Đăng ký làm thẻ mượn''}{36}{section.1.B.2}%
+\contentsline {chapter}{\numberline {A}HƯỚNG DẪN VIẾT ĐỒ ÁN TỐT NGHIỆP}{48}{appendix.a.A}%
+\contentsline {section}{\numberline {A.1}Ngành học}{49}{section.a.A.1}%
+\contentsline {section}{\numberline {A.2}Đánh dấu (bullet) và đánh số (numering)}{49}{section.a.A.2}%
+\contentsline {section}{\numberline {A.3}Cách thêm bảng}{50}{section.a.A.3}%
+\contentsline {section}{\numberline {A.4}Chèn hình ảnh}{50}{section.a.A.4}%
+\contentsline {section}{\numberline {A.5}Tài liệu tham khảo}{51}{section.a.A.5}%
+\contentsline {paragraph}{Cách liệt kê}{51}{paragraph*.29}%
+\contentsline {paragraph}{Các loại tài liệu tham khảo}{51}{paragraph*.30}%
+\contentsline {section}{\numberline {A.6}Cách viết phương trình và công thức toán học}{51}{section.a.A.6}%
+\contentsline {section}{\numberline {A.7}Qui cách đóng quyển}{51}{section.a.A.7}%
+\contentsline {chapter}{\numberline {B}ĐẶC TẢ USE CASE}{53}{appendix.a.B}%
+\contentsline {section}{\numberline {B.1}Đặc tả use case ``Đăng nhập''}{53}{section.a.B.1}%
+\contentsline {section}{\numberline {B.2}Đặc tả use case ``Gắn slide cho chương''}{53}{section.a.B.2}%
+\contentsline {section}{\numberline {B.3}Đặc tả use case ``Xem nhật ký phiên ôn tập''}{54}{section.a.B.3}%
 \contentsfinish 

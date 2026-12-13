@@ -1,4 +1,4 @@
-This is BibTeX, Version 0.99d (TeX Live 2025/Debian)
+This is BibTeX, Version 0.99d (TeX Live 2022/dev/Debian)
 Capacity: max_strings=200000, hash_size=200000, hash_prime=170003
 The top-level auxiliary file: DoAn.aux
 The style file: biblatex.bst
@@ -17,53 +17,53 @@ Reallocated singl_function (elt_size=4) to 100 items from 50.
 Reallocated singl_function (elt_size=4) to 100 items from 50.
 Reallocated singl_function (elt_size=4) to 100 items from 50.
 Reallocated singl_function (elt_size=4) to 100 items from 50.
-Reallocated field_info (elt_size=4) to 11720 items from 5000.
+Reallocated field_info (elt_size=4) to 13540 items from 5000.
 Database file #1: DoAn-blx.bib
 Database file #2: Danh_sach_tai_lieu_tham_khao.bib
 Warning--I didn't find a database entry for "scott2013sdn"
 Warning--I didn't find a database entry for "ashton2009internet"
-Biblatex version: 3.21
+Biblatex version: 3.17
 Reallocated wiz_functions (elt_size=4) to 9000 items from 6000.
 Reallocated singl_function (elt_size=4) to 100 items from 50.
-You've used 46 entries,
-            6402 wiz_defined-function locations,
-            1413 strings with 14378 characters,
-and the built_in function-call counts, 252724 in all, are:
-= -- 14694
-> -- 12331
-< -- 1495
-+ -- 11860
-- -- 8503
-* -- 13561
-:= -- 28083
+You've used 59 entries,
+            6399 wiz_defined-function locations,
+            1461 strings with 15668 characters,
+and the built_in function-call counts, 313109 in all, are:
+= -- 17353
+> -- 16378
+< -- 1874
++ -- 15252
+- -- 11426
+* -- 16365
+:= -- 34835
 add.period$ -- 0
-call.type$ -- 46
-change.case$ -- 554
-chr.to.int$ -- 786
-cite$ -- 90
-duplicate$ -- 24494
-empty$ -- 21657
-format.name$ -- 2262
-if$ -- 47468
+call.type$ -- 59
+change.case$ -- 634
+chr.to.int$ -- 1050
+cite$ -- 116
+duplicate$ -- 30242
+empty$ -- 26786
+format.name$ -- 2905
+if$ -- 58289
 int.to.chr$ -- 0
-int.to.str$ -- 136
+int.to.str$ -- 180
 missing$ -- 0
-newline$ -- 1032
-num.names$ -- 2108
-pop$ -- 15128
+newline$ -- 1284
+num.names$ -- 2656
+pop$ -- 19336
 preamble$ -- 1
-purify$ -- 718
+purify$ -- 843
 quote$ -- 0
-skip$ -- 8416
+skip$ -- 10698
 stack$ -- 0
-substring$ -- 25068
-swap$ -- 5685
-text.length$ -- 1157
+substring$ -- 29160
+swap$ -- 7178
+text.length$ -- 1494
 text.prefix$ -- 0
 top$ -- 1
-type$ -- 1530
+type$ -- 1972
 warning$ -- 0
-while$ -- 2873
+while$ -- 3516
 width$ -- 0
-write$ -- 987
+write$ -- 1226
 (There were 2 warnings)
