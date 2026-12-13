@@ -22,7 +22,7 @@ Mô hình quan hệ do Codd đề xuất biểu diễn dữ liệu dưới dạn
     d(R) = H\bigl(\mathrm{sort}(H(r_1), H(r_2), \dots, H(r_n))\bigr)
     \label{eq:table_digest}
 \end{equation}
-trong đó $H$ là hàm băm SHA-256 \cite{rfc6234} áp dụng trên dạng biểu diễn chuẩn hóa của dữ liệu. Thao tác sắp xếp làm cho $d(R)$ không phụ thuộc vào thứ tự dòng nhưng vẫn phân biệt số lần lặp của các dòng trùng nhau. Với câu hỏi chỉ yêu cầu đọc dữ liệu, bài làm phải có cùng danh sách cột, số dòng và giá trị $d(R)$ với đáp án, đồng thời giữ nguyên trạng thái CSDL. Cách chấm câu lệnh làm thay đổi CSDL được trình bày ở mục~\ref{subsection:3.3.2}.
+trong đó $H$ là hàm băm SHA-256 \cite{rfc6234} áp dụng trên dạng biểu diễn chuẩn hóa của dữ liệu. Thao tác sắp xếp làm cho $d(R)$ không phụ thuộc vào thứ tự dòng nhưng vẫn phân biệt số lần lặp của các dòng trùng nhau. Với câu hỏi chỉ yêu cầu đọc dữ liệu, bài làm phải có cùng danh sách cột, số dòng và giá trị $d(R)$ với đáp án, đồng thời giữ nguyên trạng thái CSDL. Cách chấm câu lệnh làm thay đổi CSDL được trình bày ở mục~\ref{section:3.9}.
 
 Cách tiếp cận này có hai giới hạn. Thứ nhất, hai truy vấn cho cùng kết quả trên một bộ dữ liệu chưa chắc tương đương trên mọi bộ dữ liệu, nên dữ liệu mẫu cần bao quát các trường hợp biên. Thứ hai, do không xét thứ tự dòng, phương pháp chưa phát hiện được lỗi sắp xếp trong các câu hỏi yêu cầu mệnh đề \texttt{ORDER BY}.
 
@@ -72,33 +72,6 @@ Thứ hai, PostgreSQL cho phép đưa các lệnh định nghĩa dữ liệu nh�
 Thứ ba, PostgreSQL có cơ chế vai trò và giới hạn tài nguyên theo vai trò. Mỗi CSDL sandbox được gắn với một vai trò riêng, không có quyền quản trị, không được tạo CSDL hay vai trò mới, chỉ được mở một kết nối và có thời gian tối đa mặc định là 3 giây cho mỗi câu lệnh. Ở phía ứng dụng, toàn bộ một lần chạy bị hủy sau 8 giây, kết quả bị giới hạn ở 100.000 dòng hoặc 32 MB và số thao tác sandbox đồng thời mặc định là hai. Các giới hạn này ngăn một truy vấn kém hiệu quả chiếm dụng tài nguyên của cả phòng thi.
 
 MySQL và SQLite là hai lựa chọn thay thế phổ biến. MySQL không hủy được lệnh định nghĩa dữ liệu trong giao dịch như đã nêu. SQLite gọn nhẹ và có thể chạy ngay trong tiến trình ứng dụng, nhưng không có cơ chế vai trò và khác PostgreSQL về kiểu dữ liệu cũng như cú pháp.
-
-\subsection{Chấm câu lệnh thay đổi dữ liệu và cấu trúc bảng}
-\label{subsection:3.3.2}
-Hai câu lệnh \texttt{DELETE} có thể cùng xóa một dòng nhưng xóa hai bản ghi khác nhau. Vì vậy, để đáp ứng YC2, hệ thống so sánh trạng thái CSDL sau khi chạy với trạng thái do đáp án tạo ra. Khi giảng viên soạn đề, máy chủ lần lượt chạy đáp án của các câu tiên quyết trên một bản sao tạm của CSDL mẫu, sau đó chạy và lưu kết quả của câu đang soạn.
-
-Với bài làm của sinh viên, máy chủ ghi nhận trạng thái trước và sau khi chạy SQL trong cùng một giao dịch. Máy chủ dùng \texttt{SELECT} để đọc lại dữ liệu sau lệnh \texttt{INSERT}, \texttt{UPDATE} hoặc \texttt{DELETE} và tính mã băm theo nguyên tắc ở mục~\ref{subsection:3.1.1}. Với lệnh \texttt{ALTER TABLE} có mệnh đề \texttt{ADD COLUMN}, máy chủ tra cứu danh mục hệ thống của PostgreSQL để kiểm tra tên cột, kiểu dữ liệu, ràng buộc và giá trị mặc định \cite{postgres_alter,postgres_attribute}. Với \texttt{DROP TABLE}, máy chủ truy vấn lại bảng bằng \texttt{SELECT} với \texttt{LIMIT 0} để xác nhận bảng không còn tồn tại.
-
-Khi sinh viên nộp bài, máy chủ kiểm tra biên nhận ở mục~\ref{subsection:3.2.3} và chấm trên kết quả đã ghi nhận để tránh chạy lại câu lệnh. Việc so sánh mã băm của cấu trúc và dữ liệu toàn CSDL giúp phát hiện cả những thay đổi ngoài yêu cầu. Nếu đáp án vừa thay đổi CSDL vừa trả về dữ liệu qua mệnh đề \texttt{RETURNING} \cite{postgres_returning}, bài làm phải khớp cả trạng thái CSDL lẫn bảng kết quả.
-
-Bảng~\ref{table:cham_sql_thu_vien} minh họa cách chấm các câu liên tiếp trên bảng \texttt{member\_reports}. Ở câu 6, một truy vấn \texttt{SELECT} có thể trả về đúng mã độc giả quá hạn và giá trị \texttt{true} nhưng vẫn bị chấm sai vì cột \texttt{flagged} trong bảng chưa được cập nhật.
-
-\begin{table}[htbp]
-    \centering
-    \small
-    \renewcommand{\arraystretch}{1.15}
-    \begin{tabular}{|c|>{\raggedright\arraybackslash}p{3.2cm}|>{\raggedright\arraybackslash}p{9.2cm}|}
-        \hline
-        \textbf{Câu} & \textbf{Thao tác} & \textbf{Kết quả cần đạt} \\ \hline
-        3 & \texttt{CREATE TABLE} & Khóa chính \texttt{member\_id} có kiểu \texttt{integer}. Hai cột \texttt{borrowed\_count} và \texttt{overdue\_count} có kiểu \texttt{bigint} và ràng buộc \texttt{NOT NULL}. \\ \hline
-        4 & \texttt{INSERT} & Mỗi độc giả có một dòng ghi số lượt mượn và số sách quá hạn chưa trả. Cả hai giá trị đều bằng 0 nếu độc giả chưa mượn sách. \\ \hline
-        5 & \texttt{ALTER TABLE} \newline \texttt{ADD COLUMN} & Cột \texttt{flagged} có kiểu \texttt{boolean}, ràng buộc \texttt{NOT NULL} và giá trị mặc định \texttt{false}. \\ \hline
-        6 & \texttt{UPDATE} \newline \texttt{RETURNING} & Chỉ các dòng có \texttt{overdue\_count > 0} được đặt \texttt{flagged = true}. Bảng trả về gồm \texttt{member\_id} và \texttt{flagged} của các dòng đã cập nhật. \\ \hline
-        7 & \texttt{DELETE} & Xóa các dòng có \texttt{borrowed\_count = 0}. Các dòng còn lại và dữ liệu ở các bảng khác được giữ nguyên. \\ \hline
-    \end{tabular}
-    \caption{Ví dụ chấm các câu hỏi phụ thuộc trong bài thực hành thư viện số}
-    \label{table:cham_sql_thu_vien}
-\end{table}
 
 \section{Docker và công nghệ container}
 \label{section:3.4}
@@ -153,45 +126,119 @@ Phương án thay thế là tự vận hành một mô hình mã nguồn mở. P
 \section{Giám sát phòng thi qua WebSocket}
 \label{section:3.7}
 
-\subsection{Nguyên lý hoạt động và lý do lựa chọn}
+\subsection{Theo dõi tiến độ của sinh viên}
 \label{subsection:3.7.1}
-Giảng viên cần theo dõi thời điểm sinh viên vào phòng, nộp bài và kết thúc lượt thi (YC3). Nếu trình duyệt gửi yêu cầu theo chu kỳ, việc rút ngắn thời gian chờ sẽ làm tăng số yêu cầu ngay cả khi phòng thi không có thay đổi.
+Một sinh viên nộp câu 6 rồi mất mạng khi đang làm câu 7. Giảng viên cần biết câu 6 đã được ghi nhận hay chưa và lượt thi có còn tiếp diễn hay không. Vì vậy, màn hình giám sát theo dõi riêng trạng thái kết nối, bài nộp và lượt thi (YC3).
 
-WebSocket cho phép hai bên chủ động gửi thông điệp trên cùng một kết nối. Theo RFC~6455, trình duyệt yêu cầu nâng cấp kết nối HTTP/1.1. Khi máy chủ chấp nhận và trả về mã trạng thái 101, hai bên bắt đầu trao đổi các khung dữ liệu WebSocket \cite{rfc6455}. Nhờ đó, máy chủ có thể thông báo ngay khi có bài nộp mới.
+WebSocket là giao thức cho phép trình duyệt và máy chủ trao đổi thông điệp hai chiều trên cùng một kết nối \cite{rfc6455}. Nhờ đó, máy chủ FastAPI có thể thông báo ngay khi phòng thi có thay đổi mà giảng viên không cần tải lại trang \cite{fastapi_websocket}.
 
-\subsection{Xác thực và phân phối thông báo}
+\subsection{Cập nhật phòng thi theo sự kiện}
 \label{subsection:3.7.2}
-Hệ thống dùng một kênh chung cho danh sách phòng và một kênh riêng cho từng phòng. Trình duyệt gửi JWT trong thông điệp đầu tiên. Máy chủ kiểm tra mã truy cập và quyền vào phòng trước khi gửi trạng thái hiện tại của phòng qua thông điệp \texttt{room\_snapshot}.
+Khi người dùng vào phòng, máy chủ xác thực JWT, kiểm tra quyền truy cập và gửi trạng thái ban đầu qua thông điệp \texttt{room\_snapshot}. Ba sự kiện chính giúp giảng viên theo dõi ca thi.
 
-Khi sinh viên nộp một câu trả lời qua API REST, máy chủ chấm điểm và lưu bài nộp. Chỉ sau khi giao dịch thành công, máy chủ mới gửi sự kiện \texttt{submission\_created} tới giảng viên, quản trị viên và chính sinh viên vừa nộp bài.
+\begin{itemize}[leftmargin=1.5em, itemsep=2pt, topsep=3pt]
+    \item \texttt{presence\_changed} cập nhật danh sách sinh viên trực tuyến cho giảng viên. Một sinh viên mở nhiều thẻ trình duyệt vẫn chỉ được tính một lần.
+    \item \texttt{submission\_created} báo có câu trả lời mới. Sinh viên gửi SQL qua API REST. Máy chủ chỉ phát sự kiện sau khi đã chấm và lưu bài nộp thành công.
+    \item \texttt{attempt\_finished} báo lượt thi đã kết thúc do sinh viên chủ động nộp bài hoặc hết giờ. Giao diện tải lại dữ liệu phòng để hiển thị kết quả mới nhất.
+\end{itemize}
 
-\subsection{Duy trì kết nối và đồng bộ trạng thái}
+\subsection{Phân quyền và khôi phục kết nối}
 \label{subsection:3.7.3}
-Cứ 20 giây, trình duyệt gửi thông điệp \texttt{ping}. Nếu sau 10 giây chưa nhận được \texttt{pong}, trình duyệt thử kết nối lại với thời gian chờ tăng dần. Khi kết nối được khôi phục, trình duyệt nhận trạng thái mới nhất của phòng mà không tạo lượt thi mới hay gửi lại bài nộp.
+Ở ví dụ trên, giảng viên và quản trị viên nhận được mã lượt làm và mã bài nộp của câu 6. Trong số các sinh viên, chỉ người vừa nộp bài nhận được thông báo này.
 
-Máy chủ đếm sinh viên trực tuyến theo tài khoản nên mỗi sinh viên chỉ được tính một lần dù mở nhiều thẻ trình duyệt. Danh sách kết nối hiện nằm trong bộ nhớ của một tiến trình. Để triển khai nhiều tiến trình, hệ thống cần chia sẻ sự kiện và trạng thái trực tuyến giữa các tiến trình \cite{fastapi_websocket}.
+Nếu sinh viên mất mạng sau khi nộp, giảng viên vẫn thấy bài đã lưu dù sinh viên chuyển sang trạng thái ngoại tuyến. Trình duyệt tự kết nối lại và nhận trạng thái mới nhất của phòng mà không tạo thêm lượt thi hay nộp lại câu 6.
 
 \section{Đối chiếu điểm thi bằng chuỗi khối (Blockchain)}
 \label{section:3.8}
 
-\subsection{Ethereum và mạng thử nghiệm Sepolia}
+\subsection{Bảo vệ tài khoản và kết quả thi}
 \label{subsection:3.8.1}
-Ethereum tập hợp các giao dịch có chữ ký thành từng khối. Từ khối thứ hai, mỗi khối chứa mã băm của khối liền trước \cite{wood2014ethereum}. Nếu điểm và nhật ký thay đổi cùng nằm trong một CSDL, người quản trị có thể sửa cả hai. Để có căn cứ đối chiếu độc lập với CSDL (YC7), hệ thống ghi mã băm điểm thi lên Sepolia, mạng thử nghiệm của Ethereum dành cho các nhà phát triển ứng dụng \cite{ethereum_networks}.
+Khi phúc khảo, giảng viên cần biết tổng điểm có thay đổi sau khi chấm hay không (YC7). Hệ thống dùng Argon2id để băm mật khẩu, dùng JWT để ký biên nhận chạy SQL (mục~\ref{subsection:3.2.3}) và lưu mã băm của kết quả thi bên ngoài CSDL quản lý để đối chiếu.
 
-\subsection{Tạo và ghi mã băm điểm thi}
+Blockchain là sổ cái phân tán lưu giao dịch trong các khối liên kết bằng mã băm \cite{wood2014ethereum}. Hệ thống ghi mã băm lên Sepolia, mạng thử nghiệm của Ethereum \cite{ethereum_networks}. Điểm số, danh tính sinh viên và bài làm được giữ trong hệ thống.
+
+\subsection{Ghi nhận tổng điểm sau khi kết thúc lượt thi}
 \label{subsection:3.8.2}
-Khi chức năng này được bật, một tác vụ nền xử lý các lượt thi đã có tổng điểm sau khi sinh viên nộp bài hoặc hết giờ. Với mỗi lượt thi, máy chủ tạo một bản ghi JSON gồm mã lượt thi, tổng điểm với hai chữ số thập phân, phiên bản định dạng và một chuỗi ngẫu nhiên riêng. Máy chủ sắp xếp các khóa của bản ghi rồi tính mã băm SHA-256. Máy chủ lưu riêng chuỗi ngẫu nhiên trong SQLite để người ngoài khó dò điểm bằng cách thử lần lượt các giá trị trên thang điểm.
+Khi sinh viên nộp bài hoặc hết giờ, máy chủ cộng điểm của lần nộp gần nhất ở từng câu và lưu tổng điểm. Nếu tính năng Sepolia được bật, máy chủ gửi giao dịch bằng một tác vụ nền để sinh viên không phải chờ mạng xác nhận mới nhận được điểm.
 
-Giao dịch Ethereum có trường dữ liệu đầu vào cho phép đính kèm mã băm \cite{ethereum_transactions}. Máy chủ ký một giao dịch gửi 0 ETH tới chính địa chỉ của mình và chỉ ghi mã băm vào trường này. Cách làm trên không cần hợp đồng thông minh và không công khai điểm số hay danh tính sinh viên.
+Máy chủ tạo bản ghi JSON gồm mã lượt thi, tổng điểm với hai chữ số thập phân, phiên bản định dạng và một chuỗi ngẫu nhiên riêng. Chuỗi này được lưu trong SQLite để hạn chế khả năng dò điểm và phục vụ việc đối chiếu. Máy chủ sắp xếp các khóa của bản ghi, tính mã băm SHA-256 rồi đưa mã băm vào trường dữ liệu của giao dịch gửi 0 ETH tới chính ví của hệ thống \cite{ethereum_transactions}.
 
-\subsection{Xác nhận giao dịch và đối chiếu điểm}
+\subsection{Xác nhận giao dịch và đối chiếu khi phúc khảo}
 \label{subsection:3.8.3}
-Trên Ethereum, các nút xác thực bỏ phiếu để thống nhất phần lịch sử giao dịch đã được xác nhận cuối cùng \cite{ethereum_pos}. Khi khối chứa giao dịch đạt trạng thái \texttt{finalized}, máy chủ kiểm tra kết quả thực thi của giao dịch. Hệ thống chỉ xác nhận bằng chứng điểm thi nếu giao dịch thành công, cả hai địa chỉ đều thuộc ví đã ký, giá trị chuyển bằng 0 và dữ liệu đầu vào khớp với mã băm đã lưu. Quá trình này diễn ra độc lập với việc chấm bài.
+Khi khối chứa giao dịch đạt trạng thái \texttt{finalized} (xác nhận cuối cùng) \cite{ethereum_pos}, máy chủ kiểm tra kết quả giao dịch, địa chỉ gửi và nhận, giá trị chuyển và mã băm. API thống kê chỉ trả mã giao dịch sau khi xác nhận thành công.
 
-Khi cần đối chiếu, người kiểm tra dùng mã giao dịch để tra cứu dữ liệu đầu vào trên Sepolia, rồi tính lại mã băm từ tổng điểm hiện lưu và các trường ban đầu. Hai mã băm trùng nhau cho thấy điểm hiện tại khớp với điểm đã ghi nhận. Phép đối chiếu này không đánh giá tính đúng đắn của đáp án hay cách chấm ban đầu.
+Ví dụ, một lượt thi được ghi nhận 8,00 điểm nhưng CSDL hiện lưu 9,00 điểm. Tính lại mã băm với 9,00 điểm và các trường gốc sẽ cho kết quả khác mã băm trên Sepolia. Sự khác biệt này cho thấy điểm đã thay đổi. Để xác định điểm đúng, giảng viên vẫn cần xem lại bài nộp và đáp án.
+
+\section{Chấm tự động truy vấn và câu lệnh thay đổi CSDL}
+\label{section:3.9}
+
+\subsection{Chuẩn bị dữ liệu cho từng lượt thi}
+\label{subsection:3.9.1}
+Để chấm tự động (YC2), máy chủ chạy đáp án của các câu tiên quyết rồi chạy đáp án của câu hiện tại trên bản sao tạm của CSDL mẫu. Máy chủ lưu trạng thái CSDL và bảng trả về nếu có làm kết quả chuẩn.
+
+Mỗi lượt thi sử dụng một bản sao CSDL và một vai trò truy cập riêng trong container PostgreSQL dùng chung của Docker (mục~\ref{subsection:3.4.2}). PostgreSQL giữ lại thay đổi của lần chạy thành công cho câu tiếp theo và hoàn tác lần chạy bị lỗi.
+
+\subsection{Cách kiểm tra và chấm từng loại câu lệnh}
+\label{subsection:3.9.2}
+Khi sinh viên chọn \emph{Chạy thử SQL}, trình duyệt gửi mã lượt làm, mã câu hỏi và câu lệnh đến máy chủ. Máy chủ dùng \texttt{SELECT} để đọc các bảng trước và sau khi chạy SQL trong cùng một giao dịch, rồi trả kết quả kèm biên nhận có chữ ký (mục~\ref{subsection:3.2.3}).
+
+Trong Bảng~\ref{table:kiem_tra_cau_lenh}, \texttt{OLD} là bản ghi ban đầu và \texttt{NEW} là bản ghi cần có theo đáp án. Bảng diễn giải điều kiện theo từng khóa chính. Bộ chấm đối chiếu mã băm của toàn bộ dữ liệu và cấu trúc CSDL để phát hiện cả thay đổi ngoài yêu cầu.
+
+\begin{table}[H]
+    \centering
+    \small
+    \setstretch{1.04}
+    \renewcommand{\arraystretch}{1.18}
+    \begin{tabular}{|>{\raggedright\arraybackslash}p{3.1cm}|>{\raggedright\arraybackslash}p{10.7cm}|}
+        \hline
+        \textbf{Câu lệnh} & \textbf{Điều kiện để kết quả khớp với đáp án} \\ \hline
+        \texttt{SELECT} & Bảng trả về phải khớp tên cột, số dòng và nội dung từng dòng. Dữ liệu và cấu trúc CSDL phải giữ nguyên. \\ \hline
+        \texttt{INSERT} & Khóa mới chưa tồn tại trước khi thêm. Sau khi thêm, \texttt{SELECT} theo khóa phải tìm thấy \texttt{NEW} với đúng giá trị. \\ \hline
+        \texttt{UPDATE} & Với cùng một khóa, \texttt{SELECT} tìm thấy \texttt{OLD} trước khi sửa. Sau khi sửa phải tìm thấy \texttt{NEW} và không còn thấy \texttt{OLD}. \\ \hline
+        \texttt{DELETE} & Trước khi xóa có \texttt{OLD}. Sau khi xóa, \texttt{SELECT} theo khóa của bản ghi đó phải trả về 0 dòng. \\ \hline
+        \texttt{ALTER TABLE} \newline \texttt{ADD COLUMN} & Cột chưa có trong bảng ban đầu. Khi đọc lại danh mục hệ thống của PostgreSQL, máy chủ phải tìm thấy cột mới với đúng tên, kiểu dữ liệu, ràng buộc và giá trị mặc định \cite{postgres_alter,postgres_attribute}. \\ \hline
+        \texttt{DROP TABLE} & Bảng phải biến mất khỏi danh mục. Máy chủ thử \texttt{SELECT} với \texttt{LIMIT 0} để xác nhận bảng không còn tồn tại. \\ \hline
+    \end{tabular}
+    \caption{Điều kiện kiểm tra kết quả thực thi trên PostgreSQL}
+    \label{table:kiem_tra_cau_lenh}
+\end{table}
+
+Khi sinh viên chọn \emph{Nộp câu trả lời}, trình duyệt tự yêu cầu chạy SQL nếu chưa có biên nhận cho câu lệnh hiện tại. Máy chủ xác minh biên nhận rồi chấm trên kết quả đã ghi nhận để tránh thực hiện lệnh ghi hai lần. Với đáp án vừa sửa dữ liệu vừa dùng \texttt{RETURNING} \cite{postgres_returning}, cả trạng thái CSDL và bảng trả về đều phải khớp.
+
+\subsection{Ví dụ chấm hai câu trong bài thực hành thư viện số}
+\label{subsection:3.9.3}
+
+\subsubsection{Câu 2. Thống kê sách theo thể loại bằng SELECT}
+Đề yêu cầu liệt kê mã thể loại, số sách và giá trung bình của từng thể loại, kể cả thể loại chưa có sách. Sinh viên gửi câu lệnh sau.
+
+\begin{lstlisting}[language=SQL,basicstyle=\small\ttfamily,columns=fullflexible,frame=single,framesep=5pt,xleftmargin=6pt,xrightmargin=6pt,aboveskip=8pt,belowskip=8pt,showstringspaces=false]
+SELECT c.category_id, COUNT(b.book_id) AS book_count,
+       COALESCE(ROUND(AVG(b.price), 2), 0) AS average_price
+FROM categories c LEFT JOIN books b USING (category_id)
+GROUP BY c.category_id
+ORDER BY c.category_id;
+\end{lstlisting}
+
+PostgreSQL trả về 8 dòng, trong đó \mbox{\texttt{(8, 0, 0)}} ứng với thể loại chưa có sách. Khi sinh viên nộp câu trả lời, máy chủ so sánh tên ba cột, số dòng và mã băm nội dung bảng với đáp án (mục~\ref{subsection:3.1.1}), đồng thời kiểm tra CSDL không thay đổi.
+
+Câu lệnh trên đạt \textbf{1 điểm}. Nếu thay \texttt{LEFT JOIN} bằng \texttt{INNER JOIN}, kết quả thiếu thể loại số 8. Máy chủ nhận được 7 dòng thay vì 8 nên chấm \textbf{0 điểm}.
+
+\subsubsection{Câu 6. Đánh dấu độc giả có sách quá hạn bằng UPDATE}
+Ban đầu, cả 80 dòng trong bảng \texttt{member\_reports} đều có \texttt{flagged = false}. Đề yêu cầu đánh dấu độc giả có sách quá hạn và trả về mã độc giả cùng giá trị vừa cập nhật.
+
+\begin{lstlisting}[language=SQL,basicstyle=\small\ttfamily,columns=fullflexible,frame=single,framesep=5pt,xleftmargin=6pt,xrightmargin=6pt,aboveskip=8pt,belowskip=8pt,showstringspaces=false]
+UPDATE member_reports
+SET flagged = TRUE
+WHERE overdue_count > 0
+RETURNING member_id, flagged;
+\end{lstlisting}
+
+Trước khi chạy, cặp \texttt{(member\_id, flagged)} của độc giả số 1 là \mbox{\texttt{(1, false)}}. Khi dùng \texttt{SELECT} đọc lại bảng, máy chủ phải thấy \mbox{\texttt{(1, true)}} và không còn thấy \mbox{\texttt{(1, false)}}. Độc giả số 71 chưa mượn sách nên \mbox{\texttt{(71, false)}} phải được giữ nguyên.
+
+Khi chấm, máy chủ kiểm tra 70 dòng chuyển sang \texttt{true}, 10 dòng vẫn là \texttt{false} và \texttt{RETURNING} trả về đúng 70 cặp vừa sửa. Cả trạng thái CSDL và bảng trả về đều khớp với đáp án nên sinh viên nhận \textbf{1 điểm}. Nếu cập nhật đúng nhưng bỏ \texttt{RETURNING}, bài làm thiếu bảng kết quả nên nhận \textbf{0 điểm}.
 
 \section{Bảo đảm chất lượng và tổng hợp lựa chọn}
-\label{section:3.9}
+\label{section:3.10}
 Hệ thống dùng các công cụ tự động để duy trì chất lượng khi nhiều thành viên cùng phát triển. Công cụ uv và npm quản lý thư viện theo tệp khóa, giúp mọi môi trường cài cùng phiên bản \cite{uv_docs}. Ruff và ESLint kiểm tra mã nguồn tĩnh; pytest và Vitest lần lượt kiểm thử phần máy chủ và phần giao diện. GitHub Actions \cite{github_actions} chạy toàn bộ các bước kiểm tra này với mỗi yêu cầu hợp nhất mã nguồn. Danh sách công cụ kèm phiên bản cụ thể được trình bày ở Chương \ref{chapter:Experiment}.
 
 Bảng \ref{table:lua_chon_cong_nghe} tổng hợp quan hệ giữa các yêu cầu, công nghệ được chọn và phương án thay thế.
