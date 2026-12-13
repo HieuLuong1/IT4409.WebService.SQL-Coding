@@ -87,8 +87,7 @@ export function validateRoomStep(
   { selectionLocked, missing }: { selectionLocked: boolean; missing: string[] },
 ) {
   if (target === 0) {
-    const useGeneratedCode =
-      draft.id.startsWith('new-') && design.mode === 'practice' && draft.visibility === 'public'
+    const useGeneratedCode = design.mode === 'practice' && draft.visibility === 'public'
     if (!draft.name.trim()) return 'Hãy nhập tên phòng.'
     if (!useGeneratedCode && !draft.code.trim()) return 'Hãy nhập mã phòng.'
     if (design.mode === 'exam' && (!draft.startsAt || !draft.endsAt || !draft.duration))

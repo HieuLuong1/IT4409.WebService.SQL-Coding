@@ -2,7 +2,9 @@ import type { ReactNode } from 'react'
 import { DropdownSelect } from '@/components/queryx/DropdownSelect'
 import { Icon } from '@/components/queryx/Icon'
 import { modeLabels } from '@/features/workspace/design'
-import { questionTitle, statusLabels } from '@/features/workspace/helpers'
+import { statusLabels } from '@/features/workspace/helpers'
+import { PrerequisiteBadges } from '@/features/rooms/PrerequisiteBadges'
+import { questionPrompt } from '@/features/workspace/prerequisites'
 import type { Attempt, Question, Room, SubmissionReceipt } from '@/features/workspace/types'
 import { AttemptDatabase } from './AttemptDatabase'
 import { formatRemaining } from './attemptScore'
@@ -152,8 +154,8 @@ export function QuestionPicker({
           <span className="qx-eyebrow">CÂU {question.order}</span>
           <span className="qx-difficulty">{question.points} điểm</span>
         </div>
-        <h2>{questionTitle(question)}</h2>
-        <p>{question.content}</p>
+        <PrerequisiteBadges questions={questions} question={question} />
+        <p>{questionPrompt(question)}</p>
         <label className="qx-field-label">
           Chọn câu hỏi
           <DropdownSelect aria-label="Chọn câu hỏi" value={question.id} onChange={onSelect}>

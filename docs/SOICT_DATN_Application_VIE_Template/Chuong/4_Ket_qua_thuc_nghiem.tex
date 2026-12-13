@@ -66,10 +66,117 @@ Sinh viên cần thống kê các thông tin về ứng dụng của mình như:
 \subsection{Minh họa các chức năng chính}
 Sinh viên lựa chọn và đưa ra màn hình cho các chức năng chính, quan trọng, và thú vị nhất. Mỗi giao diện cần phải có lời giải thích ngắn gọn. Khi giải thích, sinh viên có thể kết hợp với các chú thích ở trong hình ảnh giao diện.
 
+\clearpage
 \section{Kiểm thử}
-Phần này có độ dài từ hai đến ba trang. Sinh viên thiết kế các trường hợp kiểm thử cho hai đến ba chức năng quan trọng nhất. Sinh viên cần chỉ rõ các kỹ thuật kiểm thử đã sử dụng. Chi tiết các trường hợp kiểm thử khác, nếu muốn trình bày, sinh viên đưa vào phần phụ lục.
-Sinh viên sau cùng tổng kết về số lượng các trường hợp kiểm thử và kết quả kiểm thử. Sinh viên cần phân tích lý do nếu kết quả kiểm thử không đạt.
+\label{sec:kiem_thu_queryx}
+\subsection{Phạm vi và phương pháp}
+Chín ca tiêu biểu tập trung vào bốn luồng chức năng chính: giảng viên tạo phòng và quản lý sinh viên; giảng viên tạo database và câu hỏi SQL; sinh viên thi SQL; sinh viên học lý thuyết và làm trắc nghiệm, gồm đề từ ngân hàng và đề do AI tạo. Kiểm thử hộp đen áp dụng phân vùng tương đương cho đầu vào, bảng quyết định cho tiên quyết và chuyển trạng thái cho làm bài, nộp bài.
 
+Chuẩn bị tài khoản giảng viên và sinh viên riêng, bài học có PDF công khai và năm câu trắc nghiệm. Ca DB01 dùng hai file DDL và seed của \texttt{hotel\_demo}; các ca tạo đề và thi SQL dùng \texttt{CHUAN\_CHAM\_SQL\_20} gồm ba bảng và 20 câu, mỗi câu 0,5 điểm. Phòng thi có lịch hợp lệ; mỗi ca SQL dùng lượt mới, chạy đủ tiên quyết.
+
+\subsection{Giảng viên tạo phòng và quản lý sinh viên}
+\begingroup
+\fontsize{10.5}{12.5}\selectfont
+\setlength{\tabcolsep}{3pt}
+\setlength{\LTpre}{6pt}
+\setlength{\LTpost}{6pt}
+\renewcommand{\arraystretch}{1.1}
+\begin{longtable}{|p{0.08\linewidth}|p{0.345\linewidth}|p{0.395\linewidth}|p{0.105\linewidth}|}
+\caption{Kiểm thử tạo phòng và quản lý sinh viên}\label{tab:tc_phong}\\
+\hline
+\textbf{Mã} & \textbf{Thao tác kiểm thử} & \textbf{Kết quả mong đợi} & \textbf{Thực tế} \\ \hline
+\endfirsthead
+\hline
+\textbf{Mã} & \textbf{Thao tác kiểm thử} & \textbf{Kết quả mong đợi} & \textbf{Thực tế} \\ \hline
+\endhead
+PH01 & Tạo phòng thi với tên, mã, lịch và database hợp lệ; chọn câu 10, xác nhận thêm tiên quyết, lưu rồi mở lại. & Tạo thành công; lưu đủ câu 3, 5, 6, 7, 9, 10, giữ số thứ tự gốc. Không lưu bộ đề thiếu tiên quyết. & Đạt \\ \hline
+PH02 & Mở phòng trong lịch thi; sinh viên vào và nộp một câu. Giảng viên xem Theo dõi sinh viên và chi tiết bài làm. & Hiển thị đúng sinh viên, lượt làm và số câu đã nộp; xem được bài tương ứng. Khi đã có lượt làm, không cho đổi database/bộ câu hỏi. & Đạt \\ \hline
+\end{longtable}
+\endgroup
+\subsection{Giảng viên tạo database và câu hỏi SQL}
+\begingroup
+\fontsize{10.5}{12.5}\selectfont
+\setlength{\tabcolsep}{3pt}
+\setlength{\LTpre}{6pt}
+\setlength{\LTpost}{6pt}
+\renewcommand{\arraystretch}{1.1}
+\begin{longtable}{|p{0.08\linewidth}|p{0.345\linewidth}|p{0.395\linewidth}|p{0.105\linewidth}|}
+\caption{Kiểm thử tạo database và câu hỏi SQL}\label{tab:tc_database}\\
+\hline
+\textbf{Mã} & \textbf{Thao tác kiểm thử} & \textbf{Kết quả mong đợi} & \textbf{Thực tế} \\ \hline
+\endfirsthead
+\hline
+\textbf{Mã} & \textbf{Thao tác kiểm thử} & \textbf{Kết quả mong đợi} & \textbf{Thực tế} \\ \hline
+\endhead
+DB01 & Tạo DB thử mới bằng hai file \texttt{hotel\_demo.ddl.sql} và \texttt{hotel\_demo.seed.sql}; mở chi tiết để xem cấu trúc và dữ liệu. & Có bốn bảng: \texttt{room\_types} (3 dòng), \texttt{rooms} (5), \texttt{guests} (4), \texttt{bookings} (5). Ghi nhận đúng người tạo; chưa thể chọn DB cho phòng khi chưa có câu hỏi. & Đạt \\ \hline
+DB02 & Trong DB vừa tạo, nhập đề và SQL đáp án; khai báo tiên quyết nếu có, chạy đáp án rồi lưu câu ở trạng thái mở. & Lưu đủ nội dung, điểm, tiên quyết và kết quả làm đáp án. Khi đã có câu hỏi mở và đáp án hợp lệ, DB có thể dùng để chọn câu tạo đề cho phòng. & Đạt \\ \hline
+\end{longtable}
+\endgroup
+
+\clearpage
+\subsection{Sinh viên thi SQL}
+SELECT được chấm trên toàn bộ kết quả; lệnh ghi được đối chiếu trạng thái database, kèm bảng trả về nếu có RETURNING. Nộp bài không chạy lại SQL.
+
+\begingroup
+\fontsize{10.5}{12.5}\selectfont
+\setlength{\tabcolsep}{3pt}
+\setlength{\LTpre}{6pt}
+\setlength{\LTpost}{6pt}
+\renewcommand{\arraystretch}{1.1}
+\begin{longtable}{|p{0.08\linewidth}|p{0.345\linewidth}|p{0.395\linewidth}|p{0.105\linewidth}|}
+\caption{Kiểm thử luồng thi SQL của sinh viên}\label{tab:tc_thi_sql}\\
+\hline
+\textbf{Mã} & \textbf{Thao tác kiểm thử} & \textbf{Kết quả mong đợi} & \textbf{Thực tế} \\ \hline
+\endfirsthead
+\hline
+\textbf{Mã} & \textbf{Thao tác kiểm thử} & \textbf{Kết quả mong đợi} & \textbf{Thực tế} \\ \hline
+\endhead
+TH01 & Trong lượt mới, chạy và nộp câu 2 (SELECT), 3 và 5 (INSERT), 7 và 11 (UPDATE), 13 (DELETE) bằng SQL đáp án. & Mỗi câu đúng nhận 0,5 điểm; dữ liệu thay đổi đúng theo đề. Nộp không chạy lặp lệnh; giảng viên xem được bài nộp và kết quả đã lưu. & Đạt \\ \hline
+TH02 & Ở lượt mới của phòng đủ 20 câu, nộp đúng câu 1, 2, bỏ trống phần còn lại rồi Nộp toàn bộ. Sau đó giảng viên đổi điểm câu gốc. & Lượt đã nộp nhận 1/10 điểm, câu trống bằng 0; thống kê ghi nhận hoàn thành. Thay đổi ngân hàng không làm đổi đề, đáp án và điểm của lượt cũ. & Đạt \\ \hline
+\end{longtable}
+\endgroup
+\subsection{Sinh viên học lý thuyết và làm trắc nghiệm}
+\begingroup
+\fontsize{10.5}{12.5}\selectfont
+\setlength{\tabcolsep}{3pt}
+\setlength{\LTpre}{6pt}
+\setlength{\LTpost}{6pt}
+\renewcommand{\arraystretch}{1.1}
+\begin{longtable}{|p{0.08\linewidth}|p{0.345\linewidth}|p{0.395\linewidth}|p{0.105\linewidth}|}
+\caption{Kiểm thử học lý thuyết và làm trắc nghiệm}\label{tab:tc_ly_thuyet}\\
+\hline
+\textbf{Mã} & \textbf{Thao tác kiểm thử} & \textbf{Kết quả mong đợi} & \textbf{Thực tế} \\ \hline
+\endfirsthead
+\hline
+\textbf{Mã} & \textbf{Thao tác kiểm thử} & \textbf{Kết quả mong đợi} & \textbf{Thực tế} \\ \hline
+\endhead
+LT01 & Mở bài học, đọc slide PDF; đến câu kiểm tra sau slide, lần lượt thử trả lời sai và đúng. & Slide hiển thị đúng. Sai: hiện đáp án, cho xem lại slide. Đúng: cho chuyển bài hoặc hoàn thành chương. & Đạt \\ \hline
+LT02 & Mở đợt ôn tập của chương có năm câu; trả lời hai câu đúng, ba câu sai rồi xem tổng kết. & Lấy năm câu không trùng trong đợt; phản hồi đúng/sai chính xác; tổng kết 2/5, đúng 40\%. Không ghi kết quả ôn tập thành điểm thi SQL. & Đạt \\ \hline
+LT03 & Với chương có slide đọc được, AI đã cấu hình và sinh viên còn lượt, chọn Đề do AI tạo; làm bài và xem tổng kết. & Tạo năm câu trắc nghiệm bám nội dung slide, có lựa chọn và đáp án hợp lệ; làm bài, xem tổng kết được. Tạo thành công trừ một lượt AI. & Đạt \\ \hline
+\end{longtable}
+\endgroup
+\subsection{Tổng hợp kết quả}
+Bảng~\ref{tab:tong_hop_kiem_thu} ghi nhận cả chín ca kiểm thử đều đạt (9/9, 100\%); không có ca không đạt để phân tích nguyên nhân. Chưa đánh giá hiệu năng.
+
+\begin{table}[H]
+\centering
+\fontsize{10.5}{12.5}\selectfont
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{|p{0.44\linewidth}|r|r|r|r|}
+\hline
+\textbf{Luồng chức năng} & \textbf{Số ca} & \textbf{Đạt} & \textbf{Không đạt} & \textbf{CTH} \\ \hline
+Tạo phòng, quản lý sinh viên & 2 & 2 & 0 & 0 \\ \hline
+Tạo database và câu hỏi SQL & 2 & 2 & 0 & 0 \\ \hline
+Sinh viên thi SQL & 2 & 2 & 0 & 0 \\ \hline
+Học lý thuyết, trắc nghiệm và AI & 3 & 3 & 0 & 0 \\ \hline
+\textbf{Tổng cộng} & \textbf{9} & \textbf{9} & \textbf{0} & \textbf{0} \\ \hline
+\end{tabular}
+\caption{Tổng hợp trạng thái kiểm thử các luồng chính}
+\label{tab:tong_hop_kiem_thu}
+\end{table}
+
+
+\clearpage
 \section{Triển khai}
 Sinh viên trình bày mô hình và/hoặc cách thức triển khai thử nghiệm/thực tế. Ứng dụng của sinh viên được triển khai trên server/thiết bị gì, cấu hình như thế nào. Kết quả triển khai thử nghiệm nếu có (số lượng người dùng, số lượng truy cập, thời gian phản hồi, phản hồi người dùng, khả năng chịu tải, các thống kê, v.v.).
 

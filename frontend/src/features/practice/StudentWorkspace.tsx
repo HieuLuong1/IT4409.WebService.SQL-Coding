@@ -49,7 +49,7 @@ function StudentSession({ room }: { room: Room }) {
   const ownAccount = session?.user.role === 'student'
   const [restoring, setRestoring] = useState(true)
   const { designs, refresh } = useWorkspace()
-  const [result, setResult] = useState<SqlResultData | null>(null)
+  const [result, setResult] = useState<{ attemptId: string; questionId: string; query: string; data: SqlResultData } | null>(null)
   const receipts = useRef(new ExecutionReceipts()).current
   const [students, setStudents] = useState<Student[]>([])
   const [selectedUser, setUser] = useState('')
@@ -64,6 +64,7 @@ function StudentSession({ room }: { room: Room }) {
     (SubmissionReceipt & { attemptId: string; questionId: string }) | null
   >(null)
   const [busy, setBusy] = useState(false)
+  const activeAnswer = useRef<{ attemptId?: string; questionId?: string; query: string }>({ query: '' })
   const [now, setNow] = useState(Date.now)
   const cacheKey = attemptCacheKey(session?.user.id, id)
   const serverAttempt = ownAccount ? room.attempts?.find((a) => a.userId === user) : undefined
@@ -149,6 +150,14 @@ function StudentSession({ room }: { room: Room }) {
       'Chưa có thông tin'
   const question = questions.find((q) => q.id === selected) || questions[0]
   const query = question ? drafts[question.id] || '' : ''
+  activeAnswer.current = { attemptId: attempt?.id, questionId: question?.id, query }
+  const visibleResult =
+    result &&
+    result.attemptId === attempt?.id &&
+    result?.questionId === question?.id &&
+    result?.query === query.trim()
+      ? result.data
+      : null
   const remaining = endsAt === null ? null : Math.max(0, Math.ceil((endsAt - now) / 1000))
   const { latest, graded, score, maxScore } = attemptScore(room.submissions, attempt?.id, questions)
   const showFinalScore = ownAccount && finished && !needsFinish
@@ -263,7 +272,7 @@ function StudentSession({ room }: { room: Room }) {
     if (!captured.executionToken) throw new Error('Backend chưa trả kết quả chạy có xác thực.')
     const receipt = { query: sql.trim(), result: captured }
     receipts.save(current, questionId, receipt)
-    setResult(captured)
+    setResult({ attemptId: current.id, questionId, query: sql.trim(), data: captured })
     return receipt
   }
   async function submitAnswer(current: Attempt, questionId: string, sql: string) {
@@ -273,21 +282,30 @@ function StudentSession({ room }: { room: Room }) {
     return workspaceApi.submit(current, questionId, sql, receipt.result.executionToken!)
   }
   async function runQuery() {
-    if (!attempt || !question || !query.trim() || !canWork) return
+    if (!attempt || !question || !query.trim() || !canWork || busy) return
     setBusy(true)
     setError('')
     setResult(null)
     try {
       const receipt = await executeQuery(attempt, question.id, query)
-      if (receipt.result.executionError) setError(receipt.result.executionError)
+      if (
+        receipt.result.executionError &&
+        activeAnswer.current.attemptId === attempt.id &&
+        activeAnswer.current.questionId === question.id &&
+        activeAnswer.current.query.trim() === query.trim()
+      ) setError(receipt.result.executionError)
     } catch (error) {
-      setError(apiError(error))
+      if (
+        activeAnswer.current.attemptId === attempt.id &&
+        activeAnswer.current.questionId === question.id &&
+        activeAnswer.current.query.trim() === query.trim()
+      ) setError(apiError(error))
     } finally {
       setBusy(false)
     }
   }
   async function submitCurrentAnswer() {
-    if (!attempt || !question || !canWork) return
+    if (!attempt || !question || !canWork || busy) return
     if (!query.trim()) return setError('Hãy nhập SQL trước khi nộp câu trả lời.')
     setBusy(true)
     setError('')
@@ -298,7 +316,11 @@ function StudentSession({ room }: { room: Room }) {
       setLastSubmission({ ...submitted, attemptId: attempt.id, questionId: question.id })
       await refresh().catch(() => {})
     } catch (error) {
-      setError(apiError(error))
+      if (
+        activeAnswer.current.attemptId === attempt.id &&
+        activeAnswer.current.questionId === question.id &&
+        activeAnswer.current.query.trim() === query.trim()
+      ) setError(apiError(error))
     } finally {
       setBusy(false)
     }
@@ -320,7 +342,8 @@ function StudentSession({ room }: { room: Room }) {
   const visibleSubmissions = room.submissions.filter(
     (s) => s.userId === (attempt?.userId || user) && s.questionId === question?.id,
   )
-  const answerLocked = !canWork || !question?.unlock || busy
+  const answerLocked = !canWork || !question?.unlock
+  const actionLocked = answerLocked || busy
   return (
     <>
       <Link className="qx-back" to={ownAccount ? '/workspace' : `/workspace/rooms/${room.id}`}>
@@ -458,7 +481,7 @@ function StudentSession({ room }: { room: Room }) {
               attemptId={attempt?.id}
               onChange={(value) => {
                 setResult(null)
-                setDrafts({ ...drafts, [question.id]: value })
+                setDrafts((previous) => ({ ...previous, [question.id]: value }))
                 setSuccess('')
               }}
             />
@@ -466,21 +489,21 @@ function StudentSession({ room }: { room: Room }) {
               <button
                 className="qx-btn"
                 disabled={busy}
-                onClick={() => setDrafts({ ...drafts, [question.id]: '' })}
+                onClick={() => setDrafts((previous) => ({ ...previous, [question.id]: '' }))}
               >
                 Xóa bài nháp
               </button>
               <div>
                 <button
                   className="qx-btn"
-                  disabled={answerLocked || !query.trim()}
+                  disabled={actionLocked || !query.trim()}
                   onClick={() => void runQuery()}
                 >
                   Chạy thử SQL
                 </button>
                 <button
                   className="qx-btn primary"
-                  disabled={answerLocked}
+                  disabled={actionLocked}
                   onClick={() => void submitCurrentAnswer()}
                 >
                   Nộp câu trả lời
@@ -488,8 +511,8 @@ function StudentSession({ room }: { room: Room }) {
               </div>
             </div>
             {submissionNotice}
-            <SqlResult result={result} />
-            <section className="qx-panel">
+            <SqlResult result={visibleResult} showDatabaseChanges={false} />
+            <section className="qx-panel qx-student-submissions">
               <h3>Lịch sử bài nộp của sinh viên</h3>
               <SubmissionList room={{ ...room, questions, submissions: visibleSubmissions }} />
             </section>

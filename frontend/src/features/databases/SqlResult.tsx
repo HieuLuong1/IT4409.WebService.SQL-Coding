@@ -121,7 +121,13 @@ function AddedColumns({
   )
 }
 
-export function SqlResult({ result }: { result: SqlResultData | null }) {
+export function SqlResult({
+  result,
+  showDatabaseChanges = true,
+}: {
+  result: SqlResultData | null
+  showDatabaseChanges?: boolean
+}) {
   if (!result) return null
   const totalRows = result.rowCount ?? result.rows.length
   const preview = result.rows.slice(0, 10)
@@ -140,7 +146,7 @@ export function SqlResult({ result }: { result: SqlResultData | null }) {
             : ''}
         {result.truncated ? ' (kết quả đã bị giới hạn)' : ''}
       </p>
-      {result.databaseState && result.comparison !== 'table' && (
+      {showDatabaseChanges && result.databaseState && result.comparison !== 'table' && (
         <section className="db-effect-result" aria-label="Trạng thái database sau thực thi">
           <h4>Kết quả thay đổi database</h4>
           {result.databaseChanged === false && (

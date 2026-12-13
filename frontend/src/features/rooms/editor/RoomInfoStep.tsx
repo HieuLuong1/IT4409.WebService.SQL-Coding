@@ -70,7 +70,7 @@ export function RoomInfoStep({
               <input
                 value={draft.code}
                 maxLength={50}
-                onChange={(e) => update('code', e.target.value)}
+                onChange={(e) => update('code', e.target.value.toUpperCase())}
               />
             </label>
           )}

@@ -7,7 +7,7 @@ import {
 } from '@/features/workspace/prerequisites'
 import { DropdownSelect } from '@/components/queryx/DropdownSelect'
 import { useState } from 'react'
-import { Modal, App as AntApp } from 'antd'
+import { InputNumber, Modal, App as AntApp } from 'antd'
 import { Icon } from '@/components/queryx/Icon'
 import { ExpectedResult } from '@/features/databases/ExpectedResult'
 import { apiError } from '@/api/errors'
@@ -34,6 +34,7 @@ export function QuestionEditor({
     prerequisiteIds: initial.prerequisiteIds ?? [],
     dependenciesConfirmed: !initial.prerequisiteIds?.length,
   }))
+  const [points, setPoints] = useState<number | null>(initial.points)
   const isNew = initial.id.startsWith('new-')
   const databaseId = draft.databaseId || ''
   const { modal } = AntApp.useApp()
@@ -211,9 +212,10 @@ export function QuestionEditor({
       return
     }
     if (
-      !Number.isFinite(draft.points) ||
-      draft.points < 0 ||
-      draft.points > 999.99 ||
+      points === null ||
+      !Number.isFinite(points) ||
+      points < 0 ||
+      points > 999.99 ||
       !Number.isInteger(draft.order) ||
       draft.order < 1
     ) {
@@ -230,7 +232,7 @@ export function QuestionEditor({
     }
     setBusy(true)
     try {
-      await workspaceApi.saveQuestion(draft)
+      await workspaceApi.saveQuestion({ ...draft, points })
       onSaved()
       onClose()
     } catch (e) {
@@ -273,13 +275,16 @@ export function QuestionEditor({
             <div className="qx-form-grid">
               <label>
                 Điểm
-                <input
-                  type="number"
+                <InputNumber
+                  aria-label="Điểm"
                   min={0}
                   max={999.99}
-                  step={0.01}
-                  value={draft.points}
-                  onChange={(e) => setDraft({ ...draft, points: Number(e.target.value) })}
+                  step={0.5}
+                  decimalSeparator=","
+                  value={points}
+                  onChange={setPoints}
+                  onFocus={(event) => event.target.select()}
+                  style={{ width: '100%' }}
                 />
               </label>
               <label>

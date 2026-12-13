@@ -2829,3 +2829,7 @@
   display: flex;
   gap: 8px;
 }
+
+.qx-student-submissions {
+  margin-top: 24px;
+}

@@ -49,14 +49,13 @@ export function RoomEditor({
       modal.error({ centered: true, title: 'Không thể thực hiện thao tác', content }),
     [modal],
   )
-  const isNewRoom = initial.id.startsWith('new-')
   const hasAttempts = (initial.attemptCount ?? initial.attempts?.length ?? 0) > 0
   const databaseLocked = hasAttempts
   const selectionLocked = hasAttempts
   const scrollBody = useRef<HTMLDivElement>(null)
   const [draft, setDraft] = useState<Room>(() => initialRoomDraft(initial))
   const [design, setDesign] = useState<RoomDesign>(() => structuredClone(initialDesign))
-  const useGeneratedCode = isNewRoom && design.mode === 'practice' && draft.visibility === 'public'
+  const useGeneratedCode = design.mode === 'practice' && draft.visibility === 'public'
   const [step, setStep] = useState<RoomStep>(initialStep >= 1 ? 1 : 0)
   const [busy, setBusy] = useState(false)
   const [inspecting, setInspecting] = useState<PracticeDatabase | null>(null)
