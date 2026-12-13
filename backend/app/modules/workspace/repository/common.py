@@ -103,9 +103,6 @@ ROOM_QUESTIONS = (
 )
 
 
-
-
-
 HAS_ATTEMPT_DEFINITION = f"""EXISTS(
     SELECT 1 FROM sql_question_in_rooms link WHERE link.room_id=a.room_id
     AND CASE WHEN starts_with(link.origin_question,'{PRACTICE_TAG}')

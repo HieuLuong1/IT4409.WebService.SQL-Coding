@@ -129,7 +129,6 @@ function StudentSession({ room }: { room: Room }) {
     serverAttempt?.endsAt,
     serverAttempt?.endedAt,
   ])
-  if (ownAccount && restoring && serverAttemptId) return <JoinRoomForm loadingRoom />
   const questions = attempt?.questions ?? room.questions
   const questionCount = attempt?.questions?.length ?? room.questionCount ?? questions.length
   const mode = roomMode(room)
@@ -150,7 +149,17 @@ function StudentSession({ room }: { room: Room }) {
       'Chưa có thông tin'
   const question = questions.find((q) => q.id === selected) || questions[0]
   const query = question ? drafts[question.id] || '' : ''
-  activeAnswer.current = { attemptId: attempt?.id, questionId: question?.id, query }
+
+  useEffect(() => {
+    activeAnswer.current = {
+      attemptId: attempt?.id,
+      questionId: question?.id,
+      query,
+    }
+  }, [attempt?.id, question?.id, query])
+
+  if (ownAccount && restoring && serverAttemptId) return <JoinRoomForm loadingRoom />
+
   const visibleResult =
     result &&
     result.attemptId === attempt?.id &&

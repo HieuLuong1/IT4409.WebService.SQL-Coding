@@ -191,7 +191,10 @@ def _needs_default_selection(db, data, database_id, old_room, room_id, used):
 
 
 def _room_selection(db, data, database_id, room_id, used):
-    """Bộ câu hỏi của phòng cần lưu (None nếu giữ nguyên). Phòng đã có lượt thì không đổi danh sách."""
+    """Bộ câu hỏi của phòng cần lưu (None nếu giữ nguyên).
+
+    Phòng đã có lượt thì không đổi danh sách.
+    """
     if data.questionIds is None:
         return None
     if database_id is None:
@@ -219,15 +222,10 @@ def save_room(db, data, room_id=None):
     if _needs_default_selection(db, data, database_id, old_room, room_id, used):
         data.questionIds = bank_repo.unlocked_question_ids(db, database_id)
     source_changed = old_room is not None and (
-        database_id != old_room["database_id"]
-        or bool(data.duration) != bool(old_room["duration"])
+        database_id != old_room["database_id"] or bool(data.duration) != bool(old_room["duration"])
     )
     definition = _room_selection(db, data, database_id, room_id, used)
-    if (
-        old_room
-        and not used
-        and (definition is not None or source_changed)
-    ):
+    if old_room and not used and (definition is not None or source_changed):
         definition_repo.clear_room_questions(db, room_id)
     room_id = room_repo.save_room(db, data, room_id, database_id)
     if definition is not None:

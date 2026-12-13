@@ -152,7 +152,8 @@ def set_default_schema(cur, preferred):
 class _ResultReader:
     """Đọc kết quả truy vấn theo lô 1000 dòng.
 
-    Chặn kết quả quá lớn, lưu các dòng để phân trang, trả DISPLAY_ROWS dòng đầu để hiển thị và, khi cần chấm,
+    Chặn kết quả quá lớn, lưu các dòng để phân trang,
+    trả DISPLAY_ROWS dòng đầu để hiển thị và, khi cần chấm,
     tính dấu vân tay từng dòng theo 4 cách so khớp (theo vị trí / theo tên cột,
     giá trị gốc / giá trị như hiển thị trên giao diện).
     """
@@ -244,9 +245,7 @@ def _run(conn, cur, name, query, setup, *, read_only, capture_state, capture_cha
             "comparison": _comparison(columns, changed),
         }
     row_data = (
-        {"rowDataId": result_pages.save(reader.rows)}
-        if len(reader.rows) > DISPLAY_ROWS
-        else {}
+        {"rowDataId": result_pages.save(reader.rows)} if len(reader.rows) > DISPLAY_ROWS else {}
     )
     preview = reader.rows[:DISPLAY_ROWS]
     return {

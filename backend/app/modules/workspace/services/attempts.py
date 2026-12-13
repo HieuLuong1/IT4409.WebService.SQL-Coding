@@ -5,8 +5,8 @@ from hashlib import sha256
 from fastapi import HTTPException
 
 from app.modules.workspace import timing
-from app.modules.workspace.questions import prerequisites
 from app.modules.workspace.grading import execution_storage, grader
+from app.modules.workspace.questions import prerequisites
 from app.modules.workspace.repository import attempts as attempt_repo
 from app.modules.workspace.repository import bank as bank_repo
 from app.modules.workspace.repository import common as shared_sql
@@ -79,8 +79,14 @@ def _gradable_questions(db, room_id):
     room = room_record(db, room_id)
     if not room["duration"]:
         available_ids = {q["question_id"] for q in questions}
-        if any(parent not in available_ids for q in questions for parent in prerequisites.prerequisite_ids(q)):
-            raise HTTPException(409, "Phòng luyện tập thiếu câu tiên quyết. Giảng viên cần kiểm tra lại bộ câu hỏi.")
+        if any(
+            parent not in available_ids
+            for q in questions
+            for parent in prerequisites.prerequisite_ids(q)
+        ):
+            raise HTTPException(
+                409, "Phòng luyện tập thiếu câu tiên quyết. Giảng viên cần kiểm tra lại bộ câu hỏi."
+            )
     if not questions or any(not grader.valid_answer(q["expected_result"]) for q in questions):
         raise HTTPException(
             409,

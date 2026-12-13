@@ -62,4 +62,4 @@ def page(key, user, offset, limit):
     if str(user.role) == "student" and payload.get("owner") != user.user_id:
         raise HTTPException(403, "Không có quyền xem kết quả này.")
     rows = payload["rows"]
-    return {"rows": rows[offset:offset + limit], "rowCount": len(rows), "offset": offset}
+    return {"rows": rows[offset : offset + limit], "rowCount": len(rows), "offset": offset}
