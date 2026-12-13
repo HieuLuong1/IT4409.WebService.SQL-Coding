@@ -10,9 +10,10 @@ import { RoomDetail } from './RoomDetail'
 import { RoomsWorkspace } from './RoomsWorkspace'
 import { StudentWorkspace } from '@/features/practice/StudentWorkspace'
 import { RoomContentWorkspace } from '@/features/content/RoomContentWorkspace'
-import { roomPayload, workspaceApi } from './model'
-import { blankDesign } from './design'
-import type { Room } from './model'
+import { roomPayload } from '@/features/workspace/helpers'
+import { workspaceApi } from '@/features/workspace/api'
+import { blankDesign } from '@/features/workspace/design'
+import type { Room } from '@/features/workspace/types'
 
 vi.mock('@/features/statistics/api', () => ({
   statisticsApi: { scores: vi.fn(), activities: vi.fn(), metrics: vi.fn() },
@@ -20,8 +21,8 @@ vi.mock('@/features/statistics/api', () => ({
 
 vi.mock('@/api/realtime', () => ({ useRealtimeChannel: () => 'open' }))
 
-vi.mock('./model', async (importOriginal) => {
-  const real = await importOriginal<typeof import('./model')>()
+vi.mock('@/features/workspace/api', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/features/workspace/api')>()
   return {
     ...real,
     workspaceApi: {
@@ -587,7 +588,9 @@ describe('QueryX PostgreSQL integration', () => {
     expect(await screen.findByText('Sinh viên đăng nhập')).toBeVisible()
     expect(workspaceApi.students).not.toHaveBeenCalled()
     expect(screen.queryByRole('combobox', { name: 'Sinh viên' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('combobox', { name: 'Database của lượt làm' })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('combobox', { name: 'Database của lượt làm' }),
+    ).not.toBeInTheDocument()
     expect(screen.getByText('Database của lượt làm')).toHaveTextContent('ecommerce_exam')
     const startButton = await screen.findByRole('button', { name: 'Bắt đầu lượt làm bài' })
     await waitFor(() => expect(startButton).toBeEnabled())

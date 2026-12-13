@@ -96,8 +96,8 @@ Giảng viên cũng có thể dùng **Thử nộp bài**, chọn sinh viên đ�
 
 ## Cấu trúc code và API bàn giao
 
-- `backend/app/modules/workspace/repository.py`: toàn bộ truy vấn quản lý phòng, DB, câu hỏi, lượt và bài nộp.
-- `service.py`: kiểm tra quan hệ, điều phối clone/chạy/dọn và lưu trạng thái.
+- `backend/app/modules/workspace/repository/`: toàn bộ truy vấn quản lý phòng, DB, câu hỏi, lượt và bài nộp, chia theo mảng (rooms, attempts, bank, databases, definitions).
+- `services/` (rooms, attempts, bank, databases): kiểm tra quan hệ, điều phối clone/chạy/dọn và lưu trạng thái.
 - `router.py`: xác thực, phân quyền và phát sự kiện realtime sau commit.
 - `backend/app/sandbox/runner.py`: tạo DB mẫu, clone, đổi quyền đối tượng trong clone, thực thi SQL và dọn sandbox. Không dùng SQLite để lưu trạng thái lượt nữa; thông tin đó dùng các cột mới trên Supabase.
 - `GET /workspace/databases`: danh sách DB mẫu dùng chung cho tài khoản đã đăng nhập; thao tác sửa và chạy SQL chỉ dành cho giảng viên/admin.

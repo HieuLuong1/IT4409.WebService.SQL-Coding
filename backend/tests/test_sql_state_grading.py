@@ -7,7 +7,7 @@ from uuid import uuid4
 import pytest
 from fastapi import HTTPException
 
-from app.modules.workspace import grading
+from app.modules.workspace.grading import grader as grading
 from app.sandbox import runner
 
 pytestmark = pytest.mark.skipif(

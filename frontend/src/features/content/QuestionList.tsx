@@ -1,8 +1,11 @@
-import type { BankQuestion, PracticeDatabase } from '@/features/rooms/model'
+import type { BankQuestion, PracticeDatabase } from '@/features/workspace/types'
+import { PrerequisiteBadges } from '@/features/rooms/PrerequisiteBadges'
+import { questionPrompt } from '@/features/workspace/prerequisites'
 
 /** The same question actions are available in the bank and inside a database. */
 export function QuestionList({
   questions,
+  allQuestions = questions,
   databases,
   scoped = false,
   emptyText = 'Chưa có câu hỏi phù hợp',
@@ -12,6 +15,7 @@ export function QuestionList({
   onCopy,
 }: {
   questions: BankQuestion[]
+  allQuestions?: BankQuestion[]
   databases: PracticeDatabase[]
   scoped?: boolean
   emptyText?: string
@@ -28,9 +32,7 @@ export function QuestionList({
             <div className="qz-tags">
               <span className="qz-mono">CÂU {q.order}</span>
               <span className="qz-pill">{q.points} điểm</span>
-              {!!q.prerequisiteIds?.length && (
-                <span className="qz-pill">{q.prerequisiteIds.length} câu tiên quyết</span>
-              )}
+              <PrerequisiteBadges questions={allQuestions} question={q} />
 
               <span className="qz-pill">{q.unlock ? 'Đã mở' : 'Đang khóa'}</span>
               {!scoped && (
@@ -42,7 +44,7 @@ export function QuestionList({
               )}
             </div>
           </header>
-          <h2>{q.content}</h2>
+          <h2>{questionPrompt(q)}</h2>
           <footer>
             {q.canEdit === true && (
               <button className="qx-btn primary" onClick={() => onEdit(q)}>

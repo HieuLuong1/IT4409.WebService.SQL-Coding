@@ -14,7 +14,9 @@ from datetime import UTC, datetime
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-DEFAULT_LOG_DIR = Path(__file__).resolve().parents[2] / "storage" / "logs"
+from app.core.paths import STORAGE_DIR
+
+DEFAULT_LOG_DIR = STORAGE_DIR / "logs"
 LOG_DIR = Path(os.getenv("APP_LOG_DIR", str(DEFAULT_LOG_DIR)))
 LOG_FILE = LOG_DIR / "queryx.log"
 

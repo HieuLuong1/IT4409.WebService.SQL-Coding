@@ -2,7 +2,7 @@
 
 from collections.abc import Generator
 
-from sqlalchemy import MetaData, create_engine
+from sqlalchemy import MetaData, create_engine, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.core.config import settings
@@ -30,3 +30,25 @@ def get_db() -> Generator[Session]:
         yield db
     finally:
         db.close()
+
+
+def rows(db: Session, query: str, **params) -> list[dict]:
+    """Chạy SQL thuần và trả về list[dict] (dùng cho module không có ORM model)."""
+    return [dict(row) for row in db.execute(text(query), params).mappings()]
+
+
+class SqlRepository:
+    """Lớp cơ sở cho repository SQL thuần: giữ Session, KHÔNG commit (service quyết định)."""
+
+    def __init__(self, db: Session) -> None:
+        self.db = db
+
+    def _rows(self, query: str, **params) -> list[dict]:
+        return rows(self.db, query, **params)
+
+    def _first(self, query: str, **params) -> dict | None:
+        found = self._rows(query, **params)
+        return found[0] if found else None
+
+    def _execute(self, query: str, **params) -> None:
+        self.db.execute(text(query), params)

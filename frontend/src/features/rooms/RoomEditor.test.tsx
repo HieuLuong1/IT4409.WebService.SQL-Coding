@@ -2,12 +2,13 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { App as AntApp, ConfigProvider } from 'antd'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { RoomEditor } from './RoomEditor'
-import { blankRoom, roomPayload, workspaceApi } from './model'
-import type { BankQuestion } from './model'
-import { blankDesign } from './design'
+import { blankRoom, roomPayload } from '@/features/workspace/helpers'
+import { workspaceApi } from '@/features/workspace/api'
+import type { BankQuestion } from '@/features/workspace/types'
+import { blankDesign } from '@/features/workspace/design'
 
-vi.mock('./model', async (original) => {
-  const actual = await original<typeof import('./model')>()
+vi.mock('@/features/workspace/api', async (original) => {
+  const actual = await original<typeof import('@/features/workspace/api')>()
   return {
     ...actual,
     workspaceApi: { databases: vi.fn(), questions: vi.fn(), databaseInspect: vi.fn() },

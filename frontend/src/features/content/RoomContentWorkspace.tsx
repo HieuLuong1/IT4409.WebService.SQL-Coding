@@ -1,4 +1,4 @@
-import './workspace-catalog.css'
+import '@/styles/workspace-catalog.css'
 import { DropdownSelect } from '@/components/queryx/DropdownSelect'
 import { useCallback, useEffect, useState } from 'react'
 import { App as AntApp, Modal } from 'antd'
@@ -7,14 +7,17 @@ import { Icon } from '@/components/queryx/Icon'
 import { DatabaseCreator } from '@/features/databases/DatabaseCreator'
 import { DatabaseInspector } from '@/features/databases/DatabaseInspector'
 import { ExpectedResult } from '@/features/databases/ExpectedResult'
-import { prerequisiteClosure } from '@/features/rooms/dependencies'
-import { apiError, blankQuestion, workspaceApi } from '@/features/rooms/model'
-import type { BankQuestion, PracticeDatabase, Question } from '@/features/rooms/model'
-import { useWorkspace } from '@/hooks/useWorkspace'
-import { DatabaseEditor, QuestionEditor } from './ResourceEditors'
+import { prerequisiteClosure } from '@/features/workspace/prerequisites'
+import { apiError } from '@/api/errors'
+import { blankQuestion } from '@/features/workspace/helpers'
+import { workspaceApi } from '@/features/workspace/api'
+import type { BankQuestion, PracticeDatabase, Question } from '@/features/workspace/types'
+import { useWorkspace } from '@/features/workspace/useWorkspace'
+import { DatabaseEditor } from './DatabaseEditor'
+import { QuestionEditor } from './QuestionEditor'
 import { QuestionList } from './QuestionList'
 import '@/features/review/review.css'
-import './catalog.css'
+import '@/styles/catalog.css'
 
 const plain = (value: string) =>
   value
@@ -84,11 +87,13 @@ export function RoomContentWorkspace() {
       databaseFilter === 'none' ||
       editableDatabases.some((d) => d.id === databaseFilter))
   const query = plain(search.trim())
-  const matchingDatabases = databases.filter((d) =>
-    plain(`${d.databaseName} ${d.note} ${d.creatorName ?? ''} ${d.creatorUsername ?? ''}`).includes(
-      query,
-    ),
-  )
+  const matchingDatabases = databases
+    .filter((d) =>
+      plain(`${d.databaseName} ${d.note} ${d.creatorName ?? ''} ${d.creatorUsername ?? ''}`).includes(
+        query,
+      ),
+    )
+    .sort((a, b) => Number(b.id) - Number(a.id))
   const matchingQuestions = questions
     .filter(
       (q) =>
@@ -332,6 +337,7 @@ export function RoomContentWorkspace() {
       ) : (
         <QuestionList
           questions={matchingQuestions}
+          allQuestions={questions}
           databases={databases}
           emptyText={search ? 'Không tìm thấy câu hỏi' : 'Chưa có câu hỏi phù hợp'}
           onEdit={editQuestion}
@@ -394,6 +400,7 @@ export function RoomContentWorkspace() {
                   </div>
                   <QuestionList
                     questions={databaseQuestions}
+                    allQuestions={questions}
                     databases={databases}
                     scoped
                     emptyText={

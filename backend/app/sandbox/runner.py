@@ -7,7 +7,6 @@ import hashlib
 import hmac
 import json
 from contextlib import contextmanager
-from pathlib import Path
 from threading import BoundedSemaphore, Timer
 from uuid import uuid4
 
@@ -18,6 +17,8 @@ from psycopg import sql
 from sqlalchemy.engine import make_url
 
 from app.core.config import settings
+from app.core.paths import REPO_DIR
+from app.sandbox import result_pages, state
 
 MAX_ROWS = 500  # Legacy answer payload limit.
 DISPLAY_ROWS = 10
@@ -39,9 +40,7 @@ def admin_options():
     # Existing local Compose keeps its secret in the repository-root .env.
     # Remote deployments must supply the secret through backend settings.
     if not password and u.host in ("localhost", "127.0.0.1"):
-        password = dotenv_values(Path(__file__).resolve().parents[3] / ".env").get(
-            "SANDBOX_ADMIN_PASSWORD"
-        )
+        password = dotenv_values(REPO_DIR / ".env").get("SANDBOX_ADMIN_PASSWORD")
     if not password or not user or not u.database:
         raise HTTPException(503, "Thiếu tài khoản quản trị PostgreSQL thực hành.")
     options = dict(
@@ -150,9 +149,125 @@ def set_default_schema(cur, preferred):
     return schema
 
 
+class _ResultReader:
+    """Đọc kết quả truy vấn theo lô 1000 dòng.
+
+    Chặn kết quả quá lớn, lưu các dòng để phân trang,
+    trả DISPLAY_ROWS dòng đầu để hiển thị và, khi cần chấm,
+    tính dấu vân tay từng dòng theo 4 cách so khớp (theo vị trí / theo tên cột,
+    giá trị gốc / giá trị như hiển thị trên giao diện).
+    """
+
+    def __init__(self, columns, *, fingerprint: bool):
+        self.columns = columns
+        self.fingerprint = fingerprint
+        self.rows = []
+        self.row_count = 0
+        self.positional, self.named = [], []
+        self.display_positional, self.display_named = [], []
+
+    def read(self, cur):
+        total_bytes = 0
+        while batch := cur.fetchmany(1000):
+            self.row_count += len(batch)
+            for row in batch:
+                total_bytes += len(json.dumps(state.canonical(row), ensure_ascii=False).encode())
+                if self.fingerprint:
+                    self._add_fingerprints(row)
+                self.rows.append(row)
+            if self.row_count > MAX_RESULT_ROWS or total_bytes > MAX_RESULT_BYTES:
+                raise HTTPException(400, "Kết quả vượt giới hạn 100.000 dòng hoặc 32 MB.")
+
+    def _add_fingerprints(self, row):
+        displayed = json.loads(json.dumps(row, default=str))
+        self.positional.append(state.digest(row))
+        self.named.append(state.digest(dict(zip(self.columns, row, strict=True))))
+        self.display_positional.append(state.digest(displayed))
+        self.display_named.append(state.digest(dict(zip(self.columns, displayed, strict=True))))
+
+    def digests(self):
+        return {
+            "tableDigest": state.digest(sorted(self.positional)),
+            "namedTableDigest": state.digest(sorted(self.named)),
+            "displayTableDigest": state.digest(sorted(self.display_positional)),
+            "displayNamedTableDigest": state.digest(sorted(self.display_named)),
+        }
+
+
+def _comparison(columns, changed):
+    """Cách chấm: chỉ trạng thái DB (lệnh không trả bảng), bảng + trạng thái, hoặc chỉ bảng."""
+    if not columns:
+        return "state"
+    return "table_and_state" if changed else "table"
+
+
+def _run(conn, cur, name, query, setup, *, read_only, capture_state, capture_changes):
+    if read_only:
+        cur.execute("SET TRANSACTION READ ONLY")
+    set_default_schema(cur, name)
+    has_setup = bool(setup.strip())
+    before_rows = {} if capture_changes else None
+    after_rows = {} if capture_changes else None
+    initial_state = (
+        state.capture(conn, row_snapshots=None if has_setup else before_rows)
+        if capture_state
+        else None
+    )
+    if has_setup:
+        cur.execute(setup, prepare=False)
+        # Initial DDL may have just created the database's teaching schema.
+        set_default_schema(cur, name)
+    before = (
+        state.capture(conn, row_snapshots=before_rows)
+        if capture_state and has_setup
+        else initial_state
+    )
+    # Read-only callers accept a single statement.
+    cur.execute(query, prepare=read_only)
+    while cur.nextset():
+        pass
+    columns = [d.name for d in cur.description] if cur.description else []
+    reader = _ResultReader(columns, fingerprint=capture_state)
+    if columns:
+        reader.read(cur)
+    graded = {}
+    if capture_state:
+        after = state.capture(conn, row_snapshots=after_rows)
+        after["tableChecks"] = state.verify_table_changes(
+            conn, before, after, before_rows=before_rows, after_rows=after_rows
+        )
+        changed = before["digest"] != after["digest"]
+        graded = {
+            "templateDigest": initial_state["digest"],
+            **reader.digests(),
+            "databaseState": after,
+            "databaseChanged": changed,
+            "comparison": _comparison(columns, changed),
+        }
+    row_data = (
+        {"rowDataId": result_pages.save(reader.rows)} if len(reader.rows) > DISPLAY_ROWS else {}
+    )
+    preview = reader.rows[:DISPLAY_ROWS]
+    return {
+        **graded,
+        **row_data,
+        "columns": columns,
+        "rows": preview if read_only else json.loads(json.dumps(preview, default=str)),
+        "rowCount": reader.row_count,
+        "truncated": False,
+        "executionCode": 0,
+        "message": "Truy vấn thành công." if columns else "Lệnh đã thực thi thành công.",
+    }
+
+
 def query_database(
     name, query, setup="", *, read_only=False, capture_state=False, capture_changes=False
 ):
+    """Chạy SQL trong DB sandbox `name` bằng role riêng của DB, giới hạn 8 giây.
+
+    capture_state / capture_changes: chụp trạng thái DB trước và sau để chấm điểm
+    (capture_changes giữ thêm các dòng để mô tả thay đổi).
+    """
     capture_state = capture_state or capture_changes
     role, password = credentials(name)
     with psycopg.connect(
@@ -162,95 +277,16 @@ def query_database(
         timer.start()
         try:
             with conn.cursor() as cur:
-                if read_only:
-                    cur.execute("SET TRANSACTION READ ONLY")
-                set_default_schema(cur, name)
-                from app.sandbox import state
-
-                has_setup = bool(setup.strip())
-                before_rows = {} if capture_changes else None
-                after_rows = {} if capture_changes else None
-                initial_state = (
-                    state.capture(conn, row_snapshots=None if has_setup else before_rows)
-                    if capture_state
-                    else None
+                return _run(
+                    conn,
+                    cur,
+                    name,
+                    query,
+                    setup,
+                    read_only=read_only,
+                    capture_state=capture_state,
+                    capture_changes=capture_changes,
                 )
-                if has_setup:
-                    cur.execute(setup, prepare=False)
-                    # Initial DDL may have just created the database's teaching schema.
-                    set_default_schema(cur, name)
-                before = (
-                    state.capture(conn, row_snapshots=before_rows)
-                    if capture_state and has_setup
-                    else initial_state
-                )
-                # Read-only callers accept a single statement.
-                cur.execute(query, prepare=read_only)
-                while cur.nextset():
-                    pass
-                columns = [d.name for d in cur.description] if cur.description else []
-                rows, fingerprints, named_fingerprints = [], [], []
-                display_fingerprints, display_named_fingerprints = [], []
-                row_count = total_bytes = 0
-                if columns:
-                    while batch := cur.fetchmany(1000):
-                        row_count += len(batch)
-                        for row in batch:
-                            encoded = json.dumps(state.canonical(row), ensure_ascii=False).encode()
-                            total_bytes += len(encoded)
-                            if capture_state:
-                                fingerprints.append(state.digest(row))
-                                named_fingerprints.append(
-                                    state.digest(dict(zip(columns, row, strict=True)))
-                                )
-                                displayed = json.loads(json.dumps(row, default=str))
-                                display_fingerprints.append(state.digest(displayed))
-                                display_named_fingerprints.append(
-                                    state.digest(dict(zip(columns, displayed, strict=True)))
-                                )
-                            if len(rows) < DISPLAY_ROWS:
-                                rows.append(row)
-                        if row_count > MAX_RESULT_ROWS or total_bytes > MAX_RESULT_BYTES:
-                            raise HTTPException(
-                                400, "Kết quả vượt giới hạn 100.000 dòng hoặc 32 MB."
-                            )
-                table_digest = state.digest(sorted(fingerprints)) if capture_state else None
-                after = state.capture(conn, row_snapshots=after_rows) if capture_state else None
-                if before is not None and after is not None:
-                    after["tableChecks"] = state.verify_table_changes(
-                        conn, before, after, before_rows=before_rows, after_rows=after_rows
-                    )
-                changed = bool(before and after and before["digest"] != after["digest"])
-                return {
-                    **(
-                        {
-                            "templateDigest": initial_state["digest"],
-                            "tableDigest": table_digest,
-                            "namedTableDigest": state.digest(sorted(named_fingerprints)),
-                            "displayTableDigest": state.digest(sorted(display_fingerprints)),
-                            "displayNamedTableDigest": state.digest(
-                                sorted(display_named_fingerprints)
-                            ),
-                            "databaseState": after,
-                            "databaseChanged": changed,
-                            "comparison": "state"
-                            if not columns
-                            else "table_and_state"
-                            if changed
-                            else "table",
-                        }
-                        if capture_state
-                        else {}
-                    ),
-                    "columns": columns,
-                    "rows": rows if read_only else json.loads(json.dumps(rows, default=str)),
-                    "rowCount": row_count,
-                    "truncated": False,
-                    "executionCode": 0,
-                    "message": "Truy vấn thành công."
-                    if columns
-                    else "Lệnh đã thực thi thành công.",
-                }
         except psycopg.errors.DependentObjectsStillExist as exc:
             message = exc.diag.message_primary or "Đối tượng còn ràng buộc phụ thuộc."
             if exc.diag.message_detail:

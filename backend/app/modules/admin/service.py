@@ -1,10 +1,10 @@
 """Số liệu cho cổng quản trị (chỉ ĐỌC): hoạt động của một tài khoản, kết nối realtime.
 Bảng phòng / lượt làm bài đọc bằng SQL thô; CSDL chưa có các bảng này thì available=False."""
 
-from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.core.database import rows
 from app.modules.admin.schemas import (
     MemberRoom,
     RealtimeInfo,
@@ -15,14 +15,10 @@ from app.modules.users.service import get_user
 from app.realtime.hub import hub
 
 
-def _rows(db: Session, query: str, **params) -> list[dict]:
-    return [dict(row) for row in db.execute(text(query), params).mappings()]
-
-
 def user_activity(db: Session, user_id: int) -> UserActivity:
     get_user(db, user_id)  # 404 nếu không có tài khoản
     try:
-        rooms = _rows(
+        rooms = rows(
             db,
             """
             SELECT r.room_id, r.room_code AS code, r.title, m.joined_at
@@ -31,7 +27,7 @@ def user_activity(db: Session, user_id: int) -> UserActivity:
             """,
             user_id=user_id,
         )
-        attempts = _rows(
+        attempts = rows(
             db,
             """
             SELECT a.attempt_id, a.room_id, r.room_code, r.title AS room_title, a.status,

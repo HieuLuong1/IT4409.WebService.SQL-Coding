@@ -448,7 +448,7 @@ def test_bulk_create_needs_smtp_configured(client, admin_headers, outbox):
 
 
 def test_credentials_email_content():
-    from app.core import mailer
+    from app.integrations import mailer
 
     message = mailer.build_message(
         to="m@t.vn",
@@ -555,8 +555,8 @@ class _FakeSMTP:
 
 @pytest.fixture
 def fake_smtp(monkeypatch):
-    from app.core import mailer
     from app.core.config import settings
+    from app.integrations import mailer
 
     _FakeSMTP.instances, _FakeSMTP.fail_login, _FakeSMTP.drop_first_send = [], False, False
     monkeypatch.setattr(mailer.smtplib, "SMTP", _FakeSMTP)
@@ -576,7 +576,7 @@ def _mail(to="a@t.vn"):
 
 
 def test_mailer_reuses_one_connection_and_reconnects_once(fake_smtp):
-    from app.core.mailer import CredentialMailer
+    from app.integrations.mailer import CredentialMailer
 
     fake_smtp.drop_first_send = True
     with CredentialMailer() as mail:
@@ -588,7 +588,7 @@ def test_mailer_reuses_one_connection_and_reconnects_once(fake_smtp):
 
 def test_mailer_login_failure_and_missing_config(fake_smtp, monkeypatch):
     from app.core.config import settings
-    from app.core.mailer import CredentialMailer, MailError, MailNotConfigured
+    from app.integrations.mailer import CredentialMailer, MailError, MailNotConfigured
 
     fake_smtp.fail_login = True
     with pytest.raises(MailError, match="từ chối đăng nhập"):

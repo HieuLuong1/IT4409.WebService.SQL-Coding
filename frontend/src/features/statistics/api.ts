@@ -1,5 +1,5 @@
 import { apiClient } from '@/api/client'
-import type { RoomPresence } from '@/api/workspace-realtime'
+import type { RoomPresence } from '@/features/workspace/realtime'
 
 export interface Statistics {
   summary: {

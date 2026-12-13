@@ -1,9 +1,9 @@
-"""SQL cho bài giảng và câu hỏi lý thuyết. Chỉ đọc dữ liệu, không ghi gì."""
+"""Đọc bài giảng, slide và đề ôn tập (chỉ đọc). SQL nằm ở repository.py."""
 
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
-from app.modules.workspace.service import rows
+from app.modules.lectures.repository import LectureCatalogRepository
 
 FALLBACK_LIMIT = 3
 
@@ -31,22 +31,8 @@ def to_question(record: dict) -> dict:
 
 
 def list_lectures(db: Session) -> list[dict]:
-    data = rows(
-        db,
-        """
-        SELECT l.lecturer_id AS lecture_id, l.title AS lecture_title, l.description,
-               c.chapter_id, c.title AS chapter_title, c.chapter_order,
-               (SELECT count(*) FROM slides s WHERE s.chapter_id = c.chapter_id) AS slide_count,
-               (SELECT min(s.slide_id) FROM slides s WHERE s.chapter_id = c.chapter_id)
-                   AS first_slide_id,
-               (SELECT count(*) FROM theory_questions q
-                 WHERE q.chapter_id = c.chapter_id AND q.status = 'active') AS question_count
-        FROM lectures l LEFT JOIN chapters c ON c.lecturer_id = l.lecturer_id
-        ORDER BY l.lecturer_id, c.chapter_order, c.chapter_id
-        """,
-    )
     lectures: dict[int, dict] = {}
-    for r in data:
+    for r in LectureCatalogRepository(db).outline():
         lecture = lectures.setdefault(
             r["lecture_id"],
             {
@@ -71,28 +57,15 @@ def list_lectures(db: Session) -> list[dict]:
 
 
 def chapter_record(db: Session, chapter_id: int) -> dict:
-    result = rows(
-        db,
-        """
-        SELECT c.chapter_id, c.title, c.chapter_order, l.lecturer_id AS lecture_id,
-               l.title AS lecture_title
-        FROM chapters c JOIN lectures l ON l.lecturer_id = c.lecturer_id
-        WHERE c.chapter_id = :id
-        """,
-        id=chapter_id,
-    )
-    if not result:
+    chapter = LectureCatalogRepository(db).chapter(chapter_id)
+    if chapter is None:
         raise HTTPException(404, "Không tìm thấy chương.")
-    return result[0]
+    return chapter
 
 
 def get_chapter(db: Session, chapter_id: int) -> dict:
     chapter = chapter_record(db, chapter_id)
-    slides = rows(
-        db,
-        "SELECT slide_id, title, url FROM slides WHERE chapter_id = :id ORDER BY slide_id",
-        id=chapter_id,
-    )
+    slides = LectureCatalogRepository(db).chapter_slides(chapter_id)
     return {
         "id": chapter["chapter_id"],
         "title": chapter["title"],
@@ -104,42 +77,16 @@ def get_chapter(db: Session, chapter_id: int) -> dict:
 
 
 def get_slide(db: Session, slide_id: int) -> dict:
-    found = rows(db, "SELECT * FROM slides WHERE slide_id = :id", id=slide_id)
-    if not found:
+    catalog = LectureCatalogRepository(db)
+    slide = catalog.slide(slide_id)
+    if slide is None:
         raise HTTPException(404, "Không tìm thấy bài học.")
-    slide = found[0]
-    chapter = chapter_record(db, slide["chapter_id"])
-    ids = [
-        r["slide_id"]
-        for r in rows(
-            db,
-            "SELECT slide_id FROM slides WHERE chapter_id = :id ORDER BY slide_id",
-            id=slide["chapter_id"],
-        )
-    ]
+    chapter_id = slide["chapter_id"]
+    chapter = chapter_record(db, chapter_id)
+    ids = catalog.slide_ids(chapter_id)
     position = ids.index(slide_id)
-    questions = rows(
-        db,
-        """
-        SELECT * FROM theory_questions
-        WHERE chapter_id = :chapter AND status = 'active' AND slide_checkpoint = :slide
-        ORDER BY question_id
-        """,
-        chapter=slide["chapter_id"],
-        slide=slide_id,
-    )
-    fallback = rows(
-        db,
-        """
-        SELECT * FROM theory_questions
-        WHERE chapter_id = :chapter AND status = 'active'
-          AND slide_checkpoint IS DISTINCT FROM :slide
-        ORDER BY random() LIMIT :limit
-        """,
-        chapter=slide["chapter_id"],
-        slide=slide_id,
-        limit=FALLBACK_LIMIT,
-    )
+    questions = catalog.checkpoint_questions(chapter_id, slide_id)
+    fallback = catalog.other_random_questions(chapter_id, slide_id, FALLBACK_LIMIT)
     return {
         "id": slide["slide_id"],
         "title": slide["title"],
@@ -157,16 +104,7 @@ def get_slide(db: Session, slide_id: int) -> dict:
 
 def chapter_quiz(db: Session, chapter_id: int, limit: int) -> dict:
     chapter = chapter_record(db, chapter_id)
-    questions = rows(
-        db,
-        """
-        SELECT * FROM theory_questions
-        WHERE chapter_id = :chapter AND status = 'active'
-        ORDER BY random() LIMIT :limit
-        """,
-        chapter=chapter_id,
-        limit=limit,
-    )
+    questions = LectureCatalogRepository(db).random_questions(chapter_id, limit)
     return {
         "chapter": {
             "id": chapter["chapter_id"],

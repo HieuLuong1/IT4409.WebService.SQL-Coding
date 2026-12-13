@@ -57,34 +57,58 @@ sql-arena/
 ├── docs/                     # tài liệu kỹ thuật của nhóm
 ├── backend/
 │   ├── alembic/versions/     # migration CSDL
+│   ├── sql/                  # setup.sql, mockdata.sql, migration SQL thủ công, bộ dữ liệu mẫu
 │   ├── app/
+│   │   ├── main.py           # khởi tạo FastAPI, middleware, worker nền (lifespan)
 │   │   ├── api/              # gom router các module dưới /api/v1
-│   │   ├── core/             # cấu hình, kết nối CSDL, security.py (hash mật khẩu, JWT)
+│   │   ├── core/             # hạ tầng dùng chung: config, database (rows, SqlRepository), transactions,
+│   │   │                     #   security, paths, logging
+│   │   ├── integrations/     # adapter ra hệ thống ngoài: mailer SMTP, Google Drive, Gemini
 │   │   ├── realtime/         # WebSocket hub (phát sự kiện theo kênh)
-│   │   ├── sandbox/          # chạy và chấm SQL của sinh viên
-│   │   └── modules/          # mỗi thư mục = một mảng nghiệp vụ
-│   │       ├── rooms/        # ★ MODULE MẪU: models.py, schemas.py, service.py, router.py
-│   │       ├── auth/         # đăng nhập (JWT), đổi mật khẩu;
-│   │       │                 #   dependencies.py: CurrentUser, require_roles, xác thực WebSocket
-│   │       ├── users/        # bảng roles/users/teachers/students; Admin tạo tài khoản ("đăng ký")
-│   │       ├── lectures/  ai/  practice/  exams/
+│   │   ├── sandbox/          # chạy SQL trên PostgreSQL sandbox (runner, state, catalog, samples)
+│   │   ├── modules/          # mỗi thư mục = một mảng nghiệp vụ
+│   │   │   ├── rooms/        # ★ MODULE MẪU: models.py, schemas.py, service.py, router.py
+│   │   │   ├── auth/         # đăng nhập (JWT), đổi/quên mật khẩu;
+│   │   │   │                 #   dependencies.py: CurrentUser, require_roles, xác thực WebSocket
+│   │   │   ├── users/        # bảng roles/users/teachers/students; Admin tạo tài khoản
+│   │   │   ├── admin/        # hoạt động người dùng, realtime, nhật ký hệ thống
+│   │   │   ├── lectures/     # bài giảng, trắc nghiệm
+│   │   │   │   ├── router.py routers/ schemas.py               # presentation (endpoint mỏng, DTO)
+│   │   │   │   ├── service.py *_service.py                     # nghiệp vụ (quản lý, ôn tập, đề AI)
+│   │   │   │   └── repository.py                               # truy cập dữ liệu (SQL)
+│   │   │   └── workspace/    # phòng luyện tập/thi, DB, câu hỏi SQL, lượt làm, chấm bài
+│   │   │       ├── router.py realtime.py schemas.py   # presentation (REST, WebSocket, DTO)
+│   │   │       ├── services/                          # nghiệp vụ: rooms, attempts, bank, databases, common
+│   │   │       ├── repository/                        # truy cập dữ liệu (SQL) theo mảng: rooms, attempts,
+│   │   │       │                                      #   bank, databases, definitions (đề đã chốt), common
+│   │   │       ├── questions/                         # câu tiên quyết, nội dung cũ
+│   │   │       ├── grading/                           # chấm điểm, biên nhận, lưu kết quả, bằng chứng điểm
+│   │   │       ├── jobs/                              # worker nền: đóng bài hết giờ, Sepolia
+│   │   │       └── analytics.py timing.py
 │   │   └── cli.py            # lệnh quản trị: create-admin, set-password
-│   ├── storage/              # file upload khi chạy local (không commit)
+│   ├── storage/              # file chạy local: log, kết quả chấm, cache slide (không commit)
 │   └── tests/
 └── frontend/
     ├── public/               # tài nguyên tĩnh
     └── src/
-        ├── api/              # axios client, hook WebSocket (realtime.ts)
+        ├── main.tsx          # chỉ khởi tạo provider (Ant Design, React Query, Router)
+        ├── app/              # App.tsx, router.tsx (bảng route), theme.ts
+        ├── api/              # axios client, lỗi API (errors.ts), hook WebSocket (realtime.ts)
         ├── components/       # component dùng chung
         ├── hooks/            # hook dùng chung
+        ├── layouts/          # khung trang (QueryXLayout, AppShell)
+        ├── styles/           # CSS toàn cục và CSS dùng chung nhiều feature
         ├── assets/
         ├── test/
         └── features/         # mỗi thư mục = một mảng nghiệp vụ, khớp module backend
-            ├── rooms/        # ★ TRANG MẪU: RoomsPage.tsx (REST + WebSocket)
-            ├── auth/  admin/  review/  practice/  exams/
+            ├── workspace/    # domain dùng chung: types, api, helpers, prerequisites, realtime, useWorkspace
+            ├── rooms/        # danh sách/chi tiết/soạn phòng; RoomsPage.tsx là TRANG MẪU (REST + WebSocket);
+            │                 #   editor/: các bước, hook và logic thuần của RoomEditor
+            ├── content/  databases/  practice/  teaching/  statistics/
+            ├── auth/  admin/  review/  exams/
 ```
 
-**Quy ước:** mỗi module backend làm theo mẫu `rooms`, theo luồng `models → schemas → service → router`. Sau đó thêm một dòng `include_router` vào `app/api/router.py` và import model vào `app/models.py`. Mỗi trang frontend nằm trong `features/<module>/` và được khai báo route trong `src/main.tsx`.
+**Quy ước:** mỗi module backend làm theo mẫu `rooms`, theo luồng `models → schemas → service → router`. Sau đó thêm một dòng `include_router` vào `app/api/router.py` và import model vào `app/models.py`. Mỗi trang frontend nằm trong `features/<module>/` và được khai báo route trong `src/app/router.tsx`.
 
 **Phân quyền:** endpoint nghiệp vụ khai báo quyền bằng dependency trong `app/modules/auth/dependencies.py`:
 

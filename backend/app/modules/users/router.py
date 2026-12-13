@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.mailer import CredentialMailer, MailError, MailNotConfigured, Reason
+from app.integrations.mailer import CredentialMailer, MailError, MailNotConfigured, Reason
 from app.modules.auth.dependencies import AdminUser
 from app.modules.users import service
 from app.modules.users.models import Role, User

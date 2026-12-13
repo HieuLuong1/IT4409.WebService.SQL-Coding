@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import pytest
 from sqlalchemy import text
-from test_workspace import auth
+from test_workspace import auth, workspace_environment
 
 pytest_plugins = ["test_workspace"]
 
@@ -15,6 +15,13 @@ pytestmark = pytest.mark.skipif(
     os.getenv("WORKSPACE_INTEGRATION") != "1", reason="Needs local Docker PostgreSQL"
 )
 BASE = "/api/v1/workspace"
+
+
+@pytest.fixture
+def workspace_client(tmp_path, monkeypatch):
+    """Client thô: các test ở đây tự dựng payload phụ thuộc/previewToken để thử cả ca bị từ chối."""
+    with workspace_environment(tmp_path, monkeypatch) as context:
+        yield context
 
 
 def add_question(client, database, order, query, parents=(), **patch):

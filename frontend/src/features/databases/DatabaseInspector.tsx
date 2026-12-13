@@ -1,14 +1,15 @@
 import type { ReactNode } from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Icon } from '@/components/queryx/Icon'
-import { apiError, workspaceApi } from '@/features/rooms/model'
+import { apiError } from '@/api/errors'
+import { workspaceApi } from '@/features/workspace/api'
 import type {
   DatabaseInspection,
   DatabasePage,
   DatabaseTable,
   PracticeDatabase,
   SqlResultData,
-} from '@/features/rooms/model'
+} from '@/features/workspace/types'
 import { DatabaseCreator } from './DatabaseCreator'
 import { SqlResult } from './SqlResult'
 import './database-inspector.css'

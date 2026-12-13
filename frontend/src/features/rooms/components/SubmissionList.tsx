@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import type { Room } from '../model'
-import { dateLabel, questionTitle } from '../model'
+import type { Room } from '@/features/workspace/types'
+import { dateLabel, questionTitle } from '@/features/workspace/helpers'
 import { AnswerDetail } from '@/features/teaching/AnswerDetail'
 import { assessAnswer } from '@/features/teaching/grading'
 

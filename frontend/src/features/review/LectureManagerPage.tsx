@@ -3,11 +3,11 @@ import { Link } from 'react-router'
 import { App as AntApp } from 'antd'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Icon } from '@/components/queryx/Icon'
-import { apiError } from '@/features/rooms/model'
+import { apiError } from '@/api/errors'
 import { manageApi } from '@/features/review/api'
 import type { ManagedChapter, ManagedLecture, ManagedSlide } from '@/features/review/api'
 import { ChapterForm, LectureForm, SlideForm } from '@/features/review/components/ManageForms'
-import '@/features/content/catalog.css'
+import '@/styles/catalog.css'
 import '@/features/review/review.css'
 
 // Bỏ dấu để tìm "chuan hoa" vẫn ra "Chuẩn hóa"; "đại" / "dai" vẫn ra "Đại"

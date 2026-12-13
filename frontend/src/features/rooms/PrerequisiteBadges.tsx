@@ -1,5 +1,5 @@
-import { prerequisiteClosure, questionLabel } from './dependencies'
-import type { Question } from './model'
+import { prerequisiteClosure, questionLabel } from '@/features/workspace/prerequisites'
+import type { Question } from '@/features/workspace/types'
 
 export function PrerequisiteBadges({
   questions,
