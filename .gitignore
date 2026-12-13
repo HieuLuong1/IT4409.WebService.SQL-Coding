@@ -27,3 +27,21 @@ backend/storage/*
 
 # Local exports of physical practice databases
 deploy/backups/
+
+# Tệp trung gian khi biên dịch báo cáo LaTeX
+docs/SOICT_DATN_Application_VIE_Template/*.aux
+docs/SOICT_DATN_Application_VIE_Template/*.log
+docs/SOICT_DATN_Application_VIE_Template/*.toc
+docs/SOICT_DATN_Application_VIE_Template/*.out
+docs/SOICT_DATN_Application_VIE_Template/*.lof
+docs/SOICT_DATN_Application_VIE_Template/*.lot
+docs/SOICT_DATN_Application_VIE_Template/*.bbl
+docs/SOICT_DATN_Application_VIE_Template/*.blg
+docs/SOICT_DATN_Application_VIE_Template/*.fls
+docs/SOICT_DATN_Application_VIE_Template/*.fdb_latexmk
+docs/SOICT_DATN_Application_VIE_Template/*.run.xml
+docs/SOICT_DATN_Application_VIE_Template/*.xdv
+docs/SOICT_DATN_Application_VIE_Template/*.synctex.gz
+docs/SOICT_DATN_Application_VIE_Template/*.nav
+docs/SOICT_DATN_Application_VIE_Template/*.snm
+docs/SOICT_DATN_Application_VIE_Template/*.vrb

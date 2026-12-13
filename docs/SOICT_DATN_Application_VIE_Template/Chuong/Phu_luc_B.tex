@@ -1,11 +1,58 @@
 \documentclass[../DoAn.tex]{subfiles}
 \begin{document}
-Nếu trong nội dung chính không đủ không gian cho các use case khác (ngoài các use case nghiệp vụ chính) thì đặc tả thêm cho các use case đó ở đây.
+% Môi trường bảng đặc tả use case (dùng chung với Phụ lục B): 2 cột, tự ngắt trang nếu dài
+\ifcsname ucspec\endcsname\else
+\newenvironment{ucspec}[2]{%
+    \begingroup\small\renewcommand{\arraystretch}{1.2}%
+    \begin{longtable}{|>{\raggedright\arraybackslash}p{3.2cm}|>{\raggedright\arraybackslash}p{10.85cm}|}
+    \caption{#1}\label{#2}\\ \hline
+    \endfirsthead
+    \hline
+    \endhead
+}{%
+    \end{longtable}\endgroup
+}
+\fi
 
-\section{Đặc tả use case ``Thống kê tình hình mượn sách''}
-\ldots
+Phụ lục này đặc tả thêm ba use case không được trình bày trong phần \ref{section:2.3}.
 
-\section{Đặc tả use case ``Đăng ký làm thẻ mượn''}
-\ldots
+\section{Đặc tả use case ``Đăng nhập''}
+\begin{ucspec}{Đặc tả use case Đăng nhập}{table:uc_dang_nhap}
+\textbf{Mã use case} & UC08 \\ \hline
+\textbf{Tác nhân} & Sinh viên, giảng viên, quản trị viên \\ \hline
+\textbf{Tiền điều kiện} & Người dùng đã được quản trị viên cấp tài khoản \\ \hline
+\textbf{Luồng sự kiện chính} & 1. Người dùng mở trang đăng nhập và chọn vai trò.\newline
+2. Người dùng nhập tên đăng nhập, mật khẩu; có thể chọn ``Ghi nhớ đăng nhập''.\newline
+3. Hệ thống kiểm tra tài khoản, mật khẩu và vai trò.\newline
+4. Hệ thống cấp mã truy cập có hạn 8 giờ, hoặc 7 ngày nếu chọn ghi nhớ, rồi chuyển tới trang chủ của vai trò. \\ \hline
+\textbf{Luồng phát sinh} & 3a. Sai mật khẩu hoặc chọn sai vai trò: hệ thống hiển thị một thông báo chung, không cho biết trường nào sai. \\ \hline
+\textbf{Hậu điều kiện} & Trình duyệt lưu mã truy cập và gửi kèm trong các yêu cầu tiếp theo \\ \hline
+\end{ucspec}
+
+\section{Đặc tả use case ``Gắn slide cho chương''}
+\begin{ucspec}{Đặc tả use case Gắn slide cho chương}{table:uc_gan_slide}
+\textbf{Mã use case} & UC09 \\ \hline
+\textbf{Tác nhân} & Giảng viên \\ \hline
+\textbf{Tiền điều kiện} & Giảng viên sở hữu bài giảng; tệp trên Google Drive đã chia sẻ ở chế độ ``Bất kỳ ai có đường liên kết'' \\ \hline
+\textbf{Luồng sự kiện chính} & 1. Tại một chương, giảng viên chọn thêm slide.\newline
+2. Giảng viên nhập tiêu đề (mặc định là tên chương) và dán liên kết Google Drive hoặc Google Slides.\newline
+3. Hệ thống kiểm tra liên kết bắt đầu bằng \texttt{http://} hoặc \texttt{https://} và lưu slide.\newline
+4. Giảng viên chọn ``Xem'' để kiểm tra slide hiển thị như phía sinh viên. \\ \hline
+\textbf{Luồng phát sinh} & 3a. Liên kết không thuộc Google Drive: hệ thống vẫn lưu nhưng cảnh báo AI sẽ không đọc được slide này.\newline
+3b. Liên kết không bắt đầu bằng \texttt{http://} hoặc \texttt{https://}: hệ thống báo lỗi và không lưu. \\ \hline
+\textbf{Hậu điều kiện} & Sinh viên chọn ``Vào học'' ở chương sẽ mở thẳng slide này \\ \hline
+\end{ucspec}
+
+\section{Đặc tả use case ``Xem nhật ký phiên ôn tập''}
+\begin{ucspec}{Đặc tả use case Xem nhật ký phiên ôn tập}{table:uc_log_on_tap}
+\textbf{Mã use case} & UC10 \\ \hline
+\textbf{Tác nhân} & Quản trị viên \\ \hline
+\textbf{Tiền điều kiện} & Quản trị viên đã đăng nhập \\ \hline
+\textbf{Luồng sự kiện chính} & 1. Quản trị viên mở màn hình Log ôn tập.\newline
+2. Hệ thống liệt kê các phiên gồm sinh viên, chương, thời điểm bắt đầu, kết thúc, thời lượng, số câu và trạng thái.\newline
+3. Quản trị viên lọc theo chương, theo trạng thái (hoàn thành, đang làm, bỏ dở) hoặc tìm theo tên sinh viên; có thể mở rộng một phiên để xem danh sách câu hỏi. \\ \hline
+\textbf{Luồng phát sinh} & 3a. Quản trị viên xóa một phiên không hợp lệ: hệ thống yêu cầu xác nhận trước khi xóa. \\ \hline
+\textbf{Hậu điều kiện} & Không hiển thị điểm vì ôn tập không tính điểm \\ \hline
+\end{ucspec}
 
 \end{document}
