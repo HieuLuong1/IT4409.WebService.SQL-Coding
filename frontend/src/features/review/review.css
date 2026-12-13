@@ -2040,3 +2040,12 @@
 .mg-modal .qx-modal-footer .qx-btn.primary:hover:not(:disabled) {
   background: var(--color-primary-hover);
 }
+
+/* Form bọc thân + thanh nút của popup: phải co theo khung popup để thân popup cuộn được,
+   thanh nút (Hủy bỏ / Lưu) luôn nằm ở đáy, không bị đẩy ra ngoài màn hình */
+.mg-modal form {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
