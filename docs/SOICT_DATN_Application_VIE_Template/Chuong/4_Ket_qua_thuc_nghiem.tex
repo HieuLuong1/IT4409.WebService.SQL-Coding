@@ -101,7 +101,151 @@ Lớp \texttt{AiQuizService} tự tạo ba đối tượng truy cập dữ liệ
 \section{Thiết kế chi tiết}
 \label{section:4.2}
 \subsection{Thiết kế giao diện}
-Phần này có độ dài từ hai đến ba trang. Sinh viên đặc tả thông tin về màn hình mà ứng dụng của mình hướng tới, bao gồm độ phân giải màn hình, kích thước màn hình, số lượng màu sắc hỗ trợ, v.v. Tiếp đến, sinh viên đưa ra các thống nhất/chuẩn hóa của mình khi thiết kế giao diện như thiết kế nút, điều khiển, vị trí hiển thị thông điệp phản hồi, phối màu, v.v. Sau cùng sinh viên đưa ra một số hình ảnh minh họa thiết kế giao diện cho các chức năng quan trọng nhất. Lưu ý, sinh viên không nhầm lẫn giao diện thiết kế với giao diện của sản phẩm sau cùng.
+\label{subsection:4.2.1}
+
+Giao diện người dùng của hệ thống QueryX được thiết kế hướng tới môi trường sử dụng chính là máy tính để bàn và máy tính xách tay trên trình duyệt web hiện đại (Google Chrome, Microsoft Edge, Firefox). Độ phân giải màn hình chuẩn được lựa chọn là Full HD ($1920 \times 1080$ pixels) và hỗ trợ tương thích xuống mức tối thiểu HD ($1366 \times 768$ pixels) nhằm bảo đảm không gian hiển thị đa vùng cho màn hình làm bài thi SQL và ôn tập trắc nghiệm mà không phát sinh thanh cuộn ngang. Các trang tra cứu danh sách phòng học và xem bài giảng hỗ trợ tự động co giãn bố cục trên thiết bị có chiều rộng từ $768\text{ px}$ trở lên. Hệ thống sử dụng không gian màu tiêu chuẩn sRGB 24-bit (16,7 triệu màu) với nền sáng chủ đạo để giảm mỏi mắt trong quá trình đọc đề bài và viết câu lệnh truy vấn.
+
+Để bảo đảm tính nhất quán giữa các phân hệ dành cho sinh viên, giảng viên và quản trị viên, hệ thống áp dụng bộ quy chuẩn thiết kế thống nhất xây dựng trên thư viện thành phần Ant Design. Bảng~\ref{table:quy_chuan_ui} tổng hợp các quy ước về bảng màu, kiểu chữ, thành phần điều khiển và cơ chế hiển thị thông điệp phản hồi xuyên suốt toàn bộ ứng dụng.
+
+\begin{table}[!htb]
+    \centering
+    \small
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.15}
+    \begin{tabular}{|>{\raggedright\arraybackslash}p{3.4cm}|>{\raggedright\arraybackslash}p{10.5cm}|}
+        \hline
+        \textbf{Thành phần} & \textbf{Quy chuẩn thiết kế} \\ \hline
+        Bảng màu (Color) & Nền trang sáng (\texttt{\#FFFFFF}, \texttt{\#F5F7FA}); màu chủ đạo đỏ đô (\texttt{\#B91C1C}) cho các nút hành động chính và thẻ điều hướng đang chọn; xanh lục (\texttt{\#16A34A}) biểu thị trạng thái câu trả lời đúng; đỏ tươi (\texttt{\#DC2626}) báo lỗi cú pháp SQL hoặc phương án sai. \\ \hline
+        Kiểu chữ (Typography) & Font chữ không chân hiện đại (\texttt{Inter}, \texttt{Be Vietnam Pro}) cho văn bản giao diện (cỡ $14\text{px}$ cho nội dung, $20\text{px}$--$24\text{px}$ cho tiêu đề); font đơn cách (\texttt{Consolas}, \texttt{Fira Code}, cỡ $13\text{px}$--$14\text{px}$) cho vùng soạn thảo SQL và thông tin nguồn câu hỏi. \\ \hline
+        Nút bấm và điều hướng & Thanh điều hướng cố định bên trái phân quyền theo vai trò; riêng màn hình thi SQL ẩn thanh bên để mở rộng không gian làm bài. Nút hành động chính tô màu đặc; nút phụ dùng nền xám nhạt hoặc viền mảnh. \\ \hline
+        Thông điệp phản hồi & Thông báo trạng thái thao tác (đăng nhập, lưu đề, tạo câu hỏi AI) hiển thị dạng hộp thoại trượt nổi ở góc trên bên phải và tự ẩn sau $3\text{ giây}$. Lỗi thực thi SQL hoặc phản hồi đúng/sai hiển thị trực tiếp ngay bên dưới khung làm bài. \\ \hline
+    \end{tabular}
+    \caption{Quy chuẩn thiết kế giao diện của hệ thống QueryX}
+    \label{table:quy_chuan_ui}
+\end{table}
+
+Dựa trên các quy chuẩn trên, nhóm tiến hành thiết kế bản phác thảo bố cục (wireframe) cho các màn hình chức năng trọng tâm của sinh viên trước khi triển khai mã nguồn:
+
+\begin{itemize}
+    \item \textbf{Thiết kế màn hình danh sách phòng học (Hình~\ref{fig:wf_phong_hoc}):} Bố cục gồm thanh điều hướng bên trái, thanh tìm kiếm nhanh cùng thông tin tài khoản ở trên cùng. Vùng nội dung chính đặt khối nhập mã phòng thi ở phía trên, tiếp đến là bốn thẻ thống kê tổng quan và danh sách phòng học kèm bộ lọc ở phía dưới.
+    \item \textbf{Thiết kế màn hình ôn tập trắc nghiệm (Hình~\ref{fig:wf_on_tap}):} Phần đầu trang hiển thị bốn thẻ theo dõi tiến trình làm bài. Vùng làm việc bên dưới chia làm hai cột: cột trái trình bày nội dung câu hỏi, bốn phương án lựa chọn A, B, C, D cùng nút xác nhận; cột phải bố trí bản đồ câu hỏi giúp chuyển nhanh giữa các câu và nhận biết trạng thái làm bài.
+\end{itemize}
+
+\begin{figure}[!htb]
+\centering
+\begin{tikzpicture}[font=\sffamily\scriptsize, scale=0.88, transform shape]
+    % Khung ngoài & Sidebar & Topbar
+    \draw[rounded corners=3pt, thick, fill=gray!4] (0,0) rectangle (14.5, 8.0);
+    \draw[fill=white] (0,0) rectangle (3.0, 8.0);
+    \draw[fill=white] (3.0, 7.0) rectangle (14.5, 8.0);
+
+    % Logo + 3 mục menu dạng thanh
+    \draw[fill=red!75!black, rounded corners=2pt] (0.35, 7.2) rectangle (0.8, 7.65);
+    \draw[line width=2pt, gray!60] (0.95, 7.42) -- (2.3, 7.42);
+    \draw[fill=red!75!black, rounded corners=2pt] (0.25, 6.0) rectangle (2.75, 6.45);
+    \draw[line width=2pt, white] (0.5, 6.22) -- (1.8, 6.22);
+    \draw[line width=2pt, gray!50] (0.5, 5.5) -- (1.6, 5.5);
+    \draw[line width=2pt, gray!50] (0.5, 4.9) -- (2.1, 4.9);
+
+    % Thanh tìm kiếm & Avatar trên Topbar
+    \draw[rounded corners=2pt, fill=gray!10, draw=gray!40] (3.35, 7.25) rectangle (9.5, 7.75);
+    \draw[line width=1.5pt, gray!45] (3.6, 7.5) -- (6.2, 7.5);
+    \draw[fill=gray!20, draw=gray!50] (13.7, 7.5) circle (0.24);
+    \draw[line width=1.5pt, gray!50] (12.1, 7.5) -- (13.3, 7.5);
+
+    % Khối tiêu đề trang
+    \draw[rounded corners=3pt, fill=white, draw=gray!40] (3.35, 5.95) rectangle (14.15, 6.75);
+    \draw[line width=2.5pt, black!70] (3.65, 6.35) -- (5.5, 6.35);
+    \draw[rounded corners=2pt, fill=gray!15, draw=gray!45] (12.7, 6.15) rectangle (13.9, 6.55);
+
+    % Khối nhập mã phòng
+    \draw[rounded corners=3pt, fill=white, draw=gray!40] (3.35, 4.35) rectangle (14.15, 5.75);
+    \node[anchor=west, gray] at (3.65, 5.42) {[Khối nhập mã phòng]};
+    \draw[line width=2pt, black!65] (3.65, 5.0) -- (6.5, 5.0);
+    \draw[line width=1.5pt, gray!45] (3.65, 4.65) -- (7.5, 4.65);
+    \draw[rounded corners=2pt, fill=white, draw=gray!50] (9.2, 4.6) rectangle (12.3, 5.15);
+    \draw[rounded corners=2pt, fill=red!65!black] (12.45, 4.6) rectangle (13.9, 5.15);
+    \node[white] at (13.17, 4.87) {Nút chính};
+
+    % 4 Thẻ thống kê (KPI)
+    \foreach \x in {3.35, 6.1, 8.85, 11.6}{
+        \draw[rounded corners=3pt, fill=white, draw=gray!40] (\x, 2.85) rectangle (\x+2.55, 4.1);
+        \draw[line width=1.5pt, gray!45] (\x+0.2, 3.75) -- (\x+1.4, 3.75);
+        \draw[line width=2.5pt, black!70] (\x+0.2, 3.25) -- (\x+0.8, 3.25);
+        \draw[rounded corners=2pt, fill=gray!12, draw=gray!40] (\x+1.9, 3.15) rectangle (\x+2.35, 3.6);
+    }
+
+    % Vùng danh sách & Bộ lọc
+    \draw[rounded corners=3pt, fill=white, draw=gray!40] (3.35, 0.35) rectangle (14.15, 2.6);
+    \node[anchor=west, gray] at (3.65, 2.25) {[Danh sách phòng và Bộ lọc]};
+    \draw[rounded corners=2pt, fill=gray!10, draw=gray!35] (3.65, 1.45) rectangle (8.8, 1.95);
+    \draw[rounded corners=2pt, fill=white, draw=gray!40] (9.0, 1.45) rectangle (11.35, 1.95);
+    \draw[rounded corners=2pt, fill=white, draw=gray!40] (11.55, 1.45) rectangle (13.9, 1.95);
+    \draw[rounded corners=2pt, fill=gray!6, draw=gray!30] (3.65, 0.55) rectangle (13.9, 1.25);
+\end{tikzpicture}
+\caption{Phác thảo bố cục màn hình danh sách phòng học}
+\label{fig:wf_phong_hoc}
+\end{figure}
+
+\begin{figure}[!htb]
+\centering
+\begin{tikzpicture}[font=\sffamily\scriptsize, scale=0.88, transform shape]
+    % Khung ngoài & Sidebar
+    \draw[rounded corners=3pt, thick, fill=gray!4] (0,0) rectangle (14.5, 8.0);
+    \draw[fill=white] (0,0) rectangle (3.0, 8.0);
+
+    % Logo + Menu
+    \draw[fill=red!75!black, rounded corners=2pt] (0.35, 7.2) rectangle (0.8, 7.65);
+    \draw[line width=2pt, gray!60] (0.95, 7.42) -- (2.3, 7.42);
+    \draw[line width=2pt, gray!50] (0.5, 6.22) -- (1.8, 6.22);
+    \draw[line width=2pt, gray!50] (0.5, 5.5) -- (1.6, 5.5);
+    \draw[fill=red!75!black, rounded corners=2pt] (0.25, 4.68) rectangle (2.75, 5.12);
+    \draw[line width=2pt, white] (0.5, 4.9) -- (2.1, 4.9);
+
+    % 4 Thẻ chỉ số tiến trình
+    \foreach \x in {3.35, 6.1, 8.85, 11.6}{
+        \draw[rounded corners=3pt, fill=white, draw=gray!40] (\x, 6.65) rectangle (\x+2.55, 7.75);
+        \draw[line width=1.5pt, gray!45] (\x+0.2, 7.42) -- (\x+1.3, 7.42);
+        \draw[line width=2.5pt, black!70] (\x+0.2, 6.98) -- (\x+1.0, 6.98);
+    }
+
+    % Khối câu hỏi bên trái
+    \draw[rounded corners=3pt, fill=white, draw=gray!40] (3.35, 0.35) rectangle (10.7, 6.35);
+    \draw[fill=red!75!black, rounded corners=2pt] (3.65, 5.7) rectangle (4.85, 6.05);
+    \draw[fill=gray!15, draw=gray!35, rounded corners=2pt] (5.0, 5.7) rectangle (8.5, 6.05);
+    \node[anchor=west, gray] at (3.65, 5.2) {[Nội dung câu hỏi]};
+    \draw[line width=2pt, black!70] (3.65, 4.8) -- (9.2, 4.8);
+
+    % 4 ô đáp án A, B, C, D dạng placeholder
+    \foreach \y/\opt in {3.9/A, 3.15/B, 2.4/C, 1.65/D}{
+        \draw[rounded corners=2pt, fill=gray!8, draw=gray!35] (3.65, \y) rectangle (10.4, \y+0.55);
+        \draw[fill=white, draw=gray!50] (4.0, \y+0.27) circle (0.16);
+        \node at (4.0, \y+0.27) {\opt};
+        \draw[line width=1.8pt, gray!55] (4.35, \y+0.27) -- (7.8, \y+0.27);
+    }
+
+    % Nút Kiểm tra
+    \draw[rounded corners=2pt, fill=red!65!black] (3.65, 0.65) rectangle (5.15, 1.15);
+    \node[white] at (4.4, 0.9) {Nút chính};
+
+    % Bảng điều hướng câu hỏi bên phải
+    \draw[rounded corners=3pt, fill=white, draw=gray!40] (10.95, 2.6) rectangle (14.15, 6.35);
+    \node[anchor=west, gray] at (11.15, 5.95) {[Bản đồ câu hỏi]};
+    \draw[rounded corners=2pt, fill=red!75!black] (11.2, 5.1) rectangle (11.66, 5.55);
+    \node[white] at (11.43, 5.32) {1};
+    \foreach \i/\x in {2/11.76, 3/12.32, 4/12.88, 5/13.44}{
+        \draw[rounded corners=2pt, fill=gray!15, draw=gray!40] (\x, 5.1) rectangle (\x+0.46, 5.55);
+        \node[gray] at (\x+0.23, 5.32) {\i};
+    }
+    % 3 dòng chú thích trạng thái
+    \foreach \y/\col in {4.45/green!60!black, 3.95/red!75!black, 3.45/gray!45}{
+        \fill[\col] (11.3, \y) circle (0.07);
+        \draw[line width=1.5pt, gray!50] (11.5, \y) -- (13.3, \y);
+    }
+\end{tikzpicture}
+\caption{Phác thảo bố cục màn hình ôn tập trắc nghiệm}
+\label{fig:wf_on_tap}
+\end{figure}
 
 \subsection{Thiết kế lớp}
 Phần này có độ dài từ ba đến bốn trang. Sinh viên trình bày thiết kế chi tiết các thuộc tính và phương thức cho một số lớp chủ đạo/quan trọng nhất của ứng dụng (từ 2-4 lớp). Thiết kế chi tiết cho các lớp khác, nếu muốn trình bày, sinh viên đưa vào phần phụ lục.
