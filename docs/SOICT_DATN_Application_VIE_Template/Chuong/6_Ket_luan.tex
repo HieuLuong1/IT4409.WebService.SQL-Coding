@@ -1,12 +1,84 @@
 \documentclass[../DoAn.tex]{subfiles}
 \begin{document}
-\section{Kết luận}
-Sinh viên so sánh kết quả nghiên cứu hoặc sản phẩm của mình với các nghiên cứu hoặc sản phẩm tương tự.
 
-Sinh viên phân tích trong suốt quá trình thực hiện ĐATN, mình đã làm được gì, chưa làm được gì, các đóng góp nổi bật là gì, và tổng hợp những bài học kinh nghiệm rút ra nếu có.
+\section{Kết luận}
+\label{section:6.1}
+
+\subsection{So sánh với các hệ thống tương tự}
+\label{subsection:6.1.1}
+
+Để đánh giá vị trí và tính ứng dụng thực tiễn của sản phẩm, Bảng~\ref{table:so_sanh_he_thong} tổng hợp đối chiếu các đặc tính kỹ thuật cốt lõi của hệ thống \textbf{QueryX} với một số nền tảng luyện tập và đánh giá truy vấn SQL trực tuyến phổ biến hiện nay như LeetCode, HackerRank và W3Schools SQL Tryit.
+
+\begin{table}[!htb]
+    \centering
+    \small
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.18}
+    \begin{tabular}{|>{\raggedright\arraybackslash}p{3.6cm}|>{\raggedright\arraybackslash}p{3.4cm}|>{\raggedright\arraybackslash}p{3.4cm}|>{\raggedright\arraybackslash}p{3.5cm}|}
+        \hline
+        \textbf{Tiêu chí đánh giá} & \textbf{W3Schools Tryit} & \textbf{LeetCode / HackerRank} & \textbf{QueryX (Đề tài)} \\ \hline
+        Mục đích sử dụng & Thực hành cú pháp cơ bản tự do & Luyện thi lập trình, phỏng vấn cá nhân & Giảng dạy, ôn tập và tổ chức thi học phần SQL \\ \hline
+        Loại câu lệnh hỗ trợ chấm tự động & Không chấm tự động (chỉ hiển thị kết quả) & Chủ yếu hỗ trợ câu lệnh truy vấn \texttt{SELECT} & Hỗ trợ cả \texttt{SELECT} lẫn DML (\texttt{INSERT}, \texttt{UPDATE}, \texttt{DELETE}, \texttt{RETURNING}) \\ \hline
+        Cô lập môi trường và mạch đề liên hoàn & Không hỗ trợ; mỗi lần chạy độc lập & CSDL tĩnh theo từng bài rời rạc & Cấp phát bản sao CSDL độc lập theo lượt thi; hỗ trợ chuỗi câu tiên quyết \\ \hline
+        Tổ chức phòng thi và giám sát & Không có & Chỉ hỗ trợ cuộc thi quy mô công khai & Quản lý phòng thi theo lớp, đóng băng đề thi, theo dõi tiến độ qua WebSocket \\ \hline
+        Học liệu lý thuyết và sinh đề AI & Tài liệu tĩnh, không có sinh đề tự động & Không tích hợp bài giảng slide & Tích hợp slide PDF và tự động sinh câu hỏi trắc nghiệm bằng Google Gemini \\ \hline
+    \end{tabular}
+    \caption{So sánh hệ thống QueryX với các nền tảng thực hành SQL phổ biến}
+    \label{table:so_sanh_he_thong}
+\end{table}
+
+Qua bảng đối chiếu có thể thấy, các nền tảng thương mại hiện nay tối ưu tốt cho việc luyện tập cá nhân với các bài toán truy vấn độc lập, nhưng chưa đáp ứng trọn vẹn quy trình đào tạo tại trường đại học vốn đòi hỏi kết hợp giữa giảng dạy slide lý thuyết, tổ chức phòng thi có giám sát và đánh giá đầy đủ các thao tác biến đổi dữ liệu có tính kế thừa. QueryX đã giải quyết trực tiếp khoảng trống này thông qua mô hình tích hợp khép kín phục vụ đồng thời sinh viên, giảng viên và quản trị viên.
+
+\subsection{Tổng kết kết quả đạt được, hạn chế và kinh nghiệm rút ra}
+\label{subsection:6.1.2}
+
+\subsubsection{Những kết quả đã đạt được}
+Sau thời gian nghiên cứu, phân tích, thiết kế và triển khai, đồ án đã hoàn thành toàn bộ các mục tiêu đề ra ban đầu:
+\begin{itemize}
+    \item \textbf{Hoàn thiện hệ thống phần mềm hoàn chỉnh:} Xây dựng trọn vẹn ứng dụng web theo kiến trúc phân tầng khách -- chủ với quy mô $27.000$ dòng mã nguồn ($9.998$ dòng Python cho dịch vụ FastAPI và $17.002$ dòng TypeScript/TSX cho giao diện React), đóng gói thành các đơn vị Docker độc lập và triển khai vận hành thử nghiệm ổn định trên tên miền công khai qua giao thức HTTPS.
+    \item \textbf{Đáp ứng đầy đủ nghiệp vụ cho ba nhóm người dùng:} Hỗ trợ giảng viên quản lý bài giảng PDF, biên soạn cơ sở dữ liệu mẫu, thiết lập phòng thi và theo dõi tiến độ thời gian thực; hỗ trợ sinh viên đọc tài liệu, ôn tập trắc nghiệm và làm bài thi SQL trực tuyến; hỗ trợ quản trị viên quản lý tài khoản và nhật ký hoạt động hệ thống.
+    \item \textbf{Đạt độ tin cậy cao qua kiểm thử:} Thực hiện kiểm thử hộp đen trên $9$ kịch bản nghiệp vụ trọng tâm (đạt tỷ lệ $100\%$) cùng bộ $360$ ca kiểm thử tự động (\texttt{pytest} và \texttt{Vitest}) bao phủ các tầng xử lý của hệ thống.
+\end{itemize}
+
+\subsubsection{Các đóng góp nổi bật của đồ án}
+\begin{itemize}
+    \item \textbf{Cơ chế thực thi cách ly trên sandbox và chấm điểm toàn diện câu lệnh SQL:} Kết hợp cấp phát bản sao PostgreSQL độc lập theo từng lượt thi, đối chiếu trạng thái bảng dữ liệu trước -- sau bằng hàm băm cho các lệnh \texttt{INSERT}, \texttt{UPDATE}, \texttt{DELETE}, tách biệt pha chạy thử với pha nộp bài để chống nghẽn cuối giờ, và cài đặt giải thuật duyệt theo chiều sâu không đệ quy (Iterative DFS) để quản lý bao đóng đồ thị câu hỏi tiên quyết.
+    \item \textbf{Đường ống sinh câu hỏi trắc nghiệm tự động từ bài giảng PDF:} Thiết kế kiến trúc tách lớp qua giao diện trừu tượng \texttt{QuestionGenerator}, trích xuất nội dung trực tiếp từ slide PDF, ép cấu trúc đầu ra chuẩn JSON từ Google Gemini API kèm bộ lọc hậu kiểm và cơ chế điều tiết hạn mức sử dụng hằng ngày bằng \texttt{pg\_cron}.
+\end{itemize}
+
+\subsubsection{Những mặt còn hạn chế}
+Bên cạnh các kết quả đạt được, hệ thống vẫn tồn tại một số hạn chế cần tiếp tục khắc phục:
+\begin{itemize}
+    \item \textbf{Tiêu tốn bộ nhớ khi quy mô cơ sở dữ liệu mẫu lớn:} Do mỗi lượt làm bài khởi tạo một bản sao cơ sở dữ liệu độc lập trong container sandbox, dung lượng RAM tiêu thụ tăng tuyến tính theo số lượng thí sinh thi đồng thời (như đã phân tích ở mục~\ref{subsection:4.5.3}, máy chủ $16\text{ GB}$ RAM chỉ đáp ứng tốt các cơ sở dữ liệu mẫu quy mô vừa và nhỏ từ $5.000$ đến $100.000$ bản ghi/bảng).
+    \item \textbf{Chưa thực hiện kiểm thử chịu tải thực tế quy mô lớn:} Năng lực phục vụ đồng thời nhiều sinh viên hiện mới được đánh giá qua mô hình ước tính bộ nhớ lý thuyết, chưa có số liệu đo kiểm áp lực thực tế bằng các công cụ giả lập tải như k6 hoặc Apache JMeter.
+    \item \textbf{Giới hạn khai thác dữ liệu đa phương thức trong slide:} Thành phần trích xuất văn bản PDF mới đọc được lớp chữ thuần túy, chưa khai thác được thông tin nằm bên trong các hình ảnh biểu đồ thực thể liên kết (ERD) hoặc sơ đồ minh họa trên trang chiếu.
+\end{itemize}
+
+\subsubsection{Bài học kinh nghiệm rút ra}
+Qua quá trình thực hiện đồ án tốt nghiệp, nhóm đã tích lũy được nhiều kinh nghiệm thực tiễn quan trọng trong kỹ nghệ phần mềm: (i) việc phân tách rõ ràng ranh giới giữa tầng nghiệp vụ, tầng truy cập dữ liệu và môi trường thực thi cách ly giúp mã nguồn dễ kiểm thử và mở rộng mà không gây ảnh hưởng dây chuyền; (ii) đối với các hệ thống tích hợp trí tuệ nhân tạo tạo sinh, việc ép lược đồ đầu ra có cấu trúc kết hợp lớp hậu kiểm chặt chẽ và kiểm soát hạn mức ngay từ khâu thiết kế là yếu tố tiên quyết để bảo đảm tính ổn định khi vận hành thực tế.
 
 \section{Hướng phát triển}
-Trong phần này, sinh viên trình bày định hướng công việc trong tương lai để hoàn thiện sản phẩm hoặc nghiên cứu của mình.
+\label{section:6.2}
 
-Trước tiên, sinh viên trình bày các công việc cần thiết để hoàn thiện các chức năng/nhiệm vụ đã làm. Sau đó sinh viên phân tích các hướng đi mới cho phép cải thiện và nâng cấp các chức năng/nhiệm vụ đã làm.
+\subsection{Hoàn thiện các chức năng hiện có}
+\label{subsection:6.2.1}
+
+Trong giai đoạn ngắn hạn, nhóm tập trung vào ba công việc nhằm hoàn thiện độ ổn định và hiệu năng của các phân hệ đã xây dựng:
+\begin{itemize}
+    \item \textbf{Đo kiểm chịu tải thực tế và tinh chỉnh cấu hình máy chủ:} Triển khai kịch bản giả lập $50$--$100$ người dùng truy cập và nộp bài đồng thời bằng công cụ k6 để đo độ trễ phản hồi API, mức tiêu thụ CPU/RAM thực tế của container sandbox và tối ưu các tham số kết nối của PostgreSQL cũng như Uvicorn.
+    \item \textbf{Hoàn thiện chuẩn hóa phụ thuộc giữa các gói:} Tái cấu trúc một số liên kết gọi tắt còn tồn tại giữa tầng giao tiếp và tầng dữ liệu (đã nêu ở mục~\ref{subsection:4.1.2}) về đúng chuẩn kiến trúc phân tầng, đồng thời khắc phục hoàn toàn trường hợp so sánh số thập phân lưu dạng chuỗi trong bộ kiểm thử tự động.
+    \item \textbf{Bổ sung thống kê phân tích kết quả học tập cho giảng viên:} Mở rộng bảng điều khiển của giảng viên với các biểu đồ phân phối điểm theo từng câu hỏi SQL, tỷ lệ lỗi cú pháp thường gặp và mức độ hoàn thành từng chương bài giảng của sinh viên.
+\end{itemize}
+
+\subsection{Định hướng nâng cấp và mở rộng trong tương lai}
+\label{subsection:6.2.2}
+
+Về dài hạn, hệ thống QueryX có thể được nâng cấp theo bốn hướng nghiên cứu và phát triển mới:
+\begin{itemize}
+    \item \textbf{Tối ưu cơ chế cô lập sandbox bằng giao dịch lồng nhau hoặc sao chép khi ghi:} Nghiên cứu thay thế việc nhân bản toàn bộ cơ sở dữ liệu bằng kỹ thuật sử dụng điểm lưu giao dịch (\texttt{SAVEPOINT}) hoặc công nghệ sao chép khi ghi (Copy-on-Write) ở tầng lưu trữ nhằm giảm thiểu đáng kể lượng RAM tiêu thụ khi tổ chức thi trên các bộ dữ liệu lớn hàng triệu bản ghi.
+    \item \textbf{Đánh giá hiệu năng câu lệnh SQL ngoài tính đúng đắn:} Mở rộng bộ chấm điểm tự động để phân tích kế hoạch thực thi truy vấn (\texttt{EXPLAIN ANALYZE}) của PostgreSQL, từ đó chấm điểm thưởng hoặc đưa ra gợi ý tối ưu chỉ mục và cách viết truy vấn cho sinh viên.
+    \item \textbf{Nâng cấp quy trình AI đa phương thức (Multimodal):} Truyền trực tiếp hình ảnh các trang slide PDF cho mô hình Gemini để hệ thống có khả năng đọc hiểu cả biểu đồ ERD, sơ đồ khối và bảng dữ liệu dạng ảnh, nâng cao độ phong phú của ngân hàng câu hỏi trắc nghiệm tự động.
+    \item \textbf{Hỗ trợ đa hệ quản trị cơ sở dữ liệu:} Tận dụng kiến trúc tách lớp của tầng \texttt{sandbox} để bổ sung thêm các bộ thực thi cách ly cho MySQL và SQL Server, giúp giảng viên và sinh viên linh hoạt luyện tập cú pháp trên nhiều hệ quản trị cơ sở dữ liệu khác nhau.
+\end{itemize}
+
 \end{document}
