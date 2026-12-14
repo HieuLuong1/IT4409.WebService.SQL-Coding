@@ -77,7 +77,7 @@ export function RoomsWorkspace() {
     setEditingRoomId(room.id)
     try {
       // Thẻ phòng không tải đề; lấy chi tiết trước khi mở form chỉnh sửa.
-      editRoom(await workspaceApi.room(room.id))
+      editRoom(await workspaceApi.room(room.id, false, false))
     } catch (error) {
       notify(apiError(error))
     } finally {
@@ -286,7 +286,7 @@ export function RoomsWorkspace() {
                     <button
                       className="rm-btn soft sm"
                       title="Chỉnh sửa phòng"
-                      disabled={editingRoomId !== null}
+                      disabled={editingRoomId === room.id}
                       onClick={() => void editListedRoom(room)}
                     >
                       <Icon name="edit" size={16} />

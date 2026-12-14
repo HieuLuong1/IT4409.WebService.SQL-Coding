@@ -55,15 +55,24 @@ _ROOM_ATTEMPTS = """
             GROUP BY a.attempt_id,st.fullname,u.username ORDER BY a.start_at DESC,a.attempt_id DESC
         """
 _ROOM_SUBMISSIONS = """
-            SELECT s.*,a.room_id,a.user_id,COALESCE(st.fullname,u.username) AS student_name
+            SELECT DISTINCT ON (s.attempt_id,s.question_id)
+              s.*,a.room_id,a.user_id,COALESCE(st.fullname,u.username) AS student_name
             FROM submissions s JOIN practice_attempts a USING(attempt_id)
             JOIN users u ON u.user_id=a.user_id LEFT JOIN students st ON st.student_id=a.user_id
             WHERE a.room_id=:room AND (NOT :student OR a.user_id=:user)
-            ORDER BY s.submitted_at,s.submission_id
+            ORDER BY s.attempt_id,s.question_id,s.submitted_at DESC,s.submission_id DESC
         """
+_SCOPED_ATTEMPT_DEF = ATTEMPT_QUESTIONS.replace(
+    "FROM practice_attempts a JOIN practice_rooms r USING(room_id)",
+    "FROM (SELECT * FROM practice_attempts WHERE attempt_id=ANY(:ids)) a JOIN practice_rooms r USING(room_id)",
+).replace(
+    "FROM practice_rooms r JOIN",
+    "FROM (SELECT * FROM practice_rooms WHERE room_id IN (SELECT room_id FROM practice_attempts WHERE attempt_id=ANY(:ids))) r JOIN",
+)
+
 _ATTEMPT_DEFINITIONS = (
     "SELECT * FROM ("
-    + ATTEMPT_QUESTIONS
+    + _SCOPED_ATTEMPT_DEF
     + ") q WHERE assigned_attempt_id=ANY(:ids) "
     + _QUESTION_ORDER
 )

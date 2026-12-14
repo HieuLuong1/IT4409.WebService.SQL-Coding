@@ -84,6 +84,15 @@ function StudentSession({ room }: { room: Room }) {
     return () => clearInterval(timer)
   }, [endsAt, finished])
   useEffect(() => {
+    if (!ownAccount || !canWork) return
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', handleBeforeUnload)
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload)
+  }, [ownAccount, canWork])
+  useEffect(() => {
     if (ownAccount) return
     workspaceApi
       .students()

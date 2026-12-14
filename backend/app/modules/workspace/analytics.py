@@ -8,6 +8,9 @@ from app.modules.workspace.timing import serialize_dates
 _SCOPED_ATTEMPT_QUESTIONS = ATTEMPT_QUESTIONS.replace(
     "FROM practice_attempts a JOIN practice_rooms r USING(room_id)",
     "FROM (SELECT * FROM practice_attempts WHERE CAST(:room AS integer) IS NULL OR room_id=:room) a JOIN practice_rooms r USING(room_id)",
+).replace(
+    "FROM practice_rooms r JOIN",
+    "FROM (SELECT * FROM practice_rooms WHERE CAST(:room AS integer) IS NULL OR room_id=:room) r JOIN",
 )
 
 ENTRIES = (
@@ -162,7 +165,14 @@ STATS_QUERY = (
 )
 
 
+from time import monotonic as _monotonic
+_STATS_CACHE: dict[tuple, tuple[float, dict]] = {}
+
 def statistics(db, room_id=None, page=1, page_size=25, search="", filter="all"):
+    key = (room_id, page, page_size, search.strip(), filter)
+    cached = _STATS_CACHE.get(key)
+    if cached and _monotonic() - cached[0] < 8.0:
+        return cached[1]
     selected = {
         "room": room_id,
         "search": search.strip(),
@@ -180,7 +190,7 @@ def statistics(db, room_id=None, page=1, page_size=25, search="", filter="all"):
     proofs = grade_proofs.for_attempts(
         db, [entry["attempt_id"] for entry in entries if entry["is_exam"]]
     )
-    return serialize_dates(
+    payload = serialize_dates(
         db,
         {
             "summary": {**summary, "rooms": room_counts["total"], "openRooms": room_counts["open"]},
@@ -194,6 +204,10 @@ def statistics(db, room_id=None, page=1, page_size=25, search="", filter="all"):
             "total": total,
         },
     )
+    if len(_STATS_CACHE) > 64:
+        _STATS_CACHE.clear()
+    _STATS_CACHE[key] = (_monotonic(), payload)
+    return payload
 
 
 def activities(db, room_id=None, page=1, page_size=25):

@@ -1,9 +1,10 @@
 import { SubmissionList } from '@/features/rooms/components/SubmissionList'
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Empty, Input, Select, Tag } from 'antd'
+import { workspaceApi } from '@/features/workspace/api'
 import { useWorkspace } from '@/features/workspace/useWorkspace'
-import type { Room, RoomAttempt } from '@/features/workspace/types'
+import type { Room, RoomAttempt, Submission } from '@/features/workspace/types'
 import { dateLabel } from '@/features/workspace/helpers'
 import { AnswerDetail } from './AnswerDetail'
 import { assessAnswer } from './grading'
@@ -16,21 +17,29 @@ export function RoomConsole({ room, view }: { room: Room; view: 'monitor' | 'ans
   const [params] = useSearchParams()
   const [selectedId, setSelectedId] = useState(params.get('attempt') || '')
   const [historyAttemptId, setHistoryAttemptId] = useState('')
+  const [historyItems, setHistoryItems] = useState<Record<string, Submission[]>>({})
+  const [loadingHistory, setLoadingHistory] = useState(false)
   const [questionId, setQuestionId] = useState<string | null>(null)
   const attempts = room.attempts || []
   const online = presence?.[room.id]
-  const latest = (attempt: RoomAttempt) => {
-    const answers = new Map<string, Room['submissions'][number]>()
-    room.submissions
-      .filter((s) => s.attemptId === attempt.id)
-      .sort(
-        (a, b) =>
-          new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime() ||
-          a.id.localeCompare(b.id, undefined, { numeric: true }),
-      )
-      .forEach((s) => answers.set(s.questionId, s))
-    return answers
-  }
+  const latestByAttempt = useMemo(() => {
+    const grouped = new Map<string, Map<string, Room['submissions'][number]>>()
+    const sorted = [...room.submissions].sort(
+      (a, b) =>
+        new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime() ||
+        a.id.localeCompare(b.id, undefined, { numeric: true }),
+    )
+    for (const s of sorted) {
+      let byQ = grouped.get(s.attemptId)
+      if (!byQ) {
+        byQ = new Map()
+        grouped.set(s.attemptId, byQ)
+      }
+      byQ.set(s.questionId, s)
+    }
+    return grouped
+  }, [room.submissions])
+  const latest = (attempt: RoomAttempt) => latestByAttempt.get(attempt.id) ?? new Map()
   const complete = (attempt: RoomAttempt) =>
     (attempt.questions ?? room.questions).length > 0 &&
     (attempt.questions ?? room.questions).every(
@@ -182,23 +191,46 @@ export function RoomConsole({ room, view }: { room: Room; view: 'monitor' | 'ans
               <details
                 className="teacher-submission-history"
                 key={selected?.id}
-                onToggle={(event) =>
-                  setHistoryAttemptId(event.currentTarget.open ? selected?.id || '' : '')
-                }
+                onToggle={(event) => {
+                  const open = event.currentTarget.open
+                  const nextId = open ? selected?.id || '' : ''
+                  setHistoryAttemptId(nextId)
+                  if (open && selected && !historyItems[selected.id]) {
+                    setLoadingHistory(true)
+                    void workspaceApi
+                      .attemptSubmissions({
+                        id: selected.id,
+                        roomId: room.id,
+                        userId: selected.userId,
+                        databaseId: selected.databaseId || '',
+                        status: selected.status === 'submitted' || selected.status === 'expired' ? 'finished' : 'active',
+                        startedAt: selected.startedAt,
+                      })
+                      .then((items) =>
+                        setHistoryItems((prev) => ({ ...prev, [selected.id]: items })),
+                      )
+                      .finally(() => setLoadingHistory(false))
+                  }
+                }}
               >
                 <summary>
-                  Lịch sử nộp câu trả lời ·{' '}
-                  {room.submissions.filter((s) => s.attemptId === selected?.id).length} lần nộp
+                  Lịch sử nộp câu trả lời · {selected?.submissionCount ?? 0} lần nộp
                 </summary>
                 {historyAttemptId === selected?.id && (
-                  <SubmissionList
-                    room={{
-                      ...room,
-                      questions,
-                      submissions: room.submissions.filter((s) => s.attemptId === selected?.id),
-                    }}
-                    canReview
-                  />
+                  loadingHistory && !historyItems[selected.id] ? (
+                    <p className="teacher-muted">Đang tải lịch sử nộp bài…</p>
+                  ) : (
+                    <SubmissionList
+                      room={{
+                        ...room,
+                        questions,
+                        submissions:
+                          historyItems[selected.id] ??
+                          room.submissions.filter((s) => s.attemptId === selected?.id),
+                      }}
+                      canReview
+                    />
+                  )
                 )}
               </details>
               <AnswerDetail

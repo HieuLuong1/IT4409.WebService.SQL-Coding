@@ -22,9 +22,20 @@ from app.sandbox import samples
 
 
 def _attach_execution_results(db, submissions):
-    """Gắn kết quả chạy đã lưu (file trong storage) vào từng bài nộp."""
-    scope = execution_storage.database_scope(db) if submissions else ""
+    """Gắn kết quả chạy cho bài nộp mới nhất của từng (lượt, câu) để giảm tải payload."""
+    if not submissions:
+        return
+    scope = execution_storage.database_scope(db)
+    latest_ids = {}
+    for s in submissions:
+        key = (s["attempt_id"], s["question_id"])
+        latest_ids[key] = s["submission_id"]
+    keep = set(latest_ids.values())
     for submission in submissions:
+        if submission["submission_id"] not in keep:
+            submission["execution_result"] = None
+            submission["execution_error"] = None
+            continue
         stored = execution_storage.load(scope, submission)
         submission["execution_result"] = stored.get("result")
         submission["execution_error"] = stored.get("error")

@@ -1,3 +1,4 @@
+from datetime import timedelta
 """Lượt làm bài: vào phòng, chạy SQL trên sandbox, nộp bài, chấm và kết thúc."""
 
 from hashlib import sha256
@@ -395,32 +396,44 @@ def finish_attempt(db, attempt_id, user_id, *, expired_only=False, background_ta
         return None
     if in_progress:
         room = room_record(db, a["room_id"])
-        # Recheck the deadline under the room and attempt locks.
-        if expired_only and (
-            (room["duration"] or 0) <= 0 or timing.state(room, a, timing.now(db)) != "expired"
-        ):
-            return None
-        if not definition_repo.complete_attempt_definition(db, attempt_id):
+        current = timing.now(db)
+        is_practice = (room["duration"] or 0) <= 0
+        # Recheck the deadline or 15-minute practice idle timeout under locks.
+        if expired_only:
+            if is_practice:
+                latest_sub = attempt_repo.last_submission(db, attempt_id, None) if False else None
+                subs = attempt_repo.latest_answers(db, attempt_id)
+                last_act = max([a["start_at"], *(s["submitted_at"] for s in subs if s.get("submitted_at"))])
+                practice_timed_out = (
+                    (room["end_time"] is not None and current >= room["end_time"])
+                    or (last_act + timedelta(minutes=15) <= current)
+                )
+                if not practice_timed_out:
+                    return None
+            elif timing.state(room, a, current) != "expired":
+                return None
+        has_def = definition_repo.complete_attempt_definition(db, attempt_id)
+        if not has_def and not (expired_only and is_practice):
             if expired_only:
                 return None
             raise HTTPException(409, "Lượt làm cũ chưa lưu đầy đủ đề và đáp án để chấm.")
-        # Both manual submission and expiry grade the latest saved answer for each question.
-        scope = execution_storage.database_scope(db)
-        for answer in attempt_repo.latest_answers(db, attempt_id):
-            if answer["score"] is not None:
-                continue
-            captured = execution_storage.load(scope, answer)
-            expected = answer["expected_result"]
-            score, correct, _ = grader.grade_result(
-                expected,
-                captured.get("result"),
-                answer["points"],
-                captured.get("error"),
-            )
-            attempt_repo.set_answer_grade(db, answer["submission_id"], score, correct)
-        attempt_repo.update_total_score(db, attempt_id)
-    if in_progress:
-        expired = expired_only or timing.state(room, a, timing.now(db)) == "expired"
+        if has_def:
+            # Both manual submission and expiry grade the latest saved answer for each question.
+            scope = execution_storage.database_scope(db)
+            for answer in attempt_repo.latest_answers(db, attempt_id):
+                if answer["score"] is not None:
+                    continue
+                captured = execution_storage.load(scope, answer)
+                expected = answer["expected_result"]
+                score, correct, _ = grader.grade_result(
+                    expected,
+                    captured.get("result"),
+                    answer["points"],
+                    captured.get("error"),
+                )
+                attempt_repo.set_answer_grade(db, answer["submission_id"], score, correct)
+            attempt_repo.update_total_score(db, attempt_id)
+        expired = (not is_practice) and (expired_only or timing.state(room, a, current) == "expired")
         attempt_repo.finish_attempt(db, attempt_id, "expired" if expired else "submitted")
     result = get_attempt(db, attempt_id, user_id)
     db.commit()

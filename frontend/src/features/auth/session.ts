@@ -37,8 +37,11 @@ export function homePath(role: Role | null | undefined): string {
  *  trang đó khi nó thuộc khu vực của vai trò vừa đăng nhập; nếu không, về trang mặc định. */
 export function postLoginPath(role: Role | null | undefined, fromPath: string | null): string {
   const home = homePath(role)
+  const isStudentOnlyPath =
+    fromPath?.startsWith('/workspace/student') || fromPath?.includes('/student')
   if (
     fromPath &&
+    !(role === 'teacher' && isStudentOnlyPath) &&
     (fromPath === home || fromPath.startsWith(`${home}/`) || fromPath.startsWith(`${home}?`))
   ) {
     return fromPath

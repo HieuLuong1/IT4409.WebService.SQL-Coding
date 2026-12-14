@@ -53,13 +53,34 @@ def expired_exam_attempts(db, after_id, limit):
         """
         SELECT a.attempt_id, a.user_id
         FROM practice_attempts a JOIN practice_rooms r USING (room_id)
-        WHERE a.status='in_progress' AND a.attempt_id>:after_id AND r.duration>0
-          AND (r.end_time<=LOCALTIMESTAMP
-               OR a.start_at+r.duration*INTERVAL '1 minute'<=LOCALTIMESTAMP)
+        WHERE a.status='in_progress' AND a.attempt_id>:after_id
           AND (
+            (
+              COALESCE(r.duration, 0) > 0
+              AND (r.end_time<=LOCALTIMESTAMP
+                   OR a.start_at+r.duration*INTERVAL '1 minute'<=LOCALTIMESTAMP)
+              AND (
         """
         + COMPLETE_DEFINITION
-        + ") ORDER BY a.attempt_id LIMIT :limit",
+        + """
+              )
+            )
+            OR (
+              COALESCE(r.duration, 0) <= 0
+              AND (
+                r.end_time<=LOCALTIMESTAMP
+                OR GREATEST(
+                  a.start_at,
+                  COALESCE(
+                    (SELECT MAX(s.submitted_at) FROM submissions s WHERE s.attempt_id=a.attempt_id),
+                    a.start_at
+                  )
+                ) + INTERVAL '15 minutes' <= LOCALTIMESTAMP
+              )
+            )
+          )
+        ORDER BY a.attempt_id LIMIT :limit
+        """,
         after_id=after_id,
         limit=limit,
     )
