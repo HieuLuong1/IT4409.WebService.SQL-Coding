@@ -1,6 +1,8 @@
 \documentclass[../DoAn.tex]{subfiles}
 \begin{document}
 
+Trên cơ sở nền tảng lý thuyết và các công nghệ đã phân tích ở Chương 3, Chương 4 tập trung trình bày về quá trình thiết kế, xây dựng, kiểm thử và triển khai hệ thống QueryX. Cụ thể, nội dung chương bao gồm năm phần chính: (i) lựa chọn và thiết kế kiến trúc phần mềm tổng quan cùng thiết kế chi tiết các nhóm gói trong mục~\ref{section:4.1}; (ii) đặc tả thiết kế chi tiết về giao diện, lớp xử lý và cơ sở dữ liệu trong mục~\ref{section:4.2}; (iii) trình bày danh mục thư viện, công cụ phát triển và kết quả xây dựng ứng dụng trong mục~\ref{section:4.3}; (iv) xây dựng kịch bản và tổng hợp kết quả kiểm thử các luồng chức năng trọng tâm trong mục~\ref{sec:kiem_thu_queryx}; và (v) mô tả mô hình triển khai thực tế của hệ thống trong mục~\ref{section:4.5}.
+
 \section{Thiết kế kiến trúc}
 \label{section:4.1}
 \subsection{Lựa chọn kiến trúc phần mềm}
@@ -97,6 +99,7 @@ Lớp \texttt{AiQuizService} tự tạo ba đối tượng truy cập dữ liệ
 \end{sloppypar}
 
 \section{Thiết kế chi tiết}
+\label{section:4.2}
 \subsection{Thiết kế giao diện}
 Phần này có độ dài từ hai đến ba trang. Sinh viên đặc tả thông tin về màn hình mà ứng dụng của mình hướng tới, bao gồm độ phân giải màn hình, kích thước màn hình, số lượng màu sắc hỗ trợ, v.v. Tiếp đến, sinh viên đưa ra các thống nhất/chuẩn hóa của mình khi thiết kế giao diện như thiết kế nút, điều khiển, vị trí hiển thị thông điệp phản hồi, phối màu, v.v. Sau cùng sinh viên đưa ra một số hình ảnh minh họa thiết kế giao diện cho các chức năng quan trọng nhất. Lưu ý, sinh viên không nhầm lẫn giao diện thiết kế với giao diện của sản phẩm sau cùng.
 
@@ -109,6 +112,7 @@ Phần này có độ dài từ ba đến bốn trang. Sinh viên trình bày th
 Phần này có độ dài từ hai đến bốn trang. Sinh viên thiết kế, vẽ và giải thích biểu đồ thực thể liên kết (E-R diagram). Từ đó, sinh viên thiết kế cơ sở dữ liệu tùy theo hệ quản trị cơ sở dữ liệu mà mình sử dụng (SQL, NoSQL, Firebase, v.v.).
 
 \section{Xây dựng ứng dụng}
+\label{section:4.3}
 \subsection{Thư viện và công cụ sử dụng}
 Bảng \ref{table:cong_cu} liệt kê các ngôn ngữ, thư viện, dịch vụ và công cụ được sử dụng để phát triển hệ thống. Phiên bản thư viện được lấy từ các tệp khóa phiên bản của dự án (\texttt{uv.lock} và \texttt{package-lock.json}).
 
@@ -291,6 +295,7 @@ Học lý thuyết, trắc nghiệm và AI & 3 & 3 & 0 & 0 \\ \hline
 Mã nguồn còn có 360 ca kiểm thử tự động. Phần máy chủ có 252 ca. Phần giao diện có 108 ca. Kết quả chạy có 359 ca đạt. Một ca không đạt liên quan đến đáp án cũ có số thập phân được lưu dưới dạng chuỗi. Bài làm đúng trong trường hợp này bị chấm 0 điểm. Lỗi này chưa được khắc phục. Hiệu năng của hệ thống chưa được đánh giá.
 
 \section{Triển khai}
+\label{section:4.5}
 Sinh viên trình bày mô hình và/hoặc cách thức triển khai thử nghiệm/thực tế. Ứng dụng của sinh viên được triển khai trên server/thiết bị gì, cấu hình như thế nào. Kết quả triển khai thử nghiệm nếu có (số lượng người dùng, số lượng truy cập, thời gian phản hồi, phản hồi người dùng, khả năng chịu tải, các thống kê, v.v.).
 
 \end{document}
