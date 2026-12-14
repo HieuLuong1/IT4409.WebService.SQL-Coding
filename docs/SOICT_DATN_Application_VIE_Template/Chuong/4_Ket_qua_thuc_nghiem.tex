@@ -2,33 +2,99 @@
 \begin{document}
 
 \section{Thiết kế kiến trúc}
+\label{section:4.1}
 \subsection{Lựa chọn kiến trúc phần mềm}
-Mục này có độ dài từ một đến ba trang. Sinh viên cần lựa chọn kiến trúc phần mềm cho ứng dụng của mình như: kiến trúc ba lớp MVC, MVP, SOA, Microservice, v.v. rồi giải thích sơ bộ về kiến trúc đó (không giải thích chi tiết/dài dòng).
-Sử dụng kiến trúc phần mềm đã chọn ở trên, sinh viên mô tả kiến trúc cụ thể cho ứng dụng của mình. Gợi ý: sinh viên áp dụng lý thuyết chung vào hệ thống/sản phẩm của mình như thế nào, có thay đổi, bổ sung hoặc cải tiến gì không. Ví dụ, thành phần M trong kiến trúc lý thuyết MVC sẽ là những thành phần cụ thể nào (ví dụ: là interface I + class C1 + class C2, v.v.) trong kiến trúc phần mềm của sinh viên.
+\label{subsection:4.1.1}
+Hệ thống sử dụng kiến trúc phân tầng theo mô hình khách chủ. Phần khách là ứng dụng React chạy trên trình duyệt. Phần máy chủ là một ứng dụng FastAPI nguyên khối.
+
+Kiến trúc phân tầng chia phần mềm thành các tầng xếp chồng. Mỗi tầng đảm nhận một nhóm nhiệm vụ. Tầng trên sử dụng dịch vụ của tầng dưới. Tầng dưới không cần biết tầng nào đang gọi mình.
+
+Hệ thống gồm năm tầng. Tầng giao diện hiển thị màn hình. Tầng giao tiếp tiếp nhận yêu cầu. Tầng nghiệp vụ xử lý quy tắc của phòng thi và bài giảng. Tầng dữ liệu và tích hợp làm việc với CSDL và dịch vụ bên ngoài. Tầng nền tảng cung cấp cấu hình và kết nối dùng chung.
+
+Kiến trúc phân tầng được chọn vì ba lý do. Quy tắc nghiệp vụ được tách khỏi phần xử lý HTTP và câu lệnh SQL. Mỗi tầng có thể được kiểm thử riêng. Cả máy chủ được triển khai như một ứng dụng nên phù hợp với quy mô của nhóm.
+
+Hai kiến trúc khác đã được xem xét nhưng không được chọn.
+
+\begin{itemize}
+    \item \textbf{MVC:} Kiến trúc này chia ứng dụng thành Model, View và Controller. Máy chủ của hệ thống chỉ cung cấp API. Phần hiển thị nằm trong ứng dụng React riêng. Thành phần View vì vậy không có vai trò ở phía máy chủ.
+    \item \textbf{Vi dịch vụ:} Kiến trúc này tách hệ thống thành nhiều dịch vụ độc lập. Các chức năng vào phòng, chấm bài và ghi điểm đang dùng chung một CSDL. Việc tách chúng sẽ phát sinh giao dịch phân tán. Chi phí này không cần thiết với quy mô hiện tại.
+\end{itemize}
 
 \subsection{Thiết kế tổng quan}
-Sinh viên vẽ biểu đồ gói UML (UML package diagram), nêu rõ sự phụ thuộc giữa các gói (package). SV cần vẽ các gói sao cho chúng được phân theo các tầng rõ ràng, không được sắp đặt package lộn xộn trong hình vẽ. Sinh viên chú ý các quy tắc thiết kế (Các gói không phụ thuộc lẫn nhau, gói tầng dưới không phụ thuộc gói tầng trên, không phụ thuộc bỏ qua tầng, v.v.) và cần giải thích sơ lược về mục đích/nhiệm vụ của từng package. SV tham khảo ví dụ minh họa trong Hình \ref{fig:Fig1}.
+\label{subsection:4.1.2}
+Hình~\ref{fig:goi_tong_quan} trình bày các gói chính theo năm tầng. Mũi tên đi từ gói sử dụng đến gói được sử dụng. Gói \texttt{router} đại diện cho bộ định tuyến của các mô-đun. Gói \texttt{repository} đại diện cho phần truy cập dữ liệu của \texttt{workspace} và \texttt{lectures}.
 
-\begin{figure}[H]
+\begin{figure}[!htb]
     \centering
-    \includegraphics[width=0.8\linewidth]{Picture1.png}
-    \caption{Ví dụ biểu đồ phụ thuộc gói}
-    \label{fig:Fig1}
+    \includegraphics[width=0.82\linewidth]{BD_goi_tong_quan.png}
+    \caption{Biểu đồ phụ thuộc giữa các gói}
+    \label{fig:goi_tong_quan}
 \end{figure}
+
+Bảng~\ref{table:phan_tang} mô tả nhiệm vụ của từng gói.
+
+\begin{table}[!htb]
+    \centering
+    \small
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.1}
+    \begin{tabular}{|>{\raggedright\arraybackslash}p{2.3cm}|>{\raggedright\arraybackslash}p{3.7cm}|>{\raggedright\arraybackslash}p{7.9cm}|}
+        \hline
+        \textbf{Tầng} & \textbf{Gói} & \textbf{Nhiệm vụ} \\ \hline
+        Giao diện & \texttt{features} & Chứa màn hình theo từng chức năng \\ \cline{2-3}
+         & \texttt{components} & Chứa thành phần giao diện dùng lại \\ \cline{2-3}
+         & \texttt{api} & Gửi yêu cầu đến máy chủ \\ \hline
+        Giao tiếp & \texttt{router} & Tiếp nhận và kiểm tra yêu cầu REST \\ \cline{2-3}
+         & \texttt{realtime} & Gửi sự kiện qua WebSocket \\ \cline{2-3}
+         & \texttt{jobs} & Kết thúc lượt quá hạn và công bố bằng chứng điểm \\ \hline
+        Nghiệp vụ & \texttt{workspace.services} & Quản lý phòng, câu hỏi và lượt làm \\ \cline{2-3}
+         & \texttt{grading} & Chấm điểm và lưu kết quả chạy SQL \\ \cline{2-3}
+         & \texttt{auth}, \texttt{users}, \texttt{admin} & Quản lý đăng nhập, tài khoản và nhật ký \\ \cline{2-3}
+         & \texttt{lectures} & Quản lý bài giảng và ôn tập \\ \hline
+        Dữ liệu và & \texttt{repository} & Đọc và ghi CSDL chính \\ \cline{2-3}
+        tích hợp & \texttt{sandbox} & Chạy SQL trong CSDL cách ly \\ \cline{2-3}
+         & \texttt{integrations} & Kết nối Gemini, Google Drive và SMTP \\ \hline
+        Nền tảng & \texttt{core} & Cung cấp cấu hình, kết nối CSDL và hàm bảo mật \\ \hline
+    \end{tabular}
+    \caption{Nhiệm vụ của các gói}
+    \label{table:phan_tang}
+\end{table}
+
+Các phụ thuộc chính đi từ tầng trên xuống tầng dưới. Gói \texttt{core} được mọi tầng dùng chung. Hình~\ref{fig:goi_tong_quan} chỉ vẽ các phụ thuộc chính để dễ theo dõi.
+
+\begin{sloppypar}
+Mã nguồn còn một số ngoại lệ. Gói \texttt{router} gọi thẳng \texttt{sandbox} để xem dữ liệu mẫu. Gói này cũng gọi thẳng \texttt{integrations} để gửi thư. Gói \texttt{jobs} gọi thẳng \texttt{repository} để tìm lượt quá hạn. Ba trường hợp này bỏ qua tầng nghiệp vụ. Gói \texttt{api} đọc phiên đăng nhập từ \texttt{features}. Gói \texttt{admin} đọc số kết nối từ \texttt{realtime}. Gói \texttt{repository} dùng lại hàm kiểm tra câu tiên quyết ở tầng nghiệp vụ. Các phụ thuộc này cần được tách ra khi hệ thống mở rộng.
+\end{sloppypar}
 
 \subsection{Thiết kế chi tiết gói}
-Sinh viên thiết kế và lần lượt vẽ biểu đồ thiết kế cho từng package, hoặc một nhóm các package liên quan để giải quyết một vấn đề gì đó. Khi vẽ thiết kế gói, sinh viên chỉ cần đưa tên lớp, không cần chỉ ra các thành viên phương thức và thuộc tính. SV tham khảo ví dụ minh họa trong Hình \ref{fig:Fig2}.
+\label{subsection:4.1.3}
+Mục này trình bày hai nhóm gói. Nhóm thứ nhất xử lý việc làm bài và chấm SQL. Nhóm thứ hai xử lý bài giảng và ôn tập. Ký hiệu «module» chỉ mô-đun Python gồm các hàm.
 
-Sinh viên cần vẽ rõ ràng quan hệ giữa các lớp trong biểu đồ. Các quan hệ bao gồm: phụ thuộc (dependency), kết hợp (association), kết tập (aggregation), hợp thành (composition), kế thừa (inheritance), và thực thi (implementation). Các quan hệ này đều đã được minh họa trong Hình \ref{fig:Fig2}.
-
-Sau khi vẽ hình minh họa, sinh viên cần giải thích ngắn gọn về thiết kế của mình. 
-
-\begin{figure}[H]
+\begin{figure}[!htb]
     \centering
-    \includegraphics[width=0.8\linewidth]{Picture2.png}
-    \caption{Ví dụ thiết kế gói}
-    \label{fig:Fig2}
+    \includegraphics[width=0.78\linewidth]{BD_goi_lam_bai.png}
+    \caption{Thiết kế nhóm gói làm bài và chấm SQL}
+    \label{fig:goi_lam_bai}
 \end{figure}
+
+\begin{sloppypar}
+Hình~\ref{fig:goi_lam_bai} trình bày các thành phần tham gia chạy và nộp câu trả lời. Mô-đun \texttt{router} nhận dữ liệu theo lớp \texttt{SubmissionInput}. Mô-đun \texttt{attempts} ở tầng nghiệp vụ điều phối lượt làm. Mô-đun \texttt{runner} chạy câu lệnh SQL. Mô-đun \texttt{state} ghi nhận trạng thái CSDL. Mô-đun \texttt{grader} so sánh kết quả với đáp án. Mô-đun \texttt{execution\_storage} lưu kết quả đã chạy. Các mô-đun gọi hàm của nhau nên quan hệ giữa chúng là phụ thuộc.
+\end{sloppypar}
+
+\begin{figure}[!htb]
+    \centering
+    \includegraphics[width=0.86\linewidth]{BD_goi_bai_giang.png}
+    \caption{Thiết kế nhóm gói bài giảng và ôn tập}
+    \label{fig:goi_bai_giang}
+\end{figure}
+
+\begin{sloppypar}
+Hình~\ref{fig:goi_bai_giang} trình bày các lớp của nhóm bài giảng. Lớp \texttt{LectureManagementService} quản lý nội dung bài giảng. Lớp \texttt{RevisionSessionService} quản lý đợt ôn tập. Lớp \texttt{AiQuizService} tạo đề bằng AI.
+\end{sloppypar}
+
+\begin{sloppypar}
+Lớp \texttt{AiQuizService} tự tạo ba đối tượng truy cập dữ liệu. Quan hệ giữa chúng là hợp thành. Bộ sinh câu hỏi và bộ đọc slide có thể được truyền từ bên ngoài. Quan hệ với hai thành phần này là kết tập. Lớp \texttt{GeminiQuestionGenerator} thực thi giao diện \texttt{QuestionGenerator}. Thiết kế này cho phép thay mô hình AI mà không sửa lớp nghiệp vụ. Ba lớp truy cập dữ liệu cùng kế thừa \texttt{SqlRepository}.
+\end{sloppypar}
 
 \section{Thiết kế chi tiết}
 \subsection{Thiết kế giao diện}
@@ -96,22 +162,32 @@ Sinh viên cần thống kê các thông tin về ứng dụng của mình như:
 \subsection{Minh họa các chức năng chính}
 Sinh viên lựa chọn và đưa ra màn hình cho các chức năng chính, quan trọng, và thú vị nhất. Mỗi giao diện cần phải có lời giải thích ngắn gọn. Khi giải thích, sinh viên có thể kết hợp với các chú thích ở trong hình ảnh giao diện.
 
-\clearpage
 \section{Kiểm thử}
 \label{sec:kiem_thu_queryx}
 \subsection{Phạm vi và phương pháp}
-Chín ca tiêu biểu tập trung vào bốn luồng chức năng chính: giảng viên tạo phòng và quản lý sinh viên; giảng viên tạo database và câu hỏi SQL; sinh viên thi SQL; sinh viên học lý thuyết và làm trắc nghiệm, gồm đề từ ngân hàng và đề do AI tạo. Kiểm thử hộp đen áp dụng phân vùng tương đương cho đầu vào, bảng quyết định cho tiên quyết và chuyển trạng thái cho làm bài, nộp bài.
+Phần kiểm thử gồm chín ca tiêu biểu. Các ca này thuộc bốn luồng chức năng chính:
 
-Chuẩn bị tài khoản giảng viên và sinh viên riêng, bài học có PDF công khai và năm câu trắc nghiệm. Ca DB01 dùng hai file DDL và seed của \texttt{hotel\_demo}; các ca tạo đề và thi SQL dùng \texttt{CHUAN\_CHAM\_SQL\_20} gồm ba bảng và 20 câu, mỗi câu 0,5 điểm. Phòng thi có lịch hợp lệ; mỗi ca SQL dùng lượt mới, chạy đủ tiên quyết.
+\begin{itemize}
+    \item Giảng viên tạo phòng và quản lý sinh viên.
+    \item Giảng viên tạo database và câu hỏi SQL.
+    \item Sinh viên thi SQL.
+    \item Sinh viên học lý thuyết và làm trắc nghiệm.
+\end{itemize}
+
+Các ca được thực hiện theo phương pháp kiểm thử hộp đen. Kỹ thuật phân vùng tương đương được dùng cho dữ liệu đầu vào. Kỹ thuật bảng quyết định được dùng cho câu tiên quyết. Kỹ thuật chuyển trạng thái được dùng cho thao tác làm bài và nộp bài.
+
+Môi trường kiểm thử có tài khoản giảng viên và sinh viên riêng. Bài học có slide PDF công khai và năm câu trắc nghiệm. Ca DB01 dùng hai tệp DDL và seed của \texttt{hotel\_demo}. Các ca tạo đề và thi SQL dùng database \texttt{CHUAN\_CHAM\_SQL\_20}. Database này có ba bảng và 20 câu hỏi. Mỗi câu có 0,5 điểm. Phòng thi có lịch hợp lệ. Mỗi ca SQL dùng một lượt làm mới và chạy đủ câu tiên quyết.
 
 \subsection{Giảng viên tạo phòng và quản lý sinh viên}
+Bảng~\ref{tab:tc_phong} kiểm tra việc tạo phòng thi và theo dõi sinh viên.
+
 \begingroup
 \fontsize{10.5}{12.5}\selectfont
-\setlength{\tabcolsep}{3pt}
+\setlength{\tabcolsep}{4pt}
 \setlength{\LTpre}{6pt}
 \setlength{\LTpost}{6pt}
-\renewcommand{\arraystretch}{1.1}
-\begin{longtable}{|p{0.08\linewidth}|p{0.345\linewidth}|p{0.395\linewidth}|p{0.105\linewidth}|}
+\renewcommand{\arraystretch}{1.15}
+\begin{longtable}{|>{\raggedright\arraybackslash}p{1.1cm}|>{\raggedright\arraybackslash}p{5.2cm}|>{\raggedright\arraybackslash}p{5.9cm}|>{\raggedright\arraybackslash}p{1.5cm}|}
 \caption{Kiểm thử tạo phòng và quản lý sinh viên}\label{tab:tc_phong}\\
 \hline
 \textbf{Mã} & \textbf{Thao tác kiểm thử} & \textbf{Kết quả mong đợi} & \textbf{Thực tế} \\ \hline
@@ -119,18 +195,21 @@ Chuẩn bị tài khoản giảng viên và sinh viên riêng, bài học có PD
 \hline
 \textbf{Mã} & \textbf{Thao tác kiểm thử} & \textbf{Kết quả mong đợi} & \textbf{Thực tế} \\ \hline
 \endhead
-PH01 & Tạo phòng thi với tên, mã, lịch và database hợp lệ; chọn câu 10, xác nhận thêm tiên quyết, lưu rồi mở lại. & Tạo thành công; lưu đủ câu 3, 5, 6, 7, 9, 10, giữ số thứ tự gốc. Không lưu bộ đề thiếu tiên quyết. & Đạt \\ \hline
-PH02 & Mở phòng trong lịch thi; sinh viên vào và nộp một câu. Giảng viên xem Theo dõi sinh viên và chi tiết bài làm. & Hiển thị đúng sinh viên, lượt làm và số câu đã nộp; xem được bài tương ứng. Khi đã có lượt làm, không cho đổi database/bộ câu hỏi. & Đạt \\ \hline
+PH01 & Tạo phòng thi với tên, mã, lịch và database hợp lệ. Chọn câu 10. Xác nhận thêm câu tiên quyết. Lưu phòng rồi mở lại. & Phòng được tạo thành công. Đề có đủ câu 3, 5, 6, 7, 9 và 10. Số thứ tự gốc được giữ nguyên. Hệ thống không lưu bộ đề thiếu câu tiên quyết. & Đạt \\ \hline
+PH02 & Sinh viên vào phòng trong lịch thi và nộp một câu. Giảng viên mở màn hình Theo dõi sinh viên và xem chi tiết bài làm. & Màn hình hiển thị đúng sinh viên, lượt làm và số câu đã nộp. Giảng viên xem được bài tương ứng. Phòng đã có lượt làm không cho đổi database và bộ câu hỏi. & Đạt \\ \hline
 \end{longtable}
 \endgroup
+
 \subsection{Giảng viên tạo database và câu hỏi SQL}
+Bảng~\ref{tab:tc_database} kiểm tra việc tạo database mẫu và câu hỏi.
+
 \begingroup
 \fontsize{10.5}{12.5}\selectfont
-\setlength{\tabcolsep}{3pt}
+\setlength{\tabcolsep}{4pt}
 \setlength{\LTpre}{6pt}
 \setlength{\LTpost}{6pt}
-\renewcommand{\arraystretch}{1.1}
-\begin{longtable}{|p{0.08\linewidth}|p{0.345\linewidth}|p{0.395\linewidth}|p{0.105\linewidth}|}
+\renewcommand{\arraystretch}{1.15}
+\begin{longtable}{|>{\raggedright\arraybackslash}p{1.1cm}|>{\raggedright\arraybackslash}p{5.2cm}|>{\raggedright\arraybackslash}p{5.9cm}|>{\raggedright\arraybackslash}p{1.5cm}|}
 \caption{Kiểm thử tạo database và câu hỏi SQL}\label{tab:tc_database}\\
 \hline
 \textbf{Mã} & \textbf{Thao tác kiểm thử} & \textbf{Kết quả mong đợi} & \textbf{Thực tế} \\ \hline
@@ -138,22 +217,21 @@ PH02 & Mở phòng trong lịch thi; sinh viên vào và nộp một câu. Giả
 \hline
 \textbf{Mã} & \textbf{Thao tác kiểm thử} & \textbf{Kết quả mong đợi} & \textbf{Thực tế} \\ \hline
 \endhead
-DB01 & Tạo DB thử mới bằng hai file \texttt{hotel\_demo.ddl.sql} và \texttt{hotel\_demo.seed.sql}; mở chi tiết để xem cấu trúc và dữ liệu. & Có bốn bảng: \texttt{room\_types} (3 dòng), \texttt{rooms} (5), \texttt{guests} (4), \texttt{bookings} (5). Ghi nhận đúng người tạo; chưa thể chọn DB cho phòng khi chưa có câu hỏi. & Đạt \\ \hline
-DB02 & Trong DB vừa tạo, nhập đề và SQL đáp án; khai báo tiên quyết nếu có, chạy đáp án rồi lưu câu ở trạng thái mở. & Lưu đủ nội dung, điểm, tiên quyết và kết quả làm đáp án. Khi đã có câu hỏi mở và đáp án hợp lệ, DB có thể dùng để chọn câu tạo đề cho phòng. & Đạt \\ \hline
+DB01 & Tạo database mới bằng hai tệp \texttt{hotel\_demo.ddl.sql} và \texttt{hotel\_demo.seed.sql}. Mở chi tiết để xem cấu trúc và dữ liệu. & Database có bốn bảng: \texttt{room\_types} (3 dòng), \texttt{rooms} (5 dòng), \texttt{guests} (4 dòng) và \texttt{bookings} (5 dòng). Người tạo được ghi nhận đúng. Database chưa có câu hỏi nên chưa thể chọn cho phòng. & Đạt \\ \hline
+DB02 & Nhập đề và SQL đáp án trong database vừa tạo. Khai báo câu tiên quyết nếu có. Chạy đáp án rồi lưu câu ở trạng thái mở. & Hệ thống lưu đủ nội dung, điểm, câu tiên quyết và kết quả đáp án. Database có câu hỏi mở và đáp án hợp lệ được phép dùng để tạo đề. & Đạt \\ \hline
 \end{longtable}
 \endgroup
 
-\clearpage
 \subsection{Sinh viên thi SQL}
-SELECT được chấm trên toàn bộ kết quả; lệnh ghi được đối chiếu trạng thái database, kèm bảng trả về nếu có RETURNING. Nộp bài không chạy lại SQL.
+Bảng~\ref{tab:tc_thi_sql} kiểm tra việc chấm điểm và nộp bài. Câu SELECT được chấm trên toàn bộ kết quả. Lệnh ghi được chấm theo trạng thái database. Lệnh có RETURNING được chấm thêm bảng trả về. Hệ thống không chạy lại SQL khi nộp bài.
 
 \begingroup
 \fontsize{10.5}{12.5}\selectfont
-\setlength{\tabcolsep}{3pt}
+\setlength{\tabcolsep}{4pt}
 \setlength{\LTpre}{6pt}
 \setlength{\LTpost}{6pt}
-\renewcommand{\arraystretch}{1.1}
-\begin{longtable}{|p{0.08\linewidth}|p{0.345\linewidth}|p{0.395\linewidth}|p{0.105\linewidth}|}
+\renewcommand{\arraystretch}{1.15}
+\begin{longtable}{|>{\raggedright\arraybackslash}p{1.1cm}|>{\raggedright\arraybackslash}p{5.2cm}|>{\raggedright\arraybackslash}p{5.9cm}|>{\raggedright\arraybackslash}p{1.5cm}|}
 \caption{Kiểm thử luồng thi SQL của sinh viên}\label{tab:tc_thi_sql}\\
 \hline
 \textbf{Mã} & \textbf{Thao tác kiểm thử} & \textbf{Kết quả mong đợi} & \textbf{Thực tế} \\ \hline
@@ -161,18 +239,21 @@ SELECT được chấm trên toàn bộ kết quả; lệnh ghi được đối 
 \hline
 \textbf{Mã} & \textbf{Thao tác kiểm thử} & \textbf{Kết quả mong đợi} & \textbf{Thực tế} \\ \hline
 \endhead
-TH01 & Trong lượt mới, chạy và nộp câu 2 (SELECT), 3 và 5 (INSERT), 7 và 11 (UPDATE), 13 (DELETE) bằng SQL đáp án. & Mỗi câu đúng nhận 0,5 điểm; dữ liệu thay đổi đúng theo đề. Nộp không chạy lặp lệnh; giảng viên xem được bài nộp và kết quả đã lưu. & Đạt \\ \hline
-TH02 & Ở lượt mới của phòng đủ 20 câu, nộp đúng câu 1, 2, bỏ trống phần còn lại rồi Nộp toàn bộ. Sau đó giảng viên đổi điểm câu gốc. & Lượt đã nộp nhận 1/10 điểm, câu trống bằng 0; thống kê ghi nhận hoàn thành. Thay đổi ngân hàng không làm đổi đề, đáp án và điểm của lượt cũ. & Đạt \\ \hline
+TH01 & Chạy và nộp SQL đáp án trong lượt mới. Các câu gồm câu 2 (SELECT), câu 3 và 5 (INSERT), câu 7 và 11 (UPDATE), câu 13 (DELETE). & Mỗi câu đúng nhận 0,5 điểm. Dữ liệu thay đổi đúng theo đề. Thao tác nộp không chạy lại lệnh. Giảng viên xem được bài nộp và kết quả đã lưu. & Đạt \\ \hline
+TH02 & Vào lượt mới của phòng có đủ 20 câu. Nộp đúng câu 1 và 2. Bỏ trống các câu còn lại rồi chọn Nộp toàn bộ. Giảng viên đổi điểm của câu gốc. & Lượt làm nhận 1/10 điểm. Câu trống nhận 0 điểm. Thống kê ghi nhận lượt đã hoàn thành. Thay đổi trong ngân hàng không làm đổi đề, đáp án và điểm của lượt cũ. & Đạt \\ \hline
 \end{longtable}
 \endgroup
+
 \subsection{Sinh viên học lý thuyết và làm trắc nghiệm}
+Bảng~\ref{tab:tc_ly_thuyet} kiểm tra việc đọc bài giảng và ôn tập. Đề ôn tập được lấy từ ngân hàng câu hỏi hoặc do AI tạo.
+
 \begingroup
 \fontsize{10.5}{12.5}\selectfont
-\setlength{\tabcolsep}{3pt}
+\setlength{\tabcolsep}{4pt}
 \setlength{\LTpre}{6pt}
 \setlength{\LTpost}{6pt}
-\renewcommand{\arraystretch}{1.1}
-\begin{longtable}{|p{0.08\linewidth}|p{0.345\linewidth}|p{0.395\linewidth}|p{0.105\linewidth}|}
+\renewcommand{\arraystretch}{1.15}
+\begin{longtable}{|>{\raggedright\arraybackslash}p{1.1cm}|>{\raggedright\arraybackslash}p{5.2cm}|>{\raggedright\arraybackslash}p{5.9cm}|>{\raggedright\arraybackslash}p{1.5cm}|}
 \caption{Kiểm thử học lý thuyết và làm trắc nghiệm}\label{tab:tc_ly_thuyet}\\
 \hline
 \textbf{Mã} & \textbf{Thao tác kiểm thử} & \textbf{Kết quả mong đợi} & \textbf{Thực tế} \\ \hline
@@ -180,21 +261,23 @@ TH02 & Ở lượt mới của phòng đủ 20 câu, nộp đúng câu 1, 2, b�
 \hline
 \textbf{Mã} & \textbf{Thao tác kiểm thử} & \textbf{Kết quả mong đợi} & \textbf{Thực tế} \\ \hline
 \endhead
-LT01 & Mở bài học, đọc slide PDF; đến câu kiểm tra sau slide, lần lượt thử trả lời sai và đúng. & Slide hiển thị đúng. Sai: hiện đáp án, cho xem lại slide. Đúng: cho chuyển bài hoặc hoàn thành chương. & Đạt \\ \hline
-LT02 & Mở đợt ôn tập của chương có năm câu; trả lời hai câu đúng, ba câu sai rồi xem tổng kết. & Lấy năm câu không trùng trong đợt; phản hồi đúng/sai chính xác; tổng kết 2/5, đúng 40\%. Không ghi kết quả ôn tập thành điểm thi SQL. & Đạt \\ \hline
-LT03 & Với chương có slide đọc được, AI đã cấu hình và sinh viên còn lượt, chọn Đề do AI tạo; làm bài và xem tổng kết. & Tạo năm câu trắc nghiệm bám nội dung slide, có lựa chọn và đáp án hợp lệ; làm bài, xem tổng kết được. Tạo thành công trừ một lượt AI. & Đạt \\ \hline
+LT01 & Mở bài học và đọc slide PDF. Trả lời sai câu kiểm tra sau slide. Trả lời lại đúng câu đó. & Slide hiển thị đúng. Câu trả lời sai làm hiện đáp án và cho xem lại slide. Câu trả lời đúng cho phép chuyển bài hoặc hoàn thành chương. & Đạt \\ \hline
+LT02 & Mở đợt ôn tập của chương có năm câu. Trả lời đúng hai câu và sai ba câu. Xem tổng kết. & Đợt ôn tập có năm câu không trùng nhau. Phản hồi đúng và sai chính xác. Tổng kết hiển thị 2/5 câu đúng, tương ứng 40\%. Kết quả không được ghi thành điểm thi SQL. & Đạt \\ \hline
+LT03 & Chọn Đề do AI tạo ở chương có slide đọc được. AI đã được cấu hình và sinh viên còn lượt. Làm bài rồi xem tổng kết. & AI tạo năm câu trắc nghiệm bám nội dung slide. Mỗi câu có lựa chọn và đáp án hợp lệ. Sinh viên làm bài và xem được tổng kết. Hệ thống trừ một lượt AI sau khi tạo thành công. & Đạt \\ \hline
 \end{longtable}
 \endgroup
-\subsection{Tổng hợp kết quả}
-Bảng~\ref{tab:tong_hop_kiem_thu} ghi nhận cả chín ca kiểm thử đều đạt (9/9, 100\%); không có ca không đạt để phân tích nguyên nhân. Chưa đánh giá hiệu năng.
 
-\begin{table}[H]
+\subsection{Tổng hợp kết quả}
+Bảng~\ref{tab:tong_hop_kiem_thu} tổng hợp kết quả của chín ca kiểm thử. Cả chín ca đều đạt, tương ứng 100\%. Không có ca không đạt cần phân tích nguyên nhân.
+
+\begin{table}[!htb]
 \centering
 \fontsize{10.5}{12.5}\selectfont
 \setlength{\tabcolsep}{4pt}
-\begin{tabular}{|p{0.44\linewidth}|r|r|r|r|}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{|l|c|c|c|c|}
 \hline
-\textbf{Luồng chức năng} & \textbf{Số ca} & \textbf{Đạt} & \textbf{Không đạt} & \textbf{CTH} \\ \hline
+\textbf{Luồng chức năng} & \textbf{Số ca} & \textbf{Đạt} & \textbf{Không đạt} & \textbf{Chưa thực hiện} \\ \hline
 Tạo phòng, quản lý sinh viên & 2 & 2 & 0 & 0 \\ \hline
 Tạo database và câu hỏi SQL & 2 & 2 & 0 & 0 \\ \hline
 Sinh viên thi SQL & 2 & 2 & 0 & 0 \\ \hline
@@ -205,8 +288,8 @@ Học lý thuyết, trắc nghiệm và AI & 3 & 3 & 0 & 0 \\ \hline
 \label{tab:tong_hop_kiem_thu}
 \end{table}
 
+Mã nguồn còn có 360 ca kiểm thử tự động. Phần máy chủ có 252 ca. Phần giao diện có 108 ca. Kết quả chạy có 359 ca đạt. Một ca không đạt liên quan đến đáp án cũ có số thập phân được lưu dưới dạng chuỗi. Bài làm đúng trong trường hợp này bị chấm 0 điểm. Lỗi này chưa được khắc phục. Hiệu năng của hệ thống chưa được đánh giá.
 
-\clearpage
 \section{Triển khai}
 Sinh viên trình bày mô hình và/hoặc cách thức triển khai thử nghiệm/thực tế. Ứng dụng của sinh viên được triển khai trên server/thiết bị gì, cấu hình như thế nào. Kết quả triển khai thử nghiệm nếu có (số lượng người dùng, số lượng truy cập, thời gian phản hồi, phản hồi người dùng, khả năng chịu tải, các thống kê, v.v.).
 

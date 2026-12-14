@@ -71,59 +71,57 @@ Mật khẩu được băm bằng Argon2id, biến thể bắt buộc phải h�
 
 \section{Hệ quản trị cơ sở dữ liệu PostgreSQL}
 \label{section:3.3}
-PostgreSQL là hệ quản trị CSDL quan hệ mã nguồn mở và cũng là hệ quản trị mà sinh viên thực hành trong phạm vi đề tài. Hệ thống sử dụng hai CSDL tách biệt. CSDL chính đặt trên Supabase, một nền tảng cung cấp PostgreSQL dưới dạng dịch vụ \cite{supabase_docs}, lưu tài khoản, phòng, câu hỏi và bài nộp. CSDL sandbox dùng PostgreSQL 17 chạy trong Docker, chỉ phục vụ việc thực thi SQL của giảng viên và sinh viên. Câu lệnh của sinh viên chỉ được thực thi trên CSDL sandbox nên không tác động tới dữ liệu quản lý.
+PostgreSQL là hệ quản trị CSDL quan hệ mã nguồn mở. Đây cũng là hệ quản trị mà sinh viên thực hành trong đề tài. Hệ thống sử dụng hai CSDL tách biệt. CSDL chính lưu tài khoản, phòng, câu hỏi và bài nộp. CSDL này đặt trên Supabase, một nền tảng cung cấp PostgreSQL dưới dạng dịch vụ \cite{supabase_docs}. CSDL sandbox dùng PostgreSQL 17 chạy trong Docker. CSDL này chỉ thực thi SQL của giảng viên và sinh viên. Nhờ vậy câu lệnh của sinh viên không tác động tới dữ liệu quản lý.
 
 \subsection{Cách ly dữ liệu và giới hạn tài nguyên}
 \label{subsection:3.3.1}
-Ba đặc điểm của PostgreSQL được khai thác để đáp ứng YC1 và YC2. Thứ nhất, lệnh \texttt{CREATE DATABASE} cho phép tạo CSDL mới bằng cách sao chép một CSDL mẫu \cite{postgres_template}. Khi sinh viên bắt đầu làm bài, hệ thống sao chép CSDL mẫu của phòng thành một CSDL riêng cho lượt làm đó và xóa CSDL này khi lượt làm kết thúc. Do PostgreSQL không cho phép phiên khác kết nối tới CSDL nguồn trong lúc sao chép, hệ thống dùng khóa tư vấn (advisory lock) \cite{postgres_locking} để tuần tự hóa các thao tác trên cùng một CSDL.
+Mỗi lượt làm cần một CSDL riêng (YC1). PostgreSQL hỗ trợ yêu cầu này bằng lệnh \texttt{CREATE DATABASE}. Lệnh này tạo CSDL mới bằng cách sao chép một CSDL mẫu \cite{postgres_template}. Hệ thống tạo bản sao khi sinh viên bắt đầu làm bài và xóa bản sao khi lượt làm kết thúc. Trong lúc sao chép PostgreSQL không cho phép phiên khác kết nối tới CSDL nguồn. Hệ thống dùng khóa tư vấn \cite{postgres_locking} để các thao tác trên cùng một CSDL chạy tuần tự.
 
-Thứ hai, PostgreSQL cho phép đưa các lệnh định nghĩa dữ liệu như \texttt{CREATE TABLE} vào giao dịch và hủy được chúng, trong khi MySQL tự động xác nhận giao dịch khi gặp các lệnh này \cite{postgres_ddl}. Đây là cơ sở để áp dụng cơ chế giao dịch ở phần \ref{subsection:3.1.2} cho cả những câu hỏi yêu cầu tạo hoặc sửa cấu trúc bảng.
+PostgreSQL cho phép hoàn tác lệnh định nghĩa dữ liệu như \texttt{CREATE TABLE} trong giao dịch. MySQL không có khả năng này vì tự động xác nhận giao dịch khi gặp các lệnh trên \cite{postgres_ddl}. Nhờ đặc điểm đó cơ chế giao dịch ở mục~\ref{subsection:3.1.2} áp dụng được cho cả câu hỏi tạo hoặc sửa cấu trúc bảng (YC2).
 
-Thứ ba, PostgreSQL có cơ chế vai trò và giới hạn tài nguyên theo vai trò. Mỗi CSDL sandbox được gắn với một vai trò riêng, không có quyền quản trị, không được tạo CSDL hay vai trò mới, chỉ được mở một kết nối và có thời gian tối đa mặc định là 3 giây cho mỗi câu lệnh. Ở phía ứng dụng, toàn bộ một lần chạy bị hủy sau 8 giây, kết quả bị giới hạn ở 100.000 dòng hoặc 32 MB và số thao tác sandbox đồng thời mặc định là hai. Các giới hạn này ngăn một truy vấn kém hiệu quả chiếm dụng tài nguyên của cả phòng thi.
+Mỗi CSDL sandbox gắn với một vai trò riêng không có quyền quản trị. Vai trò này chỉ được mở một kết nối. Mỗi câu lệnh được chạy tối đa 3 giây theo mặc định. Ứng dụng hủy một lần chạy sau 8 giây. Kết quả trả về bị giới hạn ở 100.000 dòng hoặc 32 MB. Số thao tác sandbox chạy đồng thời mặc định là hai. Các giới hạn này ngăn một truy vấn kém hiệu quả chiếm tài nguyên của cả phòng thi.
 
-MySQL và SQLite là hai lựa chọn thay thế phổ biến. MySQL không hủy được lệnh định nghĩa dữ liệu trong giao dịch như đã nêu. SQLite gọn nhẹ và có thể chạy ngay trong tiến trình ứng dụng, nhưng không có cơ chế vai trò và khác PostgreSQL về kiểu dữ liệu cũng như cú pháp.
+SQLite là phương án gọn nhẹ hơn. Tuy nhiên SQLite không có cơ chế vai trò. Kiểu dữ liệu và cú pháp của SQLite cũng khác PostgreSQL. Vì vậy SQLite không được chọn.
 
 \section{Docker và công nghệ container}
 \label{section:3.4}
 
 \subsection{Khái niệm và so sánh với máy ảo}
 \label{subsection:3.4.1}
-Docker là nền tảng đóng gói ứng dụng cùng các phụ thuộc thành ảnh (image) và chạy ảnh đó dưới dạng các container cách ly \cite{merkel2014docker}. Khác với máy ảo, mỗi container không mang theo một hệ điều hành đầy đủ mà dùng chung nhân hệ điều hành của máy chủ, nhờ đó khởi động nhanh và cho phép chạy nhiều container trên một máy \cite{docker_overview}. Đổi lại, do dùng chung nhân, mức cách ly của container thấp hơn máy ảo.
+Docker đóng gói ứng dụng cùng các phụ thuộc thành ảnh. Ảnh được chạy dưới dạng các container cách ly \cite{merkel2014docker}. Các container dùng chung nhân hệ điều hành của máy chủ. Vì vậy container khởi động nhanh và tốn ít tài nguyên hơn máy ảo. Đổi lại mức cách ly của container thấp hơn \cite{docker_overview}.
 
-Ba khái niệm khác của Docker được sử dụng trong hệ thống là volume, mạng nội bộ và Docker Compose. Volume lưu dữ liệu bên ngoài vòng đời của container, nhờ đó dữ liệu không mất khi container được tạo lại. Mạng nội bộ cho phép các container giao tiếp mà không cần mở cổng ra bên ngoài. Docker Compose mô tả nhiều dịch vụ cùng cấu hình của chúng trong một tệp YAML và khởi chạy bằng một lệnh \cite{docker_compose}.
+Hệ thống sử dụng thêm ba thành phần của Docker. Volume giữ dữ liệu khi container được tạo lại. Mạng nội bộ cho phép các container giao tiếp mà không mở cổng ra bên ngoài. Docker Compose mô tả nhiều dịch vụ trong một tệp YAML và khởi chạy chúng bằng một lệnh \cite{docker_compose}.
 
 \subsection{Ứng dụng trong hệ thống}
 \label{subsection:3.4.2}
-Docker được dùng trong hai môi trường để đáp ứng YC8. Ở môi trường phát triển, tệp Compose khởi chạy các máy chủ PostgreSQL 17 và chỉ mở cổng trên địa chỉ \texttt{127.0.0.1} của máy lập trình viên. Nhờ đó, mọi thành viên dùng cùng phiên bản CSDL dù làm việc trên hệ điều hành khác nhau.
+Docker bảo đảm môi trường đồng nhất giữa các thành viên và máy chủ (YC8). Ở môi trường phát triển tệp Compose khởi chạy PostgreSQL 17. Cổng kết nối chỉ mở trên địa chỉ \texttt{127.0.0.1}. Nhờ đó mọi thành viên dùng cùng phiên bản CSDL dù khác hệ điều hành.
 
-Ở môi trường máy chủ, tệp Compose gồm hai dịch vụ là ứng dụng FastAPI và PostgreSQL sandbox. Ảnh của ứng dụng được dựng từ ảnh Python 3.13 rút gọn, cài thư viện đúng theo tệp khóa phiên bản và chạy bằng người dùng không có quyền quản trị. Container PostgreSQL không mở cổng ra Internet, mặc định bị giới hạn ở 4 GB bộ nhớ và 4 CPU theo cơ chế giới hạn tài nguyên của Docker \cite{docker_resource}. Ứng dụng chỉ khởi động sau khi bước kiểm tra trạng thái cho thấy PostgreSQL đã sẵn sàng. Dữ liệu sandbox và tệp bài giảng được lưu trong hai volume riêng.
+Trên máy chủ tệp Compose gồm hai dịch vụ là ứng dụng FastAPI và PostgreSQL sandbox. Ứng dụng được dựng từ ảnh Python 3.13 rút gọn. Thư viện được cài theo tệp khóa phiên bản. Ứng dụng chạy bằng người dùng không có quyền quản trị và chỉ khởi động sau khi PostgreSQL sẵn sàng. Container PostgreSQL không mở cổng ra Internet. Container này mặc định bị giới hạn ở 4 GB bộ nhớ và 4 CPU \cite{docker_resource}. Dữ liệu sandbox và tệp bài giảng được lưu trong hai volume riêng.
 
-Cần phân biệt hai mức cách ly. Docker cách ly toàn bộ máy chủ sandbox khỏi máy chủ vật lý và CSDL chính, còn việc cách ly giữa các sinh viên do cơ chế CSDL riêng và vai trò riêng ở phần \ref{section:3.3} đảm nhiệm. Phương án tạo một container cho mỗi sinh viên có mức cách ly cao hơn, nhưng mỗi lượt làm phải khởi động và duy trì thêm một tiến trình máy chủ PostgreSQL. Vì vậy, hệ thống chọn một container dùng chung kết hợp với các CSDL riêng.
+Docker cách ly máy chủ sandbox với máy chủ vật lý và CSDL chính. Việc cách ly giữa các sinh viên dựa trên CSDL và vai trò riêng ở mục~\ref{subsection:3.3.1}. Một phương án khác là tạo một container cho mỗi sinh viên. Phương án này có mức cách ly cao hơn. Tuy nhiên mỗi lượt làm phải duy trì thêm một tiến trình máy chủ PostgreSQL. Vì vậy hệ thống dùng một container chung với nhiều CSDL riêng.
 
-Các lựa chọn thay thế gồm cài đặt trực tiếp, máy ảo và Kubernetes. Cài đặt trực tiếp dễ phát sinh khác biệt phiên bản giữa các máy. Máy ảo cách ly tốt hơn nhưng tiêu tốn nhiều tài nguyên hơn. Kubernetes hướng tới việc điều phối nhiều container trên nhiều máy chủ, vượt quá nhu cầu của hệ thống hiện chỉ gồm hai dịch vụ trên một máy. Docker kết hợp Docker Compose do đó là lựa chọn phù hợp với quy mô đề tài.
+Kubernetes hướng tới điều phối container trên nhiều máy. Hệ thống chỉ có hai dịch vụ trên một máy nên chưa cần đến công cụ này.
 
 \section{Công nghệ phía giao diện}
 \label{section:3.5}
 
 \subsection{ReactJS}
 \label{subsection:3.5.1}
-React là thư viện JavaScript xây dựng giao diện từ các thành phần (component) có thể tái sử dụng \cite{react_learn}. Mỗi thành phần mô tả giao diện tương ứng với trạng thái hiện tại. Khi trạng thái thay đổi, React tính lại giao diện và chỉ cập nhật những nút DOM có khác biệt giữa hai lần kết xuất \cite{react_render}.
+Màn hình làm bài có nhiều vùng cùng thay đổi (YC5). Các vùng này gồm câu hỏi, trình soạn câu lệnh, bảng kết quả, cấu trúc CSDL và thời gian còn lại. React là thư viện JavaScript xây dựng giao diện từ các thành phần có thể tái sử dụng \cite{react_learn}. React tính lại giao diện khi trạng thái thay đổi và chỉ cập nhật những nút DOM có khác biệt \cite{react_render}. Nhờ đó các vùng trên luôn đồng bộ với dữ liệu.
 
-Mô hình này phù hợp với YC5 vì màn hình làm bài có nhiều vùng cùng thay đổi, gồm danh sách câu hỏi, trình soạn câu lệnh, bảng kết quả, cấu trúc CSDL và thời gian còn lại. Hệ thống sử dụng React 19 dưới dạng ứng dụng một trang (SPA), với thư viện React Router để điều hướng và kiểm soát trang theo vai trò. Các màn hình theo dõi phòng thi dùng chung một hook để quản lý kết nối WebSocket như trình bày ở mục~\ref{section:3.7}.
+Hệ thống sử dụng React 19 dưới dạng ứng dụng một trang. React Router đảm nhận việc điều hướng và kiểm soát trang theo vai trò. Các màn hình theo dõi phòng thi dùng chung một hook để quản lý kết nối WebSocket như trình bày ở mục~\ref{section:3.7}.
 
-Angular, Vue và JavaScript thuần là các lựa chọn thay thế. Angular là một khung đầy đủ với nhiều quy ước riêng nên cần thời gian làm quen dài hơn. Vue có mô hình thành phần tương tự React và cũng đáp ứng được yêu cầu. JavaScript thuần không cần thư viện nhưng khó duy trì sự đồng bộ giữa trạng thái và giao diện khi màn hình phức tạp. React được chọn vì kết hợp được với các thư viện Ant Design và TanStack Query mà hệ thống cần.
+Angular và Vue là hai lựa chọn thay thế. Angular có nhiều quy ước riêng nên cần thời gian làm quen dài hơn. Vue có mô hình thành phần tương tự và cũng đáp ứng được yêu cầu. React được chọn vì kết hợp được với Ant Design và TanStack Query mà hệ thống cần.
 
 \subsection{TypeScript và Vite}
 \label{subsection:3.5.2}
-TypeScript mở rộng JavaScript bằng hệ thống kiểu tĩnh, cho phép phát hiện nhiều lỗi trước khi chạy chương trình \cite{typescript_handbook}. Giao diện trao đổi nhiều cấu trúc dữ liệu với máy chủ, như phòng, lượt làm và kết quả truy vấn. Việc khai báo kiểu cho các cấu trúc này giúp trình biên dịch chỉ ra những vị trí bị ảnh hưởng khi API thay đổi.
+TypeScript bổ sung hệ thống kiểu tĩnh cho JavaScript. Hệ thống kiểu này giúp phát hiện nhiều lỗi trước khi chạy chương trình \cite{typescript_handbook}. Giao diện khai báo kiểu cho các cấu trúc trao đổi với máy chủ như phòng, lượt làm và kết quả truy vấn. Nhờ đó trình biên dịch chỉ ra những vị trí bị ảnh hưởng khi API thay đổi.
 
-Vite là công cụ xây dựng ứng dụng web, cung cấp máy chủ phát triển và chức năng đóng gói sản phẩm \cite{vite_why}. Trong quá trình phát triển, Vite chuyển tiếp các yêu cầu API và WebSocket tới FastAPI, nhờ đó trình duyệt chỉ làm việc với một địa chỉ.
+Vite cung cấp máy chủ phát triển và chức năng đóng gói ứng dụng web \cite{vite_why}. Trong quá trình phát triển Vite chuyển tiếp yêu cầu API và WebSocket tới FastAPI. Trình duyệt vì thế chỉ làm việc với một địa chỉ.
 
 \subsection{Các thư viện giao diện}
 \label{subsection:3.5.3}
-Ant Design cung cấp các thành phần như bảng, biểu mẫu và hộp thoại theo một hệ thống thiết kế thống nhất \cite{antd_docs}. Thư viện này phù hợp với các màn hình quản trị và giảng viên có nhiều bảng dữ liệu. Lựa chọn thay thế là Material UI hoặc tự xây dựng thành phần bằng Tailwind CSS.
-
-TanStack Query quản lý dữ liệu lấy từ máy chủ, gồm lưu đệm, tải lại và theo dõi trạng thái \cite{tanstack_query}. So với Redux, thư viện này tập trung vào dữ liệu phía máy chủ nên giảm lượng mã phải viết cho các thao tác tải dữ liệu. PDF.js hiển thị bài giảng PDF ngay trong trình duyệt \cite{pdfjs}, giúp sinh viên đọc bài mà không cần rời khỏi hệ thống.
+Ant Design cung cấp bảng, biểu mẫu và hộp thoại theo một hệ thống thiết kế thống nhất \cite{antd_docs}. Thư viện này phù hợp với các màn hình quản trị có nhiều dữ liệu. TanStack Query lưu đệm, tải lại và theo dõi trạng thái của dữ liệu lấy từ máy chủ \cite{tanstack_query}. Thư viện này giúp giảm lượng mã phải viết so với Redux. PDF.js hiển thị bài giảng PDF ngay trong trình duyệt \cite{pdfjs}.
 
 \section{Mô hình ngôn ngữ lớn Google Gemini}
 \label{section:3.6}
