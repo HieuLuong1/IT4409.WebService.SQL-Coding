@@ -814,4 +814,35 @@ trong đó $N_{\text{tables}}$ là số lượng bảng và $N_{\text{rows}}$ l�
 \end{table}
 
 Kết quả phân tích cho thấy, với quy mô dữ liệu thực hành chuẩn từ $5.000$ đến $100.000$ bản ghi mỗi bảng (tương đương các bộ dữ liệu mẫu như \texttt{hotel\_demo} hoặc \texttt{CHUAN\_CHAM\_SQL\_20} đã dùng trong kiểm thử), hệ thống hoàn toàn đủ năng lực phục vụ đồng thời một lớp học $50$ sinh viên trên cấu hình máy chủ hiện tại mà không xảy ra hiện tượng tràn bộ nhớ sandbox.
+
+\subsubsection{Hạn mức của chức năng sinh đề trắc nghiệm bằng AI}
+
+Khác với phần chấm SQL chạy trên máy chủ của nhóm, chức năng sinh đề trắc nghiệm gọi tới Google Gemini API nên năng lực phục vụ phụ thuộc hạn mức do Google cấp. Hệ thống dùng một khóa API ở gói miễn phí và có hai lớp giới hạn:
+\begin{itemize}
+    \item \textbf{Giới hạn của hệ thống:} mỗi sinh viên được tạo tối đa $3$ đề AI mỗi ngày, lưu ở cột \texttt{ai\_quota\_remaining} và được \texttt{pg\_cron} đặt lại lúc $0$ giờ theo giờ Việt Nam.
+    \item \textbf{Giới hạn của Google:} tính chung cho cả dự án, không tính riêng từng sinh viên, và được Google đặt lại lúc nửa đêm theo giờ Thái Bình Dương (khoảng $15$ giờ theo giờ Việt Nam). Mỗi lần tạo đề thành công tốn một lượt gọi.
+\end{itemize}
+
+Bảng~\ref{table:han_muc_gemini} ghi hạn mức của hai mô hình mà hệ thống sử dụng, lấy từ trang Rate limit của Google AI Studio ngày 14/12/2026.
+
+\begin{table}[!htb]
+    \centering
+    \small
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.15}
+    \begin{tabular}{|>{\raggedright\arraybackslash}p{4.6cm}|>{\raggedright\arraybackslash}p{2.6cm}|>{\raggedleft\arraybackslash}p{2.6cm}|>{\raggedleft\arraybackslash}p{2.6cm}|}
+        \hline
+        \textbf{Mô hình} & \textbf{Vai trò} & \textbf{Lượt/phút} & \textbf{Lượt/ngày} \\ \hline
+        \texttt{gemini-3.8-flash} & Chính & $5$ & $20$ \\ \hline
+        \texttt{gemini-3.5-flash-lite} & Dự phòng & $15$ & $500$ \\ \hline
+        \multicolumn{3}{|l|}{\textbf{Tổng số đề AI tối đa mỗi ngày}} & $\mathbf{520}$ \\ \hline
+    \end{tabular}
+    \caption{Hạn mức gói miễn phí của các mô hình Gemini}
+    \label{table:han_muc_gemini}
+\end{table}
+
+Khi mô hình chính hết hạn mức, hệ thống tự chuyển sang mô hình dự phòng, nên số đề tối đa mỗi ngày là $20 + 500 = 520$ đề, trong đó phần lớn do mô hình dự phòng soạn. Nếu mỗi sinh viên dùng hết $3$ lượt, hệ thống phục vụ được khoảng $\lfloor 520 / 3 \rfloor = 173$ sinh viên mỗi ngày. Mô hình chính chỉ nhận $5$ lượt mỗi phút, nên khi nhiều sinh viên cùng tạo đề trong một phút, các yêu cầu vượt mức sẽ chuyển sang mô hình dự phòng.
+
+Khi cả hai mô hình đều hết hạn mức, sinh viên nhận thông báo AI đã hết lượt miễn phí; lượt của sinh viên không bị trừ và sinh viên vẫn làm được đề từ ngân hàng câu hỏi. Để phục vụ nhiều sinh viên hơn, ví dụ $1.000$ đề mỗi ngày, cần gắn tài khoản thanh toán để nâng dự án lên gói trả phí của Gemini API.
+
 \end{document}
