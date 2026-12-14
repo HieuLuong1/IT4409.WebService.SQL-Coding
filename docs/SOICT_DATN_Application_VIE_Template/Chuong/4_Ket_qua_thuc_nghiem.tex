@@ -515,6 +515,87 @@ Mã nguồn còn có 360 ca kiểm thử tự động. Phần máy chủ có 252
 
 \section{Triển khai}
 \label{section:4.5}
-Sinh viên trình bày mô hình và/hoặc cách thức triển khai thử nghiệm/thực tế. Ứng dụng của sinh viên được triển khai trên server/thiết bị gì, cấu hình như thế nào. Kết quả triển khai thử nghiệm nếu có (số lượng người dùng, số lượng truy cập, thời gian phản hồi, phản hồi người dùng, khả năng chịu tải, các thống kê, v.v.).
+
+\subsection{Mô hình triển khai}
+Hệ thống gồm ba phần chạy độc lập. Giao diện React được đóng gói thành các tệp tĩnh và triển khai riêng, ví dụ trên Vercel. Máy chủ FastAPI và PostgreSQL sandbox chạy bằng Docker Compose trên một máy chủ, theo cấu hình trong tệp \texttt{docker-compose.server.yml}. CSDL chính dùng dịch vụ Supabase có sẵn. Trình duyệt chỉ gọi tới máy chủ FastAPI; PostgreSQL sandbox không mở cổng ra Internet. Các dịch vụ bên ngoài gồm Google Gemini (sinh đề AI), Google Drive (lưu slide), máy chủ thư SMTP (gửi mật khẩu) và mạng Sepolia (lưu mã băm điểm). Bảng~\ref{tab:thanh_phan_trien_khai} mô tả các thành phần.
+
+\begin{table}[H]
+\centering
+\fontsize{10.5}{12.5}\selectfont
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{|p{0.22\linewidth}|p{0.3\linewidth}|p{0.38\linewidth}|}
+\hline
+\textbf{Thành phần} & \textbf{Nơi chạy} & \textbf{Cấu hình chính} \\ \hline
+Giao diện React & Dịch vụ web tĩnh (Vercel) & Biến \texttt{VITE\_API\_BASE\_URL} trỏ tới máy chủ, dùng HTTPS và WSS \\ \hline
+Máy chủ FastAPI & Container Docker & Một tiến trình duy nhất vì trạng thái thời gian thực lưu trong bộ nhớ; tự khởi động lại khi lỗi \\ \hline
+PostgreSQL sandbox & Container \texttt{postgres:17-alpine} & Giới hạn 4 GB RAM, 4 CPU; dữ liệu lưu trong volume Docker \\ \hline
+CSDL chính & Supabase & Lưu tài khoản, bài giảng, câu hỏi, phòng, bài nộp \\ \hline
+\end{tabular}
+\caption{Các thành phần triển khai}
+\label{tab:thanh_phan_trien_khai}
+\end{table}
+
+Máy chủ được khởi động bằng một lệnh \texttt{docker compose up -d --build} sau khi điền các biến môi trường như chuỗi kết nối Supabase, khóa JWT, mật khẩu PostgreSQL, tài khoản SMTP và khóa Gemini.
+
+\subsection{Kết quả triển khai thử nghiệm}
+Trong quá trình phát triển, hệ thống được chạy trên máy của một thành viên và chia sẻ cho cả nhóm qua Cloudflare Quick Tunnel: một lệnh \texttt{tunnel.command} bật Docker, máy chủ, giao diện và tạo một đường dẫn HTTPS công khai. Các thành viên chỉ cần trình duyệt và tài khoản để thử các chức năng, không cần cài Docker. Cách này dùng cho thử nghiệm, chưa thay cho cấu hình triển khai chính thức.
+
+Nhóm đã đo dung lượng CSDL sandbox trên Docker với PostgreSQL 17, kết quả trong Bảng~\ref{tab:do_sandbox}. Với bảng 100.000 dòng, sao chép năm CSDL riêng mất dưới một giây, tức việc cấp CSDL cho mỗi lượt làm bài diễn ra gần như tức thì.
+
+\begin{table}[H]
+\centering
+\fontsize{10.5}{12.5}\selectfont
+\begin{tabular}{|r|r|r|r|}
+\hline
+\textbf{Số dòng dữ liệu} & \textbf{1 CSDL} & \textbf{5 CSDL (tổng)} & \textbf{Thời gian sao chép 5 CSDL} \\ \hline
+1.000 & 7,78 MiB & 38,89 MiB & 285 ms \\ \hline
+10.000 & 10,90 MiB & 54,48 MiB & 178 ms \\ \hline
+100.000 & 41,89 MiB & 209,44 MiB & 796 ms \\ \hline
+\end{tabular}
+\caption{Dung lượng và thời gian sao chép CSDL sandbox}
+\label{tab:do_sandbox}
+\end{table}
+
+\subsection{Khả năng chịu tải}
+Các giới hạn tải của hệ thống được đặt trong cấu hình và tổng hợp ở Bảng~\ref{tab:gioi_han_tai}. Khi vượt giới hạn, hệ thống từ chối yêu cầu kèm thông báo rõ ràng thay vì bị treo.
+
+\begin{table}[H]
+\centering
+\fontsize{10.5}{12.5}\selectfont
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{|p{0.32\linewidth}|p{0.16\linewidth}|p{0.42\linewidth}|}
+\hline
+\textbf{Giới hạn} & \textbf{Giá trị} & \textbf{Khi vượt giới hạn} \\ \hline
+Kết nối WebSocket của máy chủ & 1.000 & Báo ``Máy chủ đã đạt giới hạn kết nối'' \\ \hline
+Sinh viên trực tuyến mỗi phòng & 200 & Báo ``Phòng đã đạt giới hạn thí sinh trực tuyến'' \\ \hline
+Thao tác tạo, xóa CSDL đồng thời & 2 & Báo ``Docker đang bận'', sinh viên thử lại \\ \hline
+Thời gian chạy một câu lệnh SQL & 3 giây & Hủy câu lệnh, báo lỗi \\ \hline
+Kết quả một câu lệnh & 100.000 dòng hoặc 32 MB & Báo kết quả vượt giới hạn \\ \hline
+Đề AI mỗi sinh viên mỗi ngày & 3 & Khóa lựa chọn đề AI đến 0 giờ hôm sau \\ \hline
+\end{tabular}
+\caption{Các giới hạn tải của hệ thống}
+\label{tab:gioi_han_tai}
+\end{table}
+
+Riêng chức năng sinh đề AI còn phụ thuộc hạn mức của Google. Hệ thống dùng một khóa Gemini API ở gói miễn phí. Ngoài giới hạn ba đề mỗi sinh viên mỗi ngày do hệ thống đặt lại lúc 0 giờ, Google còn giới hạn tổng số lượt gọi của cả dự án; hạn mức này được Google đặt lại lúc nửa đêm theo giờ Thái Bình Dương (khoảng 15 giờ theo giờ Việt Nam). Mỗi lần tạo đề thành công tốn một lượt gọi. Bảng~\ref{tab:han_muc_gemini} ghi hạn mức của từng mô hình, lấy từ trang Rate limit của Google AI Studio ngày 14/12/2026.
+
+\begin{table}[H]
+\centering
+\fontsize{10.5}{12.5}\selectfont
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{|p{0.36\linewidth}|p{0.2\linewidth}|r|r|}
+\hline
+\textbf{Mô hình} & \textbf{Vai trò} & \textbf{Lượt/phút} & \textbf{Lượt/ngày} \\ \hline
+\texttt{gemini-3.8-flash} & Chính & 5 & 20 \\ \hline
+\texttt{gemini-3.5-flash-lite} & Dự phòng & 15 & 500 \\ \hline
+\multicolumn{3}{|l|}{\textbf{Tổng số đề AI tối đa mỗi ngày}} & \textbf{520} \\ \hline
+\end{tabular}
+\caption{Hạn mức gói miễn phí của các mô hình Gemini}
+\label{tab:han_muc_gemini}
+\end{table}
+
+Khi mô hình chính hết hạn mức, hệ thống tự chuyển sang mô hình dự phòng, nên số đề tối đa mỗi ngày bằng tổng hạn mức của hai mô hình, tức 520 đề, trong đó phần lớn do mô hình dự phòng soạn. Tính mỗi sinh viên dùng hết ba lượt, hệ thống phục vụ được khoảng 173 sinh viên mỗi ngày. Ngoài ra, mô hình chính chỉ nhận 5 lượt mỗi phút, nên khi nhiều sinh viên cùng tạo đề, phần lớn yêu cầu sẽ do mô hình dự phòng xử lý. Khi cả hai mô hình đều hết hạn mức, yêu cầu tiếp theo nhận thông báo AI đã hết lượt miễn phí; lượt của sinh viên không bị trừ và sinh viên vẫn làm được đề từ ngân hàng câu hỏi. Để phục vụ nhiều hơn, ví dụ 1.000 đề mỗi ngày, cần gắn tài khoản thanh toán để nâng dự án lên gói trả phí.
+
+Các giới hạn trên mới được kiểm tra bằng cấu hình và chạy thử trong nhóm; hệ thống chưa được kiểm thử tải với hàng trăm người dùng đồng thời.
 
 \end{document}
