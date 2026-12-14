@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
@@ -22,6 +22,7 @@ from app.modules.workspace.schemas import (
     QuestionInput,
     RoomInput,
     SubmissionInput,
+    FinishDraftsInput,
     UseQuestionInput,
 )
 from app.modules.workspace.services import attempts as attempt_service
@@ -52,13 +53,28 @@ def effective_user(user, requested):
 
 
 @router.get("/rooms")
-def list_rooms(db: Db, user: CurrentUser):
-    return execute(db, lambda: room_service.list_rooms(db, user=user))
+def list_rooms(db: Db, user: CurrentUser, summary: bool = False):
+    return execute(db, lambda: room_service.list_rooms(db, user=user, summary=summary))
+
+
+@router.get("/rooms-page")
+def room_page(
+    db: Db, user: CurrentUser,
+    page: int = Query(1, ge=1), page_size: int = Query(6, ge=1, le=6),
+    search: str = Query("", max_length=200),
+    mode: Literal["exam", "practice"] | None = None,
+    status: Literal["open", "paused", "closed"] | None = None,
+    visibility: Literal["public", "private"] | None = None,
+):
+    return execute(db, lambda: room_service.room_page(
+        db, user, page=page, page_size=page_size, search=search,
+        mode=mode, status=status, visibility=visibility,
+    ))
 
 
 @router.get("/rooms/{room_id}")
-def get_room(room_id: int, db: Db, user: CurrentUser):
-    return execute(db, lambda: room_service.get_room(db, room_id, user))
+def get_room(room_id: int, db: Db, user: CurrentUser, study: bool = False):
+    return execute(db, lambda: room_service.get_room(db, room_id, user, study=study))
 
 
 @router.post("/rooms", status_code=201)
@@ -155,6 +171,13 @@ def join(
     return attempt
 
 
+@router.get("/attempts/{attempt_id}/submissions")
+def attempt_submissions(attempt_id: int, db: Db, user: CurrentUser, user_id: int | None = None):
+    return execute(
+        db, lambda: room_service.attempt_submissions(db, attempt_id, effective_user(user, user_id))
+    )
+
+
 @router.post("/attempts/{attempt_id}/submissions", status_code=201)
 def submit(
     attempt_id: int,
@@ -171,6 +194,35 @@ def submit(
         int(result["roomId"]),
         {"submissionId": result["id"], "attemptId": str(attempt_id)},
         int(result["userId"]),
+    )
+    return result
+
+
+@router.post("/attempts/{attempt_id}/submit-answer", status_code=201)
+def submit_answer(
+    attempt_id: int, data: SubmissionInput, db: Db, user: CurrentUser,
+    background_tasks: BackgroundTasks,
+):
+    data = data.model_copy(update={"userId": effective_user(user, data.userId)})
+    result = execute(db, lambda: attempt_service.submit(db, attempt_id, data, run_if_missing=True))
+    background_tasks.add_task(
+        publish_change, "submission_created", int(result["roomId"]),
+        {"submissionId": result["id"], "attemptId": str(attempt_id)}, int(result["userId"]),
+    )
+    return result
+
+
+@router.post("/attempts/{attempt_id}/finish-with-drafts")
+def finish_with_drafts(
+    attempt_id: int, data: FinishDraftsInput, db: Db, user: CurrentUser,
+    background_tasks: BackgroundTasks,
+):
+    data = data.model_copy(update={"userId": effective_user(user, data.userId)})
+    result = execute(db, lambda: attempt_service.finish_with_drafts(
+        db, attempt_id, data, background_tasks=background_tasks,
+    ))
+    background_tasks.add_task(
+        publish_change, "attempt_finished", int(result["roomId"]), result, int(result["userId"]),
     )
     return result
 
@@ -237,7 +289,9 @@ def finish(
 ):
     result = execute(
         db,
-        lambda: attempt_service.finish_attempt(db, attempt_id, effective_user(user, data.userId)),
+        lambda: attempt_service.finish_attempt(
+            db, attempt_id, effective_user(user, data.userId), background_tasks=background_tasks
+        ),
     )
     background_tasks.add_task(
         publish_change, "attempt_finished", int(result["roomId"]), result, int(result["userId"])

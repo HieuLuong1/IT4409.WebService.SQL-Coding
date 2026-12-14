@@ -1,6 +1,8 @@
 """Lượt làm bài: vào phòng, chạy SQL trên sandbox, nộp bài, chấm và kết thúc."""
 
 from hashlib import sha256
+from time import perf_counter
+import logging
 
 from fastapi import HTTPException
 
@@ -74,9 +76,9 @@ def _ensure_exam_definition(db, room_id, database_id):
     definition_repo.freeze_definition(db, room_id, database_id, question_snapshots=definition)
 
 
-def _gradable_questions(db, room_id):
+def _gradable_questions(db, room_id, *, room=None):
     questions = [q for q in definition_repo.room_questions(db, room_id) if q["unlock"]]
-    room = room_record(db, room_id)
+    room = room if room is not None else room_record(db, room_id)
     if not room["duration"]:
         available_ids = {q["question_id"] for q in questions}
         if any(
@@ -121,29 +123,57 @@ def _check_template_unchanged(name, questions):
 def _start_attempt(db, room, user_id, template, questions):
     """Tạo lượt + clone DB mẫu thành sandbox riêng; lỗi thì rollback và xoá sandbox vừa tạo."""
     room_id, database_id = room["room_id"], room["database_id"]
-    attempt_id = attempt_repo.create_attempt(db, room_id, user_id, database_id)
+    started = perf_counter()
+    record = attempt_repo.create_attempt(db, room_id, user_id, database_id, return_record=True)
+    attempt_id = record["attempt_id"]
     if not room["duration"]:
         definition_repo.freeze_practice_definition(db, attempt_id, room_id, database_id)
+    db.commit()
     name = _sandbox_name(db, attempt_id, user_id)
+    snapshot_seconds = perf_counter() - started
     created = False
     try:
         runner.clone_template(
             template["database_name"], name, load_missing=samples.room_template_sql
         )
         created = True
+        cloned_at = perf_counter()
         _check_template_unchanged(name, questions)
+        checked_at = perf_counter()
         attempt_repo.set_sandbox(db, attempt_id, name)
-        result = get_attempt(db, attempt_id, user_id)
+        # Phòng/DB/đề vừa được đọc dưới khóa trong cùng transaction.
+        # Dùng lại dữ liệu đó thay vì GET lại toàn bộ lượt vừa tạo.
+        state = timing.state(room, record, timing.now(db))
+        result = serialize_dates(db, dict(
+            id=str(attempt_id), roomId=str(room_id), userId=str(user_id),
+            databaseId=str(database_id), databaseName=template["database_name"],
+            questions=[serialize_question(q) for q in questions],
+            definitionSaved=True,
+            status="active" if state == "in_progress" else "finished", state=state,
+            sandboxDbName=name, startedAt=record["start_at"],
+            endsAt=timing.deadline(room, record), endedAt=record["end_at"],
+        ))
         db.commit()
+        logging.getLogger("uvicorn.error").info(
+            "Attempt %s ready: snapshot=%.2fs clone=%.2fs template_check=%.2fs finalize=%.2fs",
+            attempt_id, snapshot_seconds, cloned_at - started - snapshot_seconds,
+            checked_at - cloned_at, perf_counter() - checked_at,
+        )
     except BaseException:
         db.rollback()
         if created:
             runner.drop_attempt(name)
+        try:
+            attempt_repo.finish_attempt(db, attempt_id, "cancelled")
+            db.commit()
+        except Exception:
+            db.rollback()
         raise
     return result
 
 
 def join_room(db, room_id, data):
+    requested_at = perf_counter()
     # Chỉ chặn hai request cùng tài khoản/phòng; các sinh viên khác vào song song.
     room_repo.lock_join(db, room_id, data.userId)
     room = room_record(db, room_id, share=True)
@@ -167,8 +197,14 @@ def join_room(db, room_id, data):
     definition_repo.lock_definition(db, database_id)
     if room["duration"]:
         _ensure_exam_definition(db, room_id, database_id)
-    questions = _gradable_questions(db, room_id)
-    return {**_start_attempt(db, room, data.userId, template, questions), "resumed": False}
+    questions = _gradable_questions(db, room_id, room=room)
+    prepared_at = perf_counter()
+    result = _start_attempt(db, room, data.userId, template, questions)
+    logging.getLogger("uvicorn.error").info(
+        "Attempt %s join: access_and_locks=%.2fs total=%.2fs",
+        result["id"], prepared_at - requested_at, perf_counter() - requested_at,
+    )
+    return {**result, "resumed": False}
 
 
 def attempt_record(db, attempt_id, user_id, active=False, lock=False):
@@ -196,15 +232,13 @@ def get_attempt(db, attempt_id, user_id, *, teacher=False):
     state = timing.state(room, a, timing.now(db))
     database_id = a["database_id"]
     database = database_repo.database(db, database_id) if database_id else None
+    questions = definition_repo.attempt_questions(db, attempt_id)
     return serialize_dates(
         db,
         dict(
             id=str(attempt_id),
-            questions=[
-                serialize_question(q, teacher)
-                for q in definition_repo.attempt_questions(db, attempt_id)
-            ],
-            definitionSaved=definition_repo.complete_attempt_definition(db, attempt_id),
+            questions=[serialize_question(q, teacher) for q in questions],
+            definitionSaved=bool(questions) and all(q["definition_saved"] for q in questions),
             roomId=str(a["room_id"]),
             userId=str(user_id),
             databaseId=str(database_id) if database_id else "",
@@ -251,6 +285,10 @@ def attempt_sample_data(
 
 def run_attempt(db, attempt_id, data):
     a, question = check_question(db, attempt_id, data)
+    return _run_checked(db, a, question, data, execution_storage.database_scope(db))
+
+
+def _run_checked(db, a, question, data, scope):
     if not grader.valid_answer(question["expected_result"]):
         raise HTTPException(
             409, "Câu hỏi chưa có đáp án tự chấm hợp lệ. Giảng viên cần chạy lại SQL đáp án."
@@ -272,14 +310,30 @@ def run_attempt(db, attempt_id, data):
         **result,
         "executionError": error,
         "executionToken": grader.sign_execution(
-            a, data, execution_storage.database_scope(db), result, error
+            a, data, scope, result, error
         ),
     }
 
 
-def submit(db, attempt_id, data):
+def submit(db, attempt_id, data, *, run_if_missing=False):
     a, question = check_question(db, attempt_id, data, share=True)
     scope = execution_storage.database_scope(db)
+    execution = None
+    if run_if_missing and not data.executionToken:
+        # Mất phản hồi rồi gửi lại: không thực thi INSERT/UPDATE lần nữa nếu đã lưu.
+        previous = attempt_repo.last_submission(db, attempt_id, data.questionId)
+        if previous and previous["submitted_sql"].strip() == data.query.strip():
+            stored = execution_storage.load(scope, previous)
+            response = dict(
+                id=str(previous["submission_id"]), roomId=str(a["room_id"]),
+                userId=str(a["user_id"]), score=previous["score"],
+                correct=previous["is_correct"], maxScore=question["points"] or 0,
+                message="Câu trả lời đã được lưu.", executionResult=stored.get("result"),
+            )
+            db.commit()
+            return response
+        execution = _run_checked(db, a, question, data, scope)
+        data = data.model_copy(update={"executionToken": execution["executionToken"]})
     result, error = grader.verify_execution(data.executionToken, a, data, scope)
     max_score = question["points"] or 0
     score, correct, message = grader.grade_result(
@@ -301,10 +355,40 @@ def submit(db, attempt_id, data):
         maxScore=max_score,
         correct=correct,
         message=message,
+        **({"executionResult": execution} if execution is not None else {}),
     )
 
 
-def finish_attempt(db, attempt_id, user_id, *, expired_only=False):
+def finish_with_drafts(db, attempt_id, data, *, background_tasks=None):
+    attempt = attempt_record(db, attempt_id, data.userId)
+    if attempt["status"] != "in_progress":
+        return finish_attempt(db, attempt_id, data.userId, background_tasks=background_tasks)
+    questions = definition_repo.attempt_questions(db, attempt_id)
+    available = {q["question_id"]: q for q in questions if q["unlock"]}
+    if any(answer.questionId not in available for answer in data.answers):
+        raise HTTPException(400, "Bản nháp có câu không thuộc đề hoặc chưa mở khóa.")
+    # Thứ tự do đề đã lưu quyết định, không tin thứ tự gửi từ trình duyệt.
+    ranks = {q["question_id"]: rank for rank, q in enumerate(questions)}
+    for answer in sorted(data.answers, key=lambda item: ranks[item.questionId]):
+        payload = answer.model_copy(update={"userId": data.userId})
+        try:
+            submit(db, attempt_id, payload, run_if_missing=True)
+        except HTTPException as exc:
+            order = available[answer.questionId].get("source_question_order") or available[answer.questionId]["question_order"]
+            raise HTTPException(exc.status_code, f"Câu {order}: {exc.detail}") from exc
+    # Mỗi câu đã lưu được commit riêng; lỗi giữa chừng không mất các câu đã nhận.
+    return finish_attempt(db, attempt_id, data.userId, background_tasks=background_tasks)
+
+
+def cleanup_finished_sandbox(name):
+    """Dọn sau khi chốt điểm; lỗi dọn không được biến bài đã lưu thành lỗi nộp."""
+    try:
+        runner.drop_attempt(name)
+    except Exception:
+        logging.getLogger(__name__).exception("Could not clean up finished sandbox %s", name)
+
+
+def finish_attempt(db, attempt_id, user_id, *, expired_only=False, background_tasks=None):
     a = attempt_record(db, attempt_id, user_id, lock=True)
     in_progress = a["status"] == "in_progress"
     if expired_only and not in_progress:
@@ -335,13 +419,16 @@ def finish_attempt(db, attempt_id, user_id, *, expired_only=False):
             )
             attempt_repo.set_answer_grade(db, answer["submission_id"], score, correct)
         attempt_repo.update_total_score(db, attempt_id)
-    if a["sandbox_db_name"]:
-        runner.drop_attempt(a["sandbox_db_name"])
     if in_progress:
         expired = expired_only or timing.state(room, a, timing.now(db)) == "expired"
         attempt_repo.finish_attempt(db, attempt_id, "expired" if expired else "submitted")
     result = get_attempt(db, attempt_id, user_id)
     db.commit()
+    if a["sandbox_db_name"]:
+        if background_tasks is not None:
+            background_tasks.add_task(cleanup_finished_sandbox, a["sandbox_db_name"])
+        else:
+            cleanup_finished_sandbox(a["sandbox_db_name"])
     return result
 
 

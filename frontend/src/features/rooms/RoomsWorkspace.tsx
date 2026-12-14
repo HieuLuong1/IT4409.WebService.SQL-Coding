@@ -1,9 +1,11 @@
+import { Pagination } from 'antd'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { DropdownSelect } from '@/components/queryx/DropdownSelect'
 import '@/features/review/review.css'
 import '@/styles/catalog.css'
 import '@/styles/workspace-catalog.css'
 import { useSession } from '@/features/auth/session'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { MouseEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Icon } from '@/components/queryx/Icon'
@@ -17,8 +19,9 @@ import { RoomBadge } from './components/RoomBadge'
 import { JoinRoomForm } from './components/JoinRoomForm'
 
 export function RoomsWorkspace() {
-  const canManage = useSession()?.user.role !== 'student'
-  const { rooms, designs, editRoom, removeRoom, search, refresh, notify } = useWorkspace()
+  const session = useSession()
+  const canManage = session?.user.role !== 'student'
+  const { editRoom, removeRoom, search, refresh, notify } = useWorkspace()
   const [params, setParams] = useSearchParams()
   const requestedType = params.get('type')
   const activeMode =
@@ -26,41 +29,61 @@ export function RoomsWorkspace() {
   const [filter, setFilter] = useState('all')
   const [localSearch, setLocalSearch] = useState('')
   const [visibility, setVisibility] = useState('all')
-  const [databaseCount, setDatabaseCount] = useState<number | null>(null)
-  const [databaseError, setDatabaseError] = useState('')
-  const databaseRequest = useRef({ latest: 0 })
-  const refreshDatabaseCount = useCallback(() => {
-    const state = databaseRequest.current
-    const request = ++state.latest
-    return workspaceApi.databases().then(
-      (databases) => {
-        if (request !== state.latest) return
-        setDatabaseCount(databases.length)
-        setDatabaseError('')
-      },
-      (e) => {
-        if (request !== state.latest) return
-        setDatabaseCount(null)
-        setDatabaseError(apiError(e))
-      },
-    )
-  }, [])
+  const [pagination, setPagination] = useState({ key: '', page: 1 })
+  const [debouncedSearch, setDebouncedSearch] = useState(search || localSearch)
   useEffect(() => {
-    const state = databaseRequest.current
-    void refreshDatabaseCount()
-    return () => {
-      state.latest++
-    }
-  }, [refreshDatabaseCount])
-  const categoryRooms = rooms.filter((r) => !activeMode || roomMode(r) === activeMode)
-  const filtered = categoryRooms.filter(
-    (r) =>
-      (filter === 'all' || r.status === filter) &&
-      (visibility === 'all' || r.visibility === visibility) &&
-      `${r.name} ${r.code} ${designs[r.id]?.topic || ''}`
-        .toLowerCase()
-        .includes((search || localSearch).toLowerCase()),
+    const timer = setTimeout(() => setDebouncedSearch((search || localSearch).slice(0, 200)), 250)
+    return () => clearTimeout(timer)
+  }, [search, localSearch])
+  const pageSize = 6
+  const filterKey = JSON.stringify([activeMode, filter, visibility, debouncedSearch])
+  const page = pagination.key === filterKey ? pagination.page : 1
+  const catalog = useQuery({
+    queryKey: ['workspace-room-page', session?.user.id, filterKey, page],
+    queryFn: ({ signal }) => workspaceApi.roomPage({
+      page, search: debouncedSearch, mode: activeMode,
+      status: filter === 'all' ? undefined : filter,
+      visibility: visibility === 'all' ? undefined : visibility,
+    }, signal),
+    placeholderData: keepPreviousData,
+    retry: false,
+    refetchOnWindowFocus: false,
+  })
+  const [, updateClock] = useState(0)
+  useEffect(() => {
+    const now = Date.now()
+    const deadlines = (catalog.data?.items ?? [])
+      .filter((room) => room.status !== 'closed' && room.endsAt)
+      .map((room) => Date.parse(room.endsAt!))
+      .filter((deadline) => Number.isFinite(deadline) && deadline > now)
+    if (!deadlines.length) return
+    const timer = setTimeout(() => {
+      updateClock((version) => version + 1)
+      void catalog.refetch()
+    }, Math.min(Math.min(...deadlines) - now + 20, 2_147_483_647))
+    return () => clearTimeout(timer)
+  }, [catalog.data?.items, catalog.refetch])
+  const visibleRooms = (catalog.data?.items ?? []).map((room) =>
+    room.status !== 'closed' && roomHasEnded(room, Date.now())
+      ? { ...room, status: 'closed' }
+      : room,
   )
+  const total = catalog.data?.total ?? 0
+  const stats = catalog.data?.stats
+  const counts = catalog.data?.counts
+  const [editingRoomId, setEditingRoomId] = useState<string | null>(null)
+  async function editListedRoom(room: Room) {
+    if (editingRoomId) return
+    setEditingRoomId(room.id)
+    try {
+      // Thẻ phòng không tải đề; lấy chi tiết trước khi mở form chỉnh sửa.
+      editRoom(await workspaceApi.room(room.id))
+    } catch (error) {
+      notify(apiError(error))
+    } finally {
+      setEditingRoomId(null)
+    }
+  }
   function checkRoomLink(event: MouseEvent<HTMLAnchorElement>, room: Room) {
     if (!canManage && (room.status === 'closed' || roomHasEnded(room, Date.now()))) {
       event.preventDefault()
@@ -79,7 +102,6 @@ export function RoomsWorkspace() {
               className="rm-btn soft"
               onClick={() => {
                 void refresh().catch(() => {})
-                void refreshDatabaseCount()
               }}
             >
               Làm mới
@@ -96,24 +118,21 @@ export function RoomsWorkspace() {
       {!canManage && <JoinRoomForm />}
       <div className="qx-stats">
         {[
-          { label: 'TỔNG SỐ PHÒNG', value: categoryRooms.length, icon: 'room' },
+          { label: 'TỔNG SỐ PHÒNG', value: stats?.total ?? '—', icon: 'room' },
           {
             label: 'PHÒNG ĐANG MỞ',
-            value: categoryRooms.filter((r) => r.status === 'open').length,
+            value: stats?.open ?? '—',
             icon: 'play',
           },
           {
             label: 'SỐ LƯỢNG DB',
-            value: databaseCount ?? '—',
+            value: stats?.databases ?? '—',
             icon: 'database',
-            hint: databaseError || 'Tổng số database trong mục DB & Câu hỏi',
+            hint: 'Tổng số database trong mục DB & Câu hỏi',
           },
           {
             label: 'BÀI NỘP ĐÃ LƯU',
-            value: categoryRooms.reduce(
-              (n, r) => n + (r.submissionCount ?? r.submissions.length),
-              0,
-            ),
+            value: stats?.submissions ?? '—',
             icon: 'exam',
           },
         ].map((s) => (
@@ -158,12 +177,13 @@ export function RoomsWorkspace() {
                 }
               >
                 {label}
-                <span>{rooms.filter((r) => value === 'all' || roomMode(r) === value).length}</span>
+                <span>{counts?.[value] ?? '—'}</span>
               </button>
             ))}
           </div>
         </div>
         <div className="qx-filters rooms-filter">
+          <div className="workspace-room-search-row">
           <div className="qx-search-field">
             <Icon name="search" size={17} />
             <input
@@ -192,9 +212,33 @@ export function RoomsWorkspace() {
             <option value="paused">Tạm dừng</option>
             <option value="closed">Đã đóng</option>
           </DropdownSelect>
+        {total > 0 && (
+          <nav className="workspace-room-pagination" aria-label="Phân trang phòng học">
+            <Pagination
+              size="small"
+              showLessItems
+              current={catalog.data?.page ?? page}
+              pageSize={pageSize}
+              total={total}
+              showSizeChanger={false}
+              showTotal={(total, range) => `${range[0]}–${range[1]}/${total} phòng`}
+              onChange={(nextPage) => setPagination({ key: filterKey, page: nextPage })}
+            />
+          </nav>
+        )}
+          </div>
         </div>
-        <div className="rm-list workspace-room-list" aria-label="Danh sách phòng">
-          {filtered.map((room) => (
+        {catalog.isFetching && (
+          <p className="qx-muted" role="status">Đang tải phòng…</p>
+        )}
+        {catalog.isError && (
+          <div className="qx-alert error" role="alert">
+            {apiError(catalog.error)}
+            <button className="qx-btn" onClick={() => void catalog.refetch()}>Thử lại</button>
+          </div>
+        )}
+        <div className="rm-list workspace-room-list" aria-label="Danh sách phòng" aria-busy={catalog.isFetching}>
+          {visibleRooms.map((room) => (
             <article key={room.id} className={`rm-chapter workspace-room-row ${room.status}`}>
               <div className="rm-chapter-head">
                 <div className="rm-chapter-main">
@@ -242,29 +286,28 @@ export function RoomsWorkspace() {
                     <button
                       className="rm-btn soft sm"
                       title="Chỉnh sửa phòng"
-                      onClick={() => editRoom(room)}
+                      disabled={editingRoomId !== null}
+                      onClick={() => void editListedRoom(room)}
                     >
                       <Icon name="edit" size={16} />
                       Chỉnh sửa
                     </button>
                   )}
-                  <Link
-                    className="rm-btn primary sm"
-                    to={`/workspace/${canManage ? 'rooms' : 'student'}/${room.id}`}
-                    onClick={(event) => checkRoomLink(event, room)}
-                  >
-                    {canManage
-                      ? 'Quản lý phòng'
-                      : room.status === 'closed'
-                        ? 'Phòng đã đóng'
-                        : room.joined
-                          ? 'Mở bài làm'
-                          : 'Vào phòng'}
-                    <Icon
-                      name={!canManage && room.status === 'closed' ? 'lock' : 'arrow'}
-                      size={16}
-                    />
-                  </Link>
+                  {!canManage && room.status === 'closed' ? (
+                    <button className="rm-btn sm room-closed" disabled>
+                      Phòng đã đóng
+                      <Icon name="lock" size={16} />
+                    </button>
+                  ) : (
+                    <Link
+                      className="rm-btn primary sm"
+                      to={`/workspace/${canManage ? 'rooms' : 'student'}/${room.id}`}
+                      onClick={(event) => checkRoomLink(event, room)}
+                    >
+                      {canManage ? 'Quản lý phòng' : room.joined ? 'Mở bài làm' : 'Vào phòng'}
+                      <Icon name="arrow" size={16} />
+                    </Link>
+                  )}
                   {canManage && (
                     <button
                       className="qx-icon-btn"
@@ -296,7 +339,7 @@ export function RoomsWorkspace() {
             </article>
           ))}
         </div>
-        {!filtered.length && (
+        {!catalog.isFetching && !catalog.isError && !total && (
           <div className="qx-panel qx-empty">
             <h3>Chưa có phòng phù hợp</h3>
             <p>

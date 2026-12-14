@@ -104,13 +104,13 @@ def _serialize_room(snapshot, r, user, teacher, current):
             and not r["has_exam_definition"]
         ),
         submissionCount=r["submission_count"],
-        questionCount=len(questions),
+        questionCount=snapshot.get("question_counts", {}).get(r["room_id"], len(questions)),
         roomType="exam" if r["duration"] and r["duration"] > 0 else "practice",
         design=dict(
             mode="exam" if r["duration"] else "practice",
             topic=description,
             creatorName="",
-            questionCount=len(questions),
+            questionCount=snapshot.get("question_counts", {}).get(r["room_id"], len(questions)),
             databaseSql={},
         ),
         databases=[
@@ -133,8 +133,8 @@ def _serialize_room(snapshot, r, user, teacher, current):
     )
 
 
-def list_rooms(db, room_id=None, user=None):
-    snapshot = room_repo.snapshot(db, room_id, user)
+def list_rooms(db, room_id=None, user=None, *, summary=False, study=False):
+    snapshot = room_repo.snapshot(db, room_id, user, summary=summary, study=study)
     _attach_execution_results(db, snapshot["submissions"])
     current = timing.now(db)
     teacher = user is None or user.role in (Role.ADMIN, Role.TEACHER)
@@ -142,12 +142,38 @@ def list_rooms(db, room_id=None, user=None):
     return serialize_dates(db, rooms)
 
 
-def get_room(db, room_id, user=None):
+def get_room(db, room_id, user=None, *, study=False):
     require_room_access(db, room_id, user)
-    rooms = list_rooms(db, room_id, user)
+    rooms = list_rooms(db, room_id, user, study=study)
     if not rooms:
         raise HTTPException(404, "Không tìm thấy phòng.")
-    return rooms[0]
+    result = rooms[0]
+    if study and user is not None and user.role == Role.STUDENT:
+        latest = result["attempts"][0] if result["attempts"] else None
+        result["currentAttempt"] = (
+            dict(
+                id=latest["id"], roomId=latest["roomId"], userId=latest["userId"],
+                databaseId=latest["databaseId"],
+                databaseName=result["databases"][0]["databaseName"] if result["databases"] else None,
+                definitionSaved=latest["definitionSaved"], startedAt=latest["startedAt"],
+                endsAt=latest["endsAt"], endedAt=latest["endedAt"],
+                state=latest["status"],
+                status="active" if latest["status"] == "in_progress" else "finished",
+            ) if latest else None
+        )
+        for entry in result["attempts"]:
+            entry.pop("questions", None)  # Đề đã nằm trong result["questions"].
+        result["submissionsDeferred"] = True
+    return result
+
+
+def attempt_submissions(db, attempt_id, user_id):
+    from app.modules.workspace.services.attempts import attempt_record
+
+    attempt_record(db, attempt_id, user_id)
+    submissions = room_repo.attempt_submissions(db, attempt_id)
+    _attach_execution_results(db, submissions)
+    return serialize_dates(db, [_serialize_submission(s) for s in submissions])
 
 
 def _check_history_preserved(old_room, used, selected_id, data):
@@ -288,3 +314,23 @@ def copy_question(db, question_id, room_id):
     if not definition_repo.room_has_question(db, room_id, question_id):
         raise HTTPException(409, "Câu hỏi chưa được chọn trong danh sách câu hỏi của phòng.")
     return get_room(db, room_id)
+
+
+def room_page(db, user, *, page=1, page_size=6, search="", mode=None, status=None, visibility=None):
+    filters = dict(search=search.strip(), mode=mode, status=status, visibility=visibility)
+    stats = room_repo.catalog_stats(db, user, filters)
+    total = stats["filtered_count"]
+    page = min(page, max(1, (total + page_size - 1) // page_size))
+    snapshot = room_repo.snapshot(
+        db, user=user, summary=True,
+        page=dict(filters, limit=page_size, offset=(page - 1) * page_size),
+    )
+    current = timing.now(db)
+    teacher = user.role in (Role.ADMIN, Role.TEACHER)
+    items = [_serialize_room(snapshot, room, user, teacher, current) for room in snapshot["rooms"]]
+    return serialize_dates(db, dict(
+        items=items, total=total, page=page, pageSize=page_size,
+        counts=dict(all=stats["all_count"], exam=stats["exam_count"], practice=stats["practice_count"]),
+        stats=dict(total=stats["category_count"], open=stats["open_count"],
+                   databases=stats["database_count"], submissions=stats["submission_count"]),
+    ))

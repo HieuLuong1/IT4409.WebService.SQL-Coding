@@ -390,3 +390,139 @@
   min-width: 0;
   line-height: 24px;
 }
+
+.workspace-catalog .workspace-room-list {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.workspace-room-pagination {
+  display: flex;
+  justify-content: center;
+  margin-top: 24px;
+}
+@media (max-width: 1100px) {
+  .workspace-catalog .workspace-room-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 680px) {
+  .workspace-catalog .workspace-room-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.workspace-catalog.rooms-page .qx-filters.rooms-filter {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+}
+.rooms-page .workspace-room-search-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(155px, 200px) minmax(140px, 180px) max-content;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+}
+.rooms-page .workspace-room-search-row .qx-search-field {
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  box-sizing: border-box;
+}
+.rooms-page .workspace-room-search-row > .qx-select {
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  min-height: 44px;
+}
+.rooms-page .workspace-room-search-row .ant-select-selection-item {
+  white-space: nowrap;
+}
+.workspace-room-search-row .workspace-room-pagination {
+  margin: 0;
+  min-width: 0;
+  justify-content: flex-end;
+}
+.workspace-room-search-row .ant-pagination {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+@media (max-width: 760px) {
+  .rooms-page .workspace-room-search-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .rooms-page .workspace-room-search-row .qx-search-field,
+  .workspace-room-search-row .workspace-room-pagination {
+    grid-column: 1 / -1;
+  }
+  .workspace-room-search-row .workspace-room-pagination {
+    justify-content: flex-start;
+  }
+  .workspace-room-search-row .ant-pagination {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 540px) {
+  .rooms-page .workspace-room-search-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.workspace-catalog .workspace-room-actions .rm-btn.room-closed:disabled {
+  background: #f5f5f4;
+  color: #57534e;
+  border: 1px solid #e7e5e4;
+  box-shadow: none;
+  opacity: 1;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* Fix: dàn hàng ngang thanh lọc & phân trang cho cả trang Giảng viên lẫn Sinh viên */
+.workspace-catalog .qx-filters.rooms-filter {
+  display: block;
+  width: 100%;
+  max-width: none;
+  box-sizing: border-box;
+}
+
+.workspace-catalog .qx-filters.rooms-filter .workspace-room-search-row {
+  display: grid;
+  grid-template-columns: minmax(200px, 1fr) minmax(175px, 210px) minmax(160px, 195px) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+}
+
+.workspace-catalog .qx-filters.rooms-filter .workspace-room-search-row > * {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+}
+
+.workspace-catalog .qx-filters.rooms-filter .workspace-room-search-row .workspace-room-pagination {
+  width: auto;
+  margin-top: 0;
+  justify-content: flex-end;
+  white-space: nowrap;
+}
+
+@media (max-width: 1180px) {
+  .workspace-catalog .qx-filters.rooms-filter .workspace-room-search-row {
+    grid-template-columns: minmax(180px, 1fr) repeat(2, minmax(150px, 200px));
+  }
+  .workspace-catalog .qx-filters.rooms-filter .workspace-room-search-row .workspace-room-pagination {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+    margin-top: 4px;
+  }
+}
+
+@media (max-width: 680px) {
+  .workspace-catalog .qx-filters.rooms-filter .workspace-room-search-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

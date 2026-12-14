@@ -155,6 +155,18 @@ class SubmissionInput(Payload):
     query: str = Field(min_length=1, max_length=20000)
 
 
+class FinishDraftsInput(Payload):
+    userId: int | None = Field(default=None, gt=0)
+    answers: list[SubmissionInput] = Field(default_factory=list, max_length=200)
+
+    @model_validator(mode="after")
+    def unique_questions(self):
+        ids = [answer.questionId for answer in self.answers]
+        if len(ids) != len(set(ids)):
+            raise ValueError("Mỗi câu chỉ được gửi một bản nháp.")
+        return self
+
+
 class DatabaseQuery(Payload):
     query: str = Field(min_length=1, max_length=100000)
 

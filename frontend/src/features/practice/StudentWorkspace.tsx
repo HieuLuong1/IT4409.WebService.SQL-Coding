@@ -1,3 +1,4 @@
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { DropdownSelect } from '@/components/queryx/DropdownSelect'
 import { useSession } from '@/features/auth/session'
 import { App as AntApp } from 'antd'
@@ -55,7 +56,9 @@ function StudentSession({ room }: { room: Room }) {
   const [selectedUser, setUser] = useState('')
   const user = ownAccount ? String(session.user.id) : selectedUser
   const [code, setCode] = useState('')
-  const [attempt, setAttempt] = useState<Attempt | null>(null)
+  const [attempt, setAttempt] = useState<Attempt | null>(() =>
+    room.currentAttempt ? { ...room.currentAttempt, questions: room.questions } : null)
+  const [historyVersion, setHistoryVersion] = useState(0)
   const [selected, setSelected] = useState('')
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [error, setError] = useState('')
@@ -64,6 +67,7 @@ function StudentSession({ room }: { room: Room }) {
     (SubmissionReceipt & { attemptId: string; questionId: string }) | null
   >(null)
   const [busy, setBusy] = useState(false)
+  const [finishing, setFinishing] = useState(false)
   const activeAnswer = useRef<{ attemptId?: string; questionId?: string; query: string }>({ query: '' })
   const [now, setNow] = useState(Date.now)
   const cacheKey = attemptCacheKey(session?.user.id, id)
@@ -89,6 +93,24 @@ function StudentSession({ room }: { room: Room }) {
   useEffect(() => {
     let active = true
     async function restore() {
+      if (ownAccount && room.submissionsDeferred) {
+        const current = room.currentAttempt
+        // Không cho snapshot cũ ghi đè lượt vừa được POST tham gia trả về.
+        if (current && (!attempt || Number(current.id) >= Number(attempt.id)) &&
+            !(attempt?.id === current.id && attempt.status === 'finished' && current.status === 'active')) {
+          setAttempt({ ...current, questions: room.questions })
+          setUser(current.userId)
+        }
+        setRestoring(false)
+        return
+      }
+      // POST tham gia đã trả đầy đủ lượt làm; không GET lại cùng lượt đang hoạt động.
+      if (serverAttemptId && attempt?.id === serverAttemptId &&
+          attempt.status === 'active' && serverAttempt?.status === 'in_progress' &&
+          attempt.endsAt === serverAttempt.endsAt) {
+        setRestoring(false)
+        return
+      }
       try {
         let previous: Attempt | undefined
         try {
@@ -128,7 +150,27 @@ function StudentSession({ room }: { room: Room }) {
     serverAttempt?.status,
     serverAttempt?.endsAt,
     serverAttempt?.endedAt,
+    room.currentAttempt,
+    room.submissionsDeferred,
   ])
+  const deferredHistory = Boolean(ownAccount && room.submissionsDeferred)
+  const history = useQuery({
+    queryKey: ['student-attempt-submissions', session?.user.id, attempt?.id,
+      historyVersion, room.submissionCount, room.currentAttempt?.endedAt],
+    queryFn: async ({ signal }) => ({
+      attemptId: attempt!.id,
+      submissions: await workspaceApi.attemptSubmissions(attempt!, signal),
+    }),
+    enabled: deferredHistory && Boolean(attempt),
+    placeholderData: keepPreviousData,
+    retry: false,
+    refetchOnWindowFocus: false,
+  })
+  const historyReady = !deferredHistory || !attempt ||
+    (!history.isFetching && !history.isError && history.data?.attemptId === attempt.id)
+  const submissions = deferredHistory
+    ? history.data?.attemptId === attempt?.id ? history.data?.submissions ?? [] : []
+    : room.submissions
   const questions = attempt?.questions ?? room.questions
   const questionCount = attempt?.questions?.length ?? room.questionCount ?? questions.length
   const mode = roomMode(room)
@@ -168,10 +210,10 @@ function StudentSession({ room }: { room: Room }) {
       ? result.data
       : null
   const remaining = endsAt === null ? null : Math.max(0, Math.ceil((endsAt - now) / 1000))
-  const { latest, graded, score, maxScore } = attemptScore(room.submissions, attempt?.id, questions)
+  const { latest, graded, score, maxScore } = attemptScore(submissions, attempt?.id, questions)
   const showFinalScore = ownAccount && finished && !needsFinish
   const finalScore =
-    !serverAttempt?.endedAt || serverAttempt.id !== attempt?.id
+    !attempt?.endedAt || !historyReady
       ? 'Đang cập nhật…'
       : questions.length && graded.length === latest.size
         ? `${score.toFixed(2)} / ${maxScore}`
@@ -211,7 +253,7 @@ function StudentSession({ room }: { room: Room }) {
           ? 'Đã mở lại lượt làm đã lưu.'
           : 'Đã tạo lượt làm với database riêng. Dữ liệu được giữ giữa các câu hỏi.',
       )
-      await refresh()
+      void refresh().catch(() => {})
     } catch (error) {
       setError(apiError(error))
     } finally {
@@ -219,7 +261,7 @@ function StudentSession({ room }: { room: Room }) {
     }
   }
   function finish() {
-    if (!attempt) return
+    if (!attempt || !historyReady) return
     const submittedQueries = new Map(
       [...latest.values()].map(({ questionId, query }) => [questionId, query.trim()]),
     )
@@ -235,19 +277,25 @@ function StudentSession({ room }: { room: Room }) {
       cancelText: room?.status === 'closed' ? 'Quay lại' : 'Tiếp tục làm',
       onOk: async () => {
         setBusy(true)
+        setFinishing(true)
         setError('')
         try {
+          const answers: { questionId: number; query: string; executionToken?: string }[] = []
           if (canWork) {
             for (const item of questions) {
               if (!item.unlock) continue
-              const sql = (drafts[item.id] ?? receipts.get(attempt, item.id)?.query)?.trim()
+              const receipt = receipts.get(attempt, item.id)
+              const sql = (drafts[item.id] ?? receipt?.query)?.trim()
               if (!sql || submittedQueries.get(item.id) === sql) continue
-              await submitAnswer(attempt, item.id, sql)
-              submittedQueries.set(item.id, sql)
+              answers.push({
+                questionId: Number(item.id), query: sql,
+                executionToken: receipt?.query === sql ? receipt.result.executionToken : undefined,
+              })
             }
           }
-          const completed = await workspaceApi.finish(attempt)
+          const completed = await workspaceApi.finishWithDrafts(attempt, answers)
           setAttempt(completed)
+          setHistoryVersion((version) => version + 1)
           try {
             sessionStorage.removeItem(cacheKey)
             receipts.forget(
@@ -257,7 +305,7 @@ function StudentSession({ room }: { room: Room }) {
           } catch {
             /* optional cache */
           }
-          await refresh().catch(() => {})
+          void refresh().catch(() => {})
           setLastSubmission(null)
           setResult(null)
           setDrafts({})
@@ -268,9 +316,11 @@ function StudentSession({ room }: { room: Room }) {
           )
         } catch (error) {
           setError(apiError(error))
-          await refresh().catch(() => {})
+          setHistoryVersion((version) => version + 1)
+          void refresh().catch(() => {})
           throw error
         } finally {
+          setFinishing(false)
           setBusy(false)
         }
       },
@@ -285,10 +335,15 @@ function StudentSession({ room }: { room: Room }) {
     return receipt
   }
   async function submitAnswer(current: Attempt, questionId: string, sql: string) {
-    let receipt = receipts.get(current, questionId)
-    if (!receipt || receipt.query !== sql.trim() || !receipt.result?.executionToken)
-      receipt = await executeQuery(current, questionId, sql)
-    return workspaceApi.submit(current, questionId, sql, receipt.result.executionToken!)
+    const receipt = receipts.get(current, questionId)
+    const token = receipt?.query === sql.trim() ? receipt.result.executionToken : undefined
+    const submitted = await workspaceApi.submitAnswer(current, questionId, sql, token)
+    const captured = submitted.executionResult
+    if (captured) {
+      if (captured.executionToken) receipts.save(current, questionId, { query: sql.trim(), result: captured })
+      setResult({ attemptId: current.id, questionId, query: sql.trim(), data: captured })
+    }
+    return submitted
   }
   async function runQuery() {
     if (!attempt || !question || !query.trim() || !canWork || busy) return
@@ -323,7 +378,8 @@ function StudentSession({ room }: { room: Room }) {
     try {
       const submitted = await submitAnswer(attempt, question.id, query)
       setLastSubmission({ ...submitted, attemptId: attempt.id, questionId: question.id })
-      await refresh().catch(() => {})
+      setHistoryVersion((version) => version + 1)
+      void refresh().catch(() => {})
     } catch (error) {
       if (
         activeAnswer.current.attemptId === attempt.id &&
@@ -339,19 +395,25 @@ function StudentSession({ room }: { room: Room }) {
       <RoomClosed>
         {showFinalScore && roomProgress}
         {needsFinish && (
-          <button className="qx-btn" disabled={busy} onClick={finish}>
+          <button className="qx-btn" disabled={busy || !historyReady} onClick={finish}>
             Hoàn tất lượt làm
           </button>
         )}
         <StatusAlerts error={error} success={success} />
+        {deferredHistory && history.isError && (
+          <div className="qx-alert error" role="alert">
+            Không tải được lịch sử bài nộp: {apiError(history.error)}
+            <button className="qx-btn" onClick={() => void history.refetch()}>Thử lại</button>
+          </div>
+        )}
         {submissionNotice}
       </RoomClosed>
     )
   }
-  const visibleSubmissions = room.submissions.filter(
+  const visibleSubmissions = submissions.filter(
     (s) => s.userId === (attempt?.userId || user) && s.questionId === question?.id,
   )
-  const answerLocked = !canWork || !question?.unlock
+  const answerLocked = !canWork || !question?.unlock || finishing
   const actionLocked = answerLocked || busy
   return (
     <>
@@ -434,7 +496,7 @@ function StudentSession({ room }: { room: Room }) {
           {needsFinish && (
             <button
               className="qx-btn danger"
-              disabled={busy}
+              disabled={busy || !historyReady}
               onClick={finish}
               style={{ marginLeft: 12 }}
             >
@@ -523,7 +585,17 @@ function StudentSession({ room }: { room: Room }) {
             <SqlResult result={visibleResult} showDatabaseChanges={false} />
             <section className="qx-panel qx-student-submissions">
               <h3>Lịch sử bài nộp của sinh viên</h3>
-              <SubmissionList room={{ ...room, questions, submissions: visibleSubmissions }} />
+              {deferredHistory && history.isFetching && (
+                <p className="qx-muted" role="status">Đang tải lịch sử bài nộp…</p>
+              )}
+              {deferredHistory && history.isError ? (
+                <div className="qx-alert error" role="alert">
+                  {apiError(history.error)}
+                  <button className="qx-btn" onClick={() => void history.refetch()}>Thử lại</button>
+                </div>
+              ) : historyReady && (
+                <SubmissionList room={{ ...room, questions, submissions: visibleSubmissions }} />
+              )}
             </section>
           </div>
         </div>

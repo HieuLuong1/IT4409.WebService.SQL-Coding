@@ -81,6 +81,7 @@ export interface Submission {
   executionError?: string | null
 }
 export interface SubmissionReceipt {
+  executionResult?: SqlResultData | null
   id: string
   score: number | null
   maxScore: number
@@ -154,6 +155,8 @@ export interface SqlResultData {
   message: string
 }
 export interface Room {
+  currentAttempt?: Attempt | null
+  submissionsDeferred?: boolean
   questionIds?: string[]
   questionRevisions?: Record<string, string>
   design?: RoomDesign | null
@@ -200,4 +203,14 @@ export interface Attempt {
   id: string
   userId: string
   roomId: string
+}
+
+
+export interface RoomPage {
+  items: Room[]
+  total: number
+  page: number
+  pageSize: number
+  counts: { all: number; exam: number; practice: number }
+  stats: { total: number; open: number; databases: number; submissions: number }
 }

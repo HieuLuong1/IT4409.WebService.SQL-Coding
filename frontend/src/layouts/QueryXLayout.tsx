@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { App as AntApp } from 'antd'
 import { matchPath, Outlet, useLocation, useNavigate } from 'react-router'
@@ -46,6 +47,7 @@ const navigation: {
 ]
 
 export function QueryXLayout() {
+  const queryClient = useQueryClient()
   const [rooms, setRooms] = useState<Room[]>([])
   const [designs, setDesigns] = useState<Record<string, RoomDesign>>({})
   const [loading, setLoading] = useState(true)
@@ -96,6 +98,10 @@ export function QueryXLayout() {
     void message.info(text)
   }
   const refresh = useCallback((): Promise<void> => {
+    if (!activeRoomRef.current.id) {
+      if (mounted.current) setLoading(false)
+      return queryClient.invalidateQueries({ queryKey: ['workspace-room-page'] })
+    }
     const state = refreshState.current
     state.again = true
     if (state.pending) return state.pending
@@ -106,22 +112,30 @@ export function QueryXLayout() {
           state.again = false
           const requestedRoom = activeRoomRef.current
           const roomId = requestedRoom.id
+          if (!roomId) {
+            await queryClient.invalidateQueries({ queryKey: ['workspace-room-page'] })
+            return
+          }
           const saveVersion = roomSaveVersion.current
           try {
-            const index = await workspaceApi.rooms()
-            const detail =
-              roomId && index.some((r) => r.id === roomId) ? await workspaceApi.room(roomId) : null
-            const data = detail ? index.map((r) => (r.id === detail.id ? detail : r)) : index
+            // Trong phòng chỉ tải chi tiết; không chờ tải lại toàn bộ danh sách.
+            const detail = await workspaceApi.room(roomId, Boolean(requestedRoom.key))
+            const data = [detail]
             // A GET started before a successful save must not restore the old question selection.
             if (saveVersion !== roomSaveVersion.current) {
               state.again = true
               continue
             }
             if (mounted.current && requestedRoom === activeRoomRef.current) {
-              setRooms(data)
-              setDesigns(
-                Object.fromEntries(data.map((r) => [r.id, r.design || blankDesign(roomMode(r))])),
-              )
+              setRooms((previous) => detail
+                ? previous.some((room) => room.id === detail.id)
+                  ? previous.map((room) => room.id === detail.id ? detail : room)
+                  : [detail, ...previous]
+                : data)
+              setDesigns((previous) => ({
+                ...(detail ? previous : {}),
+                ...Object.fromEntries(data.map((r) => [r.id, r.design || blankDesign(roomMode(r))])),
+              }))
               setRoomLoad({ key: requestedRoom.key, status: 'ready' })
               setError('')
             } else if (mounted.current) {
@@ -149,7 +163,7 @@ export function QueryXLayout() {
       }
     })()
     return state.pending
-  }, [])
+  }, [queryClient])
   useEffect(() => {
     mounted.current = true
     return () => {
@@ -206,6 +220,7 @@ export function QueryXLayout() {
             ? previous.map((room) => (room.id === event.data.id ? event.data : room))
             : [event.data, ...previous],
         )
+        return
       }
       // Sự kiện là thông báo commit; REST/snapshot luôn là nguồn trạng thái mới nhất.
       if (!refreshTimer.current)
@@ -224,6 +239,7 @@ export function QueryXLayout() {
           ? previous.map((r) => (r.id === saved.id ? saved : r))
           : [saved, ...previous],
       )
+      void queryClient.invalidateQueries({ queryKey: ['workspace-room-page'] })
       if (saved.design) setDesigns((previous) => ({ ...previous, [saved.id]: saved.design! }))
       setError('')
       return true
@@ -247,6 +263,7 @@ export function QueryXLayout() {
       onOk: async () => {
         try {
           await workspaceApi.remove(id)
+          void queryClient.invalidateQueries({ queryKey: ['workspace-room-page'] })
           setRooms((previous) => previous.filter((room) => room.id !== id))
           const next = { ...designs }
           delete next[id]

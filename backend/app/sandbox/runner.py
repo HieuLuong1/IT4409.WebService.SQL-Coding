@@ -69,15 +69,18 @@ def credentials(name):
 
 @contextmanager
 def operation(name, read_only=False):
-    if not SLOTS.acquire(blocking=False):
+    if not SLOTS.acquire(timeout=15):
         raise HTTPException(429, "Docker đang bận. Hãy thử lại sau.")
     try:
         with psycopg.connect(**admin_options(), autocommit=True) as admin:
+            admin.execute("SET lock_timeout = '15s'")
             key = int.from_bytes(hashlib.sha256(name.encode()).digest()[:8], "big", signed=True)
-            lock = "pg_try_advisory_lock_shared" if read_only else "pg_try_advisory_lock"
+            lock = "pg_advisory_lock_shared" if read_only else "pg_advisory_lock"
             unlock = "pg_advisory_unlock_shared" if read_only else "pg_advisory_unlock"
-            if not admin.execute(f"SELECT {lock}(%s)", (key,)).fetchone()[0]:
-                raise HTTPException(409, "Database đang được dùng. Hãy thử lại sau.")
+            try:
+                admin.execute(f"SELECT {lock}(%s)", (key,))
+            except psycopg.errors.LockNotAvailable as exc:
+                raise HTTPException(409, "Database đang được dùng. Hãy thử lại sau.") from exc
             try:
                 yield admin
             finally:
@@ -417,6 +420,12 @@ def clone_template(template, target, *, load_missing=None):
                     sql.Identifier(target), sql.Identifier(template), sql.Identifier(role)
                 )
             )
+        except BaseException:
+            drop(admin, target)
+            raise
+
+    with operation(target) as admin:
+        try:
             admin.execute(
                 sql.SQL("REVOKE CONNECT ON DATABASE {} FROM PUBLIC").format(sql.Identifier(target))
             )

@@ -1,0 +1,87 @@
+{
+  "roomId": "REPLACE_WITH_TEST_ROOM_ID",
+  "databaseName": "CHUAN_CHAM_SQL_20",
+  "code": "",
+  "questions": [
+    {
+      "order": 1,
+      "query": "SELECT product_id, product_name, price FROM products ORDER BY product_id;"
+    },
+    {
+      "order": 2,
+      "query": "SELECT customer_id, customer_name, city FROM customers WHERE customer_id < 1000 ORDER BY customer_id;"
+    },
+    {
+      "order": 3,
+      "query": "INSERT INTO customers(customer_id,customer_name,city) VALUES (9001,'Nguyễn An','Hà Nội');"
+    },
+    {
+      "order": 4,
+      "query": "SELECT customer_id, customer_name, city FROM customers WHERE customer_id=9001;"
+    },
+    {
+      "order": 5,
+      "query": "INSERT INTO orders(order_id,customer_id,product_id,quantity,status,discount_amount) VALUES (9001,9001,1,2,'draft',0);"
+    },
+    {
+      "order": 6,
+      "query": "SELECT o.order_id,c.customer_name,p.product_name,o.quantity,o.status FROM orders o JOIN customers c USING(customer_id) JOIN products p USING(product_id) WHERE o.order_id=9001;"
+    },
+    {
+      "order": 7,
+      "query": "UPDATE orders SET quantity=3,status='confirmed' WHERE order_id=9001 RETURNING order_id,quantity,status;"
+    },
+    {
+      "order": 8,
+      "query": "SELECT customer_id,count(*) AS confirmed_count FROM orders WHERE customer_id=9001 AND status='confirmed' GROUP BY customer_id;"
+    },
+    {
+      "order": 9,
+      "query": "SELECT o.order_id,o.quantity*p.price AS subtotal FROM orders o JOIN products p USING(product_id) WHERE o.order_id=9001;"
+    },
+    {
+      "order": 10,
+      "query": "SELECT o.order_id,c.customer_name,o.quantity*p.price AS subtotal FROM orders o JOIN customers c USING(customer_id) JOIN products p USING(product_id) WHERE o.order_id=9001;"
+    },
+    {
+      "order": 11,
+      "query": "UPDATE orders SET discount_amount=10000 WHERE order_id=9001;"
+    },
+    {
+      "order": 12,
+      "query": "SELECT o.order_id,c.customer_name,o.quantity,o.quantity*p.price AS subtotal,o.discount_amount,o.quantity*p.price-o.discount_amount AS amount_due FROM orders o JOIN customers c USING(customer_id) JOIN products p USING(product_id) WHERE o.order_id=9001 AND o.status='confirmed';"
+    },
+    {
+      "order": 13,
+      "query": "DELETE FROM orders WHERE order_id=9001;"
+    },
+    {
+      "order": 14,
+      "query": "SELECT count(*) AS remaining_orders FROM orders WHERE order_id=9001;"
+    },
+    {
+      "order": 15,
+      "query": "CREATE INDEX idx_customers_city ON customers(city);"
+    },
+    {
+      "order": 16,
+      "query": "ALTER TABLE customers ADD COLUMN loyalty_points integer NOT NULL DEFAULT 0;"
+    },
+    {
+      "order": 17,
+      "query": "UPDATE customers SET loyalty_points=100 WHERE customer_id=9001;"
+    },
+    {
+      "order": 18,
+      "query": "DROP INDEX idx_customers_city;"
+    },
+    {
+      "order": 19,
+      "query": "ALTER TABLE customers DROP COLUMN loyalty_points;"
+    },
+    {
+      "order": 20,
+      "query": "SELECT customer_id,customer_name,city FROM customers ORDER BY customer_id;"
+    }
+  ]
+}

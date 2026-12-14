@@ -68,7 +68,7 @@ def publish_change(event_type: str, room_id: int, data=None, user_id: int | None
 def load_room(room_id, user, *, member_only=False):
     with SessionLocal() as db:
         access_service.require_room_access(db, room_id, user, member_only=member_only)
-        return jsonable_encoder(room_service.get_room(db, room_id, user))
+        return jsonable_encoder(room_service.get_room(db, room_id, user, study=user.role == Role.STUDENT))
 
 
 def check_room_access(room_id, user):

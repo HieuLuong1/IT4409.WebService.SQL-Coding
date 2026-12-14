@@ -1,4 +1,5 @@
 import { apiClient } from '@/api/client'
+import { getSession } from '@/features/auth/session'
 import { roomPayload } from './helpers'
 import type { RoomDesign } from './design'
 import type {
@@ -11,9 +12,11 @@ import type {
   PracticeDatabase,
   Question,
   Room,
+  RoomPage,
   SqlResultData,
   Student,
   SubmissionReceipt,
+  Submission,
 } from './types'
 
 export const workspaceApi = {
@@ -131,6 +134,16 @@ export const workspaceApi = {
         signal,
       })
     ).data,
+  finishWithDrafts: async (attempt: Attempt, answers: {
+    questionId: number; query: string; executionToken?: string
+  }[]) =>
+    (await apiClient.post<Attempt>(`/workspace/attempts/${attempt.id}/finish-with-drafts`, {
+      userId: Number(attempt.userId), answers,
+    }, { timeout: 180_000 })).data,
+  submitAnswer: async (attempt: Attempt, questionId: string, query: string, executionToken?: string) =>
+    (await apiClient.post<SubmissionReceipt>(`/workspace/attempts/${attempt.id}/submit-answer`, {
+      userId: Number(attempt.userId), questionId: Number(questionId), query, executionToken,
+    }, { timeout: 120_000 })).data,
   finish: async (attempt: Attempt) =>
     (
       await apiClient.post<Attempt>(`/workspace/attempts/${attempt.id}/finish`, {
@@ -161,8 +174,19 @@ export const workspaceApi = {
         query,
       })
     ).data,
-  rooms: async () => (await apiClient.get<Room[]>('/workspace/rooms')).data,
-  room: async (id: string) => (await apiClient.get<Room>(`/workspace/rooms/${id}`)).data,
+  roomPage: async (params: {
+    page: number; search: string; mode?: string; status?: string; visibility?: string
+  }, signal?: AbortSignal) =>
+    (await apiClient.get<RoomPage>('/workspace/rooms-page', {
+      params: { ...params, page_size: 6 }, signal,
+    })).data,
+  rooms: async () => (await apiClient.get<Room[]>('/workspace/rooms', { params: { summary: getSession()?.user.role === 'student' } })).data,
+  room: async (id: string, study = false) =>
+    (await apiClient.get<Room>(`/workspace/rooms/${id}`, { params: { study } })).data,
+  attemptSubmissions: async (attempt: Attempt, signal?: AbortSignal) =>
+    (await apiClient.get<Submission[]>(`/workspace/attempts/${attempt.id}/submissions`, {
+      params: { user_id: Number(attempt.userId) }, signal,
+    })).data,
   joinByCode: async (code: string) =>
     (await apiClient.post<Attempt>('/workspace/join', { code: code.trim() })).data,
   confirmExamDefinition: async (roomId: string) =>

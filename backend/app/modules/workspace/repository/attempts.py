@@ -20,14 +20,15 @@ def latest_attempt(db, room_id, user_id, active_only=False):
     return found[0] if found else None
 
 
-def create_attempt(db, room_id, user_id, database_id):
+def create_attempt(db, room_id, user_id, database_id, *, return_record=False):
     params = dict(room=room_id, user=user_id, database=database_id)
     enroll(db, room_id, user_id)
-    return db.execute(
+    record = db.execute(
         text("""INSERT INTO practice_attempts(room_id,user_id,database_id,status)
-        VALUES (:room,:user,:database,'in_progress') RETURNING attempt_id"""),
+        VALUES (:room,:user,:database,'in_progress') RETURNING *"""),
         params,
-    ).scalar_one()
+    ).mappings().one()
+    return dict(record) if return_record else record["attempt_id"]
 
 
 def set_sandbox(db, attempt_id, name):
@@ -127,3 +128,11 @@ def update_total_score(db, attempt_id):
         ) latest) WHERE attempt_id=:attempt"""),
         {"attempt": attempt_id},
     )
+
+
+def last_submission(db, attempt_id, question_id):
+    found = rows(db, """SELECT * FROM submissions
+        WHERE attempt_id=:attempt AND question_id=:question
+        ORDER BY submitted_at DESC,submission_id DESC LIMIT 1""",
+        attempt=attempt_id, question=question_id)
+    return found[0] if found else None

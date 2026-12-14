@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     sandbox_database_url: str = ""
     sandbox_admin_database_url: str = ""
     sandbox_admin_password: str = ""
-    sandbox_max_concurrent_operations: int = Field(default=2, ge=1, le=32)
+    sandbox_max_concurrent_operations: int = Field(default=8, ge=1, le=32)
     sepolia_rpc_url: SecretStr = SecretStr("")
     sepolia_private_key: SecretStr = SecretStr("")
     # Giới hạn bảo vệ realtime của một process, không phải số đo sức tải thực tế.

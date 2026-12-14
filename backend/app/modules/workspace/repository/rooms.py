@@ -81,7 +81,7 @@ def _with_definitions(db, attempts):
     return attempts
 
 
-def snapshot(db, room_id=None, user=None):
+def snapshot(db, room_id=None, user=None, *, summary=False, study=False, page=None):
     """Phòng (một phòng hoặc tất cả phòng người dùng được thấy) kèm database, câu hỏi;
     lịch sử lượt làm và bài nộp chỉ tải khi xem chi tiết một phòng.
     Sinh viên chỉ thấy phòng công khai / phòng đã vào, và chỉ lịch sử của chính mình."""
@@ -89,19 +89,42 @@ def snapshot(db, room_id=None, user=None):
 
     student = user is not None and user.role == Role.STUDENT
     params = dict(room=room_id, student=student, user=user.user_id if user else 0)
-    rooms = rows(db, _ROOMS, **params)
+    room_query = _ROOMS
+    if page is not None:
+        params.update(page)
+        room_query = _ROOMS.replace(
+            "ORDER BY r.created_at DESC,r.room_id DESC",
+            "AND " + _PAGE_FILTER + " ORDER BY r.created_at DESC,r.room_id DESC LIMIT :limit OFFSET :offset",
+        )
+    rooms = rows(db, room_query, **params)
     ids = [r["room_id"] for r in rooms]
     databases = rows(db, _ROOM_DATABASES, ids=ids) if ids else []
-    questions = rows(db, _ROOM_QUESTIONS, ids=ids) if ids else []
-    attempts, submissions = [], []
+    # Màn hình làm bài chỉ cần lượt gần nhất và đề của lượt đó, không đọc lịch sử.
+    study = study and student and room_id is not None
+    attempts = _with_definitions(
+        db, rows(db, _ROOM_ATTEMPTS + " LIMIT 1", **params)
+    ) if study and rooms else []
+    if study and attempts:
+        question_counts = {}
+        questions = []
+    elif summary and room_id is None:
+        counts = rows(db, "SELECT assigned_room_id, count(*) AS total FROM (" + ROOM_QUESTIONS
+                      + ") q WHERE assigned_room_id=ANY(:ids) GROUP BY assigned_room_id", ids=ids) if ids else []
+        question_counts = {q["assigned_room_id"]: q["total"] for q in counts}
+        questions = []
+    else:
+        questions = rows(db, _ROOM_QUESTIONS, ids=ids) if ids else []
+        question_counts = {}
+    submissions = []
     # Danh sách dùng số lượng; lịch sử chỉ tải ở chi tiết phòng và chỉ của người được xem.
-    if room_id is not None and rooms:
+    if room_id is not None and rooms and not study:
         attempts = _with_definitions(db, rows(db, _ROOM_ATTEMPTS, **params))
         submissions = rows(db, _ROOM_SUBMISSIONS, **params)
     return dict(
         rooms=rooms,
         databases=databases,
         questions=questions,
+        question_counts=question_counts,
         attempts=attempts,
         submissions=submissions,
         members={r["room_id"]: r["member_count"] for r in rooms},
@@ -215,3 +238,46 @@ def code_taken(db, code, room_id=None):
             id=room_id,
         )
     )
+
+
+def attempt_submissions(db, attempt_id):
+    return rows(
+        db,
+        """SELECT s.*,a.room_id,a.user_id,COALESCE(st.fullname,u.username) AS student_name
+        FROM submissions s JOIN practice_attempts a USING(attempt_id)
+        JOIN users u ON u.user_id=a.user_id LEFT JOIN students st ON st.student_id=a.user_id
+        WHERE a.attempt_id=:attempt ORDER BY s.submitted_at,s.submission_id""",
+        attempt=attempt_id,
+    )
+
+
+_PAGE_STATUS = "CASE WHEN r.end_time IS NOT NULL AND r.end_time <= clock_timestamp() AT TIME ZONE current_setting('TimeZone') THEN 'closed' ELSE r.status END"
+_PAGE_MODE = "(CAST(:mode AS text) IS NULL OR CASE WHEN r.duration>0 THEN 'exam' ELSE 'practice' END=:mode)"
+_PAGE_SEARCH = """(CAST(:visibility AS text) IS NULL OR r.visibility=:visibility)
+    AND (CAST(:status AS text) IS NULL OR (""" + _PAGE_STATUS + """)=:status)
+    AND (:search='' OR position(lower(:search) in lower(concat_ws(' ',r.title,
+        CASE WHEN NOT :student OR EXISTS(SELECT 1 FROM practice_room_members m
+            WHERE m.room_id=r.room_id AND m.user_id=:user) THEN r.room_code ELSE '' END,
+        r.description)))>0)"""
+_PAGE_FILTER = _PAGE_MODE + " AND " + _PAGE_SEARCH
+
+
+def catalog_stats(db, user, filters):
+    from app.modules.users.models import Role
+
+    params = dict(filters, student=user.role == Role.STUDENT, user=user.user_id)
+    query = f"""WITH visible AS (
+        SELECT r.* FROM practice_rooms r WHERE NOT :student OR r.visibility='public'
+        OR EXISTS(SELECT 1 FROM practice_room_members m WHERE m.room_id=r.room_id AND m.user_id=:user)
+    ) SELECT count(*) AS all_count,
+        count(*) FILTER(WHERE r.duration>0) AS exam_count,
+        count(*) FILTER(WHERE r.duration IS NULL OR r.duration<=0) AS practice_count,
+        count(*) FILTER(WHERE {_PAGE_MODE}) AS category_count,
+        count(*) FILTER(WHERE {_PAGE_MODE} AND ({_PAGE_STATUS})='open') AS open_count,
+        count(*) FILTER(WHERE {_PAGE_FILTER}) AS filtered_count,
+        (SELECT count(*) FROM practice_databases) AS database_count,
+        (SELECT count(*) FROM submissions s JOIN practice_attempts a USING(attempt_id)
+         JOIN visible r ON r.room_id=a.room_id
+         WHERE (NOT :student OR a.user_id=:user) AND {_PAGE_MODE}) AS submission_count
+        FROM visible r"""
+    return rows(db, query, **params)[0]
