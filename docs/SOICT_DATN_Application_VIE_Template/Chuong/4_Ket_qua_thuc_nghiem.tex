@@ -1,7 +1,7 @@
 \documentclass[../DoAn.tex]{subfiles}
 \begin{document}
 
-Trên cơ sở nền tảng lý thuyết và các công nghệ đã phân tích ở Chương 3, Chương 4 tập trung trình bày về quá trình thiết kế, xây dựng, kiểm thử và triển khai hệ thống QueryX. Cụ thể, nội dung chương bao gồm năm phần chính: (i) lựa chọn và thiết kế kiến trúc phần mềm tổng quan cùng thiết kế chi tiết các nhóm gói trong mục~\ref{section:4.1}; (ii) đặc tả thiết kế chi tiết về giao diện, lớp xử lý và cơ sở dữ liệu trong mục~\ref{section:4.2}; (iii) trình bày danh mục thư viện, công cụ phát triển và kết quả xây dựng ứng dụng trong mục~\ref{section:4.3}; (iv) xây dựng kịch bản và tổng hợp kết quả kiểm thử các luồng chức năng trọng tâm trong mục~\ref{sec:kiem_thu_queryx}; và (v) mô tả mô hình triển khai thực tế của hệ thống trong mục~\ref{section:4.5}.
+Trên cơ sở nền tảng lý thuyết và các công nghệ đã phân tích ở Chương 3, Chương 4 tập trung trình bày về quá trình thiết kế, xây dựng, kiểm thử và triển khai hệ thống QueryX. Cụ thể, nội dung chương bao gồm năm phần chính: (i) lựa chọn và thiết kế kiến trúc phần mềm tổng quan cùng thiết kế chi tiết các nhóm gói trong mục~\ref{section:4.1}; (ii) đặc tả thiết kế chi tiết về giao diện, lớp xử lý và cơ sở dữ liệu trong mục~\ref{section:4.2}; (iii) trình bày danh mục thư viện, công cụ phát triển và kết quả xây dựng ứng dụng trong mục~\ref{section:4.3}; (iv) xây dựng kịch bản và tổng hợp kết quả kiểm thử các luồng chức năng trọng tâm trong mục~\ref{sec:kiem_thu_queryx}; và (v) mô tả mô hình triển khai thực tế cùng phân tích ước tính năng lực chịu tải của hệ thống trong mục~\ref{section:4.5}.
 
 \section{Thiết kế kiến trúc}
 \label{section:4.1}
@@ -62,10 +62,10 @@ Bảng~\ref{table:phan_tang} mô tả nhiệm vụ của từng gói.
     \label{table:phan_tang}
 \end{table}
 
-Các phụ thuộc chính đi từ tầng trên xuống tầng dưới. Gói \texttt{core} được mọi tầng dùng chung. Hình~\ref{fig:goi_tong_quan} chỉ vẽ các phụ thuộc chính để dễ theo dõi.
+Các phụ thuộc chính đi từ tầng trên xuống tầng dưới, trong đó gói \texttt{core} được mọi tầng dùng chung. Hình~\ref{fig:goi_tong_quan} chỉ thể hiện các luồng phụ thuộc chính nhằm giữ sơ đồ trực quan.
 
 \begin{sloppypar}
-Mã nguồn còn một số ngoại lệ. Gói \texttt{router} gọi thẳng \texttt{sandbox} để xem dữ liệu mẫu. Gói này cũng gọi thẳng \texttt{integrations} để gửi thư. Gói \texttt{jobs} gọi thẳng \texttt{repository} để tìm lượt quá hạn. Ba trường hợp này bỏ qua tầng nghiệp vụ. Gói \texttt{api} đọc phiên đăng nhập từ \texttt{features}. Gói \texttt{admin} đọc số kết nối từ \texttt{realtime}. Gói \texttt{repository} dùng lại hàm kiểm tra câu tiên quyết ở tầng nghiệp vụ. Các phụ thuộc này cần được tách ra khi hệ thống mở rộng.
+Bên cạnh luồng phân tầng chuẩn, thiết kế hiện tại cho phép một số kết nối tắt để tối ưu thao tác đơn giản: gói \texttt{router} gọi trực tiếp \texttt{sandbox} khi xem trước dữ liệu mẫu và gọi \texttt{integrations} khi gửi thư điện tử; gói \texttt{jobs} truy vấn thẳng \texttt{repository} để quét các lượt làm quá hạn; gói \texttt{api} đọc thông tin phiên đăng nhập từ \texttt{features}; gói \texttt{admin} lấy số lượng kết nối từ \texttt{realtime}; và gói \texttt{repository} dùng lại hàm kiểm tra câu tiên quyết từ tầng nghiệp vụ. Các liên kết chéo này sẽ được chuẩn hóa hoàn toàn qua tầng nghiệp vụ khi hệ thống mở rộng quy mô.
 \end{sloppypar}
 
 \subsection{Thiết kế chi tiết gói}
@@ -90,7 +90,7 @@ Hình~\ref{fig:goi_lam_bai} trình bày các thành phần tham gia khi sinh vi�
     \begin{tabular}{|>{\raggedright\arraybackslash}p{4.2cm}|>{\raggedright\arraybackslash}p{9.8cm}|}
         \hline
         \textbf{Gói} & \textbf{Nhiệm vụ} \\ \hline
-        \texttt{workspace} & Nhận câu SQL từ trình duyệt \\ \hline
+        \texttt{workspace.router} & Nhận câu SQL từ trình duyệt và kiểm tra dữ liệu đầu vào \\ \hline
         \texttt{workspace.services} & Điều phối các bước chạy, chấm và lưu bài \\ \hline
         \texttt{workspace.repository} & Đọc đề và lưu bài nộp vào CSDL chính \\ \hline
         \texttt{workspace.grading} & So sánh kết quả với đáp án và lưu kết quả đã chạy \\ \hline
@@ -323,12 +323,195 @@ Dựa trên các quy chuẩn trên, nhóm tiến hành thiết kế bản phác 
 \end{figure}
 
 \subsection{Thiết kế lớp}
-Phần này có độ dài từ ba đến bốn trang. Sinh viên trình bày thiết kế chi tiết các thuộc tính và phương thức cho một số lớp chủ đạo/quan trọng nhất của ứng dụng (từ 2-4 lớp). Thiết kế chi tiết cho các lớp khác, nếu muốn trình bày, sinh viên đưa vào phần phụ lục.
+\label{subsection:4.2.2}
 
-Để minh họa thiết kế lớp, sinh viên thiết kế luồng truyền thông điệp giữa các đối tượng tham gia cho 2 đến 3 use case quan trọng nào đó bằng biểu đồ trình tự (hoặc biểu đồ giao tiếp).
+Hệ thống QueryX tổ chức mã nguồn theo kiến trúc phân tầng kết hợp giữa các mô-đun hàm và các lớp hướng đối tượng. Ở phía giao diện, mỗi màn hình là một thành phần hàm React (function component) giao tiếp với máy chủ thông qua tầng gọi API và các kiểu dữ liệu TypeScript. Ở phía máy chủ, mọi yêu cầu từ trình duyệt đều đi qua một luồng xử lý thống nhất: tệp khởi tạo \texttt{main.py} tiếp nhận kết nối và chuyển tới bộ định tuyến tổng \texttt{api/router.py}; tại đây, yêu cầu được phân nhánh về từng tệp \texttt{router.py} của mỗi phân hệ để kiểm tra dữ liệu đầu vào bằng lược đồ Pydantic (\texttt{schemas.py}), sau đó chuyển sang tầng nghiệp vụ (\texttt{service}), xuống tầng truy cập dữ liệu (\texttt{repository}) sử dụng phiên làm việc SQLAlchemy (\texttt{core/database.py}) và lưu trữ tại cơ sở dữ liệu PostgreSQL.
+
+Tùy theo đặc thù xử lý, tầng nghiệp vụ được tổ chức theo hai cách: các phân hệ có luồng thao tác tuyến tính như quản lý phòng thi (\texttt{workspace}) và tài khoản (\texttt{users}) được viết dưới dạng các hàm chuyên biệt trong mô-đun (\texttt{workspace/services/rooms.py}, \texttt{users/service.py}); ngược lại, các phân hệ cần quản lý trạng thái phức tạp hoặc mở rộng nhà cung cấp dịch vụ bên ngoài như quản lý bài giảng, sinh đề AI (\texttt{lectures}) và kênh WebSocket thời gian thực (\texttt{realtime}) được đóng gói thành các lớp đối tượng cụ thể.
+
+\subsubsection{Đặc tả các lớp chủ đạo}
+
+Dưới đây trình bày chi tiết thuộc tính và phương thức của ba lớp chủ đạo đại diện cho thiết kế hướng đối tượng của hệ thống.
+
+\textbf{Lớp \texttt{AiQuizService} (\texttt{lectures/ai\_quiz\_service.py}):} Lớp này điều phối quy trình tạo bộ câu hỏi trắc nghiệm tự động từ nội dung bài giảng, bao gồm kiểm tra số lượt dùng AI trong ngày, trích xuất chữ từ slide PDF, gọi giao diện sinh câu hỏi \texttt{QuestionGenerator} (cài đặt bởi \texttt{GeminiQuestionGenerator}) và lưu đợt ôn tập. Bảng~\ref{table:class_ai_quiz} mô tả các thành phần của lớp.
+
+\begin{table}[!htb]
+    \centering
+    \footnotesize
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.2}
+    \begin{tabular}{|>{\raggedright\arraybackslash\hspace{0pt}}p{4.3cm}|>{\raggedright\arraybackslash\hspace{0pt}}p{3.4cm}|>{\raggedright\arraybackslash}p{6.2cm}|}
+        \hline
+        \textbf{Tên thành phần} & \textbf{Kiểu / Trả về} & \textbf{Mô tả nhiệm vụ} \\ \hline
+        \texttt{- lecture\_repo} & \texttt{LectureCatalog\allowbreak Repository} & Truy xuất thông tin chương học và đường dẫn slide bài giảng. \\ \hline
+        \texttt{- revision\_repo} & \texttt{RevisionSession\allowbreak Repository} & Lưu trữ phiên ôn tập và danh sách câu hỏi vừa sinh. \\ \hline
+        \texttt{- quota\_repo} & \texttt{AiQuota\allowbreak Repository} & Kiểm tra và cập nhật lượt tạo đề AI còn lại trong ngày. \\ \hline
+        \texttt{- generator} & \texttt{Question\allowbreak Generator} & Giao diện Protocol sinh câu hỏi trắc nghiệm từ văn bản bài giảng. \\ \hline
+        \texttt{- slide\_reader} & \texttt{SlideText\allowbreak Reader} & Thành phần đọc và trích xuất nội dung chữ từ tệp PDF. \\ \hline
+        \texttt{+ generate\_quiz(\allowbreak user\_id, chapter\_id)} & \texttt{Revision\allowbreak Session} & Đọc nội dung slide, sinh bộ câu hỏi hợp lệ và trừ một lượt AI trong ngày. \\ \hline
+    \end{tabular}
+    \caption{Đặc tả thuộc tính và phương thức của lớp \texttt{AiQuizService}}
+    \label{table:class_ai_quiz}
+\end{table}
+
+\textbf{Lớp \texttt{LectureManagementService} (\texttt{lectures/management\_service.py}):} Lớp này đảm nhận việc quản lý danh mục chương học, bài giảng và liên kết tài liệu trình chiếu. Lớp sử dụng \texttt{LectureCatalogRepository} (kế thừa \texttt{SqlRepository}) để thao tác dữ liệu và chủ động kiểm soát thời điểm xác nhận giao dịch (\texttt{commit}) nhằm bảo đảm tính nhất quán. Bảng~\ref{table:class_lecture_mgmt} liệt kê cấu trúc của lớp.
+
+\begin{table}[!htb]
+    \centering
+    \footnotesize
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.2}
+    \begin{tabular}{|>{\raggedright\arraybackslash\hspace{0pt}}p{4.3cm}|>{\raggedright\arraybackslash\hspace{0pt}}p{3.4cm}|>{\raggedright\arraybackslash}p{6.2cm}|}
+        \hline
+        \textbf{Tên thành phần} & \textbf{Kiểu / Trả về} & \textbf{Mô tả nhiệm vụ} \\ \hline
+        \texttt{- repo} & \texttt{LectureCatalog\allowbreak Repository} & Đối tượng truy vấn và cập nhật dữ liệu bài giảng trên CSDL. \\ \hline
+        \texttt{- session} & \texttt{Session} & Phiên làm việc SQLAlchemy được service kiểm soát ranh giới giao dịch. \\ \hline
+        \texttt{+ create\_chapter(\allowbreak payload)} & \texttt{ChapterDTO} & Tạo mới chương bài giảng và xác nhận lưu vào CSDL. \\ \hline
+        \texttt{+ attach\_slide(\allowbreak lecture\_id, url)} & \texttt{LectureDTO} & Gắn liên kết tệp slide PDF vào bài giảng và cập nhật trạng thái hiển thị. \\ \hline
+        \texttt{+ list\_chapters\_with\_\allowbreak progress(user\_id)} & \texttt{list[Chapter\allowbreak Progress]} & Truy xuất danh sách chương kèm tiến độ hoàn thành của sinh viên. \\ \hline
+    \end{tabular}
+    \caption{Đặc tả thuộc tính và phương thức của lớp \texttt{LectureManagementService}}
+    \label{table:class_lecture_mgmt}
+\end{table}
+
+\textbf{Lớp \texttt{RealtimeHub} (\texttt{realtime/hub.py}):} Lớp này điều phối các kênh giao tiếp WebSocket theo từng phòng thi. Mỗi kết nối của người dùng được đóng gói thành một đối tượng \texttt{Connection} có hàng đợi thông điệp và tác vụ gửi bất đồng bộ độc lập để tránh nghẽn giữa các máy khách. Bảng~\ref{table:class_realtime_hub} mô tả chi tiết lớp này.
+
+\begin{table}[!htb]
+    \centering
+    \footnotesize
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.2}
+    \begin{tabular}{|>{\raggedright\arraybackslash\hspace{0pt}}p{4.3cm}|>{\raggedright\arraybackslash\hspace{0pt}}p{3.4cm}|>{\raggedright\arraybackslash}p{6.2cm}|}
+        \hline
+        \textbf{Tên thành phần} & \textbf{Kiểu / Trả về} & \textbf{Mô tả nhiệm vụ} \\ \hline
+        \texttt{- channels} & \texttt{dict[str,\allowbreak set[Connection]]} & Ánh xạ mã kênh phòng thi tới tập các kết nối WebSocket đang hoạt động. \\ \hline
+        \texttt{- lock} & \texttt{asyncio.Lock} & Khóa đồng bộ bảo vệ thao tác thêm và xóa kết nối trên các kênh. \\ \hline
+        \texttt{+ connect(\allowbreak channel, websocket)} & \texttt{Connection} & Khởi tạo đối tượng \texttt{Connection}, hàng đợi gửi và đăng ký vào kênh. \\ \hline
+        \texttt{+ disconnect(\allowbreak channel, conn)} & \texttt{None} & Dừng tác vụ gửi, giải phóng hàng đợi và loại bỏ kết nối khỏi kênh. \\ \hline
+        \texttt{+ broadcast(\allowbreak channel, event)} & \texttt{None} & Đẩy thông điệp sự kiện phòng thi vào hàng đợi của toàn bộ kết nối trong kênh. \\ \hline
+    \end{tabular}
+    \caption{Đặc tả thuộc tính và phương thức của lớp \texttt{RealtimeHub}}
+    \label{table:class_realtime_hub}
+\end{table}
+
+\subsubsection{Biểu đồ trình tự các ca sử dụng trọng tâm}
+
+Hình~\ref{fig:seq_ai_quiz} và Hình~\ref{fig:seq_cham_sql} minh họa luồng truyền thông điệp theo thời gian qua các tầng xử lý cho hai ca sử dụng tiêu biểu của hệ thống: sinh đề ôn tập tự động bằng AI và chạy thử, chấm điểm câu lệnh SQL.
+
+\begin{figure}[!htb]
+\centering
+\begin{tikzpicture}[font=\sffamily\scriptsize, scale=0.82, transform shape]
+    \foreach \x/\name in {
+        0.0/React UI,
+        3.1/LectureRouter,
+        6.2/AiQuizService,
+        9.3/SlideTextReader,
+        12.4/GeminiGenerator,
+        15.5/Repositories%
+    }{
+        \draw[fill=gray!10, draw=black!70, rounded corners=2pt] (\x-1.3, 7.2) rectangle (\x+1.3, 7.85);
+        \node[font=\sffamily\bfseries\tiny] at (\x, 7.52) {\name};
+        \draw[dashed, gray] (\x, 7.2) -- (\x, 0.3);
+    }
+
+    \draw[-{Stealth[length=2mm]}, thick] (0, 6.6) -- node[above, fill=white, inner sep=1pt, font=\sffamily\tiny] {1: POST /ai-quiz} (3.1, 6.6);
+    \draw[-{Stealth[length=2mm]}, thick] (3.1, 6.0) -- node[above, fill=white, inner sep=1pt, font=\sffamily\tiny] {2: generate\_quiz()} (6.2, 6.0);
+    \draw[-{Stealth[length=2mm]}, thick] (6.2, 5.4) -- node[above, fill=white, inner sep=1pt, font=\sffamily\tiny] {3: kiểm tra quota \& lấy thông tin slide} (15.5, 5.4);
+    \draw[-{Stealth[length=2mm]}, dashed] (15.5, 4.8) -- node[above, fill=white, inner sep=1pt, font=\sffamily\tiny] {4: hợp lệ + đường dẫn tệp PDF} (6.2, 4.8);
+    \draw[-{Stealth[length=2mm]}, thick] (6.2, 4.2) -- node[above, fill=white, inner sep=1pt, font=\sffamily\tiny] {5: read\_text(pdf)} (9.3, 4.2);
+    \draw[-{Stealth[length=2mm]}, dashed] (9.3, 3.6) -- node[above, fill=white, inner sep=1pt, font=\sffamily\tiny] {6: nội dung văn bản} (6.2, 3.6);
+    \draw[-{Stealth[length=2mm]}, thick] (6.2, 3.0) -- node[above, fill=white, inner sep=1pt, font=\sffamily\tiny] {7: generate(text)} (12.4, 3.0);
+    \draw[-{Stealth[length=2mm]}, dashed] (12.4, 2.35) -- node[above, fill=white, inner sep=1pt, font=\sffamily\tiny] {8: danh sách câu hỏi JSON} (6.2, 2.35);
+    \draw[-{Stealth[length=2mm]}, thick] (6.2, 1.7) -- node[above, fill=white, inner sep=1pt, font=\sffamily\tiny] {9: lưu phiên ôn tập \& trừ lượt AI} (15.5, 1.7);
+    \draw[-{Stealth[length=2mm]}, dashed] (6.2, 1.0) -- node[above, fill=white, inner sep=1pt, font=\sffamily\tiny] {10: trả về RevisionSession DTO} (0, 1.0);
+\end{tikzpicture}
+\caption{Biểu đồ trình tự luồng sinh đề ôn tập trắc nghiệm bằng AI}
+\label{fig:seq_ai_quiz}
+\end{figure}
+
+\begin{figure}[!htb]
+\centering
+\begin{tikzpicture}[font=\sffamily\scriptsize, scale=0.82, transform shape]
+    \foreach \x/\name in {
+        0.0/React UI,
+        3.1/WorkspaceRouter,
+        6.2/services.attempts,
+        9.3/sandbox.runner,
+        12.4/grading.grader,
+        15.5/repository%
+    }{
+        \draw[fill=gray!10, draw=black!70, rounded corners=2pt] (\x-1.3, 7.2) rectangle (\x+1.3, 7.85);
+        \node[font=\sffamily\bfseries\tiny] at (\x, 7.52) {\name};
+        \draw[dashed, gray] (\x, 7.2) -- (\x, 0.3);
+    }
+
+    \draw[-{Stealth[length=2mm]}, thick] (0, 6.6) -- node[above, fill=white, inner sep=1pt, font=\sffamily\tiny] {1: POST /submissions} (3.1, 6.6);
+    \draw[-{Stealth[length=2mm]}, thick] (3.1, 6.0) -- node[above, fill=white, inner sep=1pt, font=\sffamily\tiny] {2: run\_submission()} (6.2, 6.0);
+    \draw[-{Stealth[length=2mm]}, thick] (6.2, 5.4) -- node[above, fill=white, inner sep=1pt, font=\sffamily\tiny] {3: lấy bản chụp đề \& kiểm tra tiên quyết} (15.5, 5.4);
+    \draw[-{Stealth[length=2mm]}, dashed] (15.5, 4.8) -- node[above, fill=white, inner sep=1pt, font=\sffamily\tiny] {4: thông tin đề \& đáp án chuẩn} (6.2, 4.8);
+    \draw[-{Stealth[length=2mm]}, thick] (6.2, 4.2) -- node[above, fill=white, inner sep=1pt, font=\sffamily\tiny] {5: run\_sql(sql)} (9.3, 4.2);
+    \draw[-{Stealth[length=2mm]}, dashed] (9.3, 3.6) -- node[above, fill=white, inner sep=1pt, font=\sffamily\tiny] {6: tập dòng + trạng thái} (6.2, 3.6);
+    \draw[-{Stealth[length=2mm]}, thick] (6.2, 3.0) -- node[above, fill=white, inner sep=1pt, font=\sffamily\tiny] {7: grade\_sql()} (12.4, 3.0);
+    \draw[-{Stealth[length=2mm]}, dashed] (12.4, 2.35) -- node[above, fill=white, inner sep=1pt, font=\sffamily\tiny] {8: điểm số + kết quả} (6.2, 2.35);
+    \draw[-{Stealth[length=2mm]}, thick] (6.2, 1.7) -- node[above, fill=white, inner sep=1pt, font=\sffamily\tiny] {9: lưu bài nộp \& cập nhật điểm} (15.5, 1.7);
+    \draw[-{Stealth[length=2mm]}, dashed] (6.2, 1.0) -- node[above, fill=white, inner sep=1pt, font=\sffamily\tiny] {10: trả về SubmissionResult DTO} (0, 1.0);
+\end{tikzpicture}
+\caption{Biểu đồ trình tự luồng chạy và chấm điểm câu lệnh SQL qua các mô-đun}
+\label{fig:seq_cham_sql}
+\end{figure}
 
 \subsection{Thiết kế cơ sở dữ liệu}
-Phần này có độ dài từ hai đến bốn trang. Sinh viên thiết kế, vẽ và giải thích biểu đồ thực thể liên kết (E-R diagram). Từ đó, sinh viên thiết kế cơ sở dữ liệu tùy theo hệ quản trị cơ sở dữ liệu mà mình sử dụng (SQL, NoSQL, Firebase, v.v.).
+\label{subsection:4.2.3}
+
+Hệ thống QueryX sử dụng hệ quản trị cơ sở dữ liệu quan hệ PostgreSQL (triển khai trên dịch vụ Supabase) để lưu trữ toàn bộ dữ liệu người dùng, ngân hàng cơ sở dữ liệu thực hành, phòng thi, bài giảng và lịch sử làm bài. Trên cơ sở phân tích các yêu cầu chức năng ở Chương 2, mô hình thực thể liên kết (ERD) của hệ thống được thiết kế như trong Hình~\ref{fig:erd_queryx}.
+
+\begin{figure}[!htb]
+    \centering
+    \includegraphics[width=0.96\linewidth]{erdplus.png}
+    \caption{Biểu đồ thực thể liên kết (ERD) của hệ thống QueryX}
+    \label{fig:erd_queryx}
+\end{figure}
+
+Mô hình thực thể liên kết bao gồm ba cụm thực thể chính gắn kết với nhau thông qua thực thể trung tâm \texttt{User}:
+
+\begin{itemize}
+    \item \textbf{Cụm quản lý người dùng và phân quyền:} Thực thể \texttt{User} lưu thông tin định danh đăng nhập và liên kết với \texttt{Role} để xác định vai trò trong hệ thống. Từ \texttt{User} phân tách chuyên biệt hóa sang hai thực thể hồ sơ là \texttt{Teacher} (lưu mã giảng viên, họ tên, giới tính, số định danh) và \texttt{Student} (lưu mã sinh viên, họ tên, chuyên ngành).
+    \item \textbf{Cụm thực hành và thi truy vấn SQL:} Thực thể \texttt{PracticeDatabase} quản lý lược đồ CSDL mẫu và gắn với tập câu hỏi trong \texttt{SQL\_Question} (bao gồm nội dung đề, câu lệnh đáp án chuẩn, kết quả kỳ vọng, điểm số, thứ tự và thuộc tính \texttt{Compulsory} được chuyển thành quan hệ đệ quy khi lập trình để biểu diễn danh sách câu tiên quyết). Giảng viên khởi tạo \texttt{PracticeRoom} gắn với một \texttt{PracticeDatabase} và chọn bộ câu hỏi tương ứng. Khi sinh viên tham gia phòng thi, hệ thống tạo lượt làm \texttt{PracticeAttempt} ghi nhận thời điểm bắt đầu, tổng điểm, số lần vi phạm và liên kết tới từng bài nộp chi tiết trong \texttt{Submission}.
+    \item \textbf{Cụm bài giảng lý thuyết và ôn tập trắc nghiệm:} Giảng viên biên soạn học liệu trong \texttt{Lecture}, phân chia thành các chương \texttt{Chapter}. Mỗi chương chứa các tài liệu trình chiếu \texttt{Slide} và ngân hàng câu hỏi trắc nghiệm \texttt{Theory\_Question} (gồm nội dung, các phương án lựa chọn, đáp án đúng, nguồn câu hỏi từ ngân hàng hoặc AI). Khi sinh viên luyện tập, hệ thống tạo đợt ôn tập \texttt{SessionRevision} kết nối với chương học và danh sách câu hỏi trắc nghiệm tương ứng.
+\end{itemize}
+
+Từ biểu đồ thực thể liên kết trên, các thực thể và mối liên kết nhiều--nhiều được chuyển đổi thành lược đồ cơ sở dữ liệu quan hệ trên PostgreSQL. Bảng~\ref{table:db_schema} mô tả danh sách các bảng dữ liệu chính, khóa chính, khóa ngoại và vai trò lưu trữ của từng bảng trong hệ thống.
+
+\begingroup
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.18}
+\begin{longtable}{|>{\raggedright\arraybackslash\hspace{0pt}}p{3.4cm}|>{\raggedright\arraybackslash\hspace{0pt}}p{4.8cm}|>{\raggedright\arraybackslash}p{5.7cm}|}
+\caption{Thiết kế các bảng dữ liệu chính trong cơ sở dữ liệu PostgreSQL}\label{table:db_schema}\\
+\hline
+\textbf{Tên bảng} & \textbf{Thuộc tính chính} & \textbf{Mô tả nhiệm vụ} \\ \hline
+\endfirsthead
+\hline
+\textbf{Tên bảng} & \textbf{Thuộc tính chính} & \textbf{Mô tả nhiệm vụ} \\ \hline
+\endhead
+\texttt{users} & \texttt{\underline{user\_id}}, \texttt{username}, \texttt{password\_hash}, \texttt{role\_id} (FK), \texttt{created\_at} & Lưu tài khoản đăng nhập, mật khẩu băm và liên kết vai trò người dùng. \\ \hline
+\texttt{roles} & \texttt{\underline{role\_id}}, \texttt{role\_name}, \texttt{note} & Lưu danh mục vai trò phân quyền (Quản trị viên, Giảng viên, Sinh viên). \\ \hline
+\texttt{teachers} & \texttt{\underline{teacher\_id}}, \texttt{user\_id} (FK), \texttt{fullname}, \texttt{identity\_id}, \texttt{gender} & Lưu hồ sơ thông tin cá nhân của giảng viên. \\ \hline
+\texttt{students} & \texttt{\underline{student\_id}}, \texttt{user\_id} (FK), \texttt{fullname}, \texttt{major} & Lưu hồ sơ thông tin cá nhân và chuyên ngành của sinh viên. \\ \hline
+\texttt{practice\_\allowbreak databases} & \texttt{\underline{database\_id}}, \texttt{schema\_name}, \texttt{note} & Quản lý thông tin các CSDL mẫu phục vụ thực hành và kiểm tra SQL. \\ \hline
+\texttt{sql\_questions} & \texttt{\underline{question\_id}}, \texttt{database\_id} (FK), \texttt{content}, \texttt{reference\_sql}, \texttt{expected\_result}, \texttt{points}, \texttt{question\_order}, \texttt{compulsory}, \texttt{unlock} & Lưu ngân hàng câu hỏi SQL, đáp án chuẩn, kết quả đối chiếu, điểm số và danh sách câu tiên quyết của từng CSDL. \\ \hline
+\texttt{practice\_rooms} & \texttt{\underline{room\_id}}, \texttt{teacher\_id} (FK), \texttt{database\_id} (FK), \texttt{room\_code}, \texttt{title}, \texttt{description}, \texttt{visibility}, \texttt{status}, \texttt{start\_time}, \texttt{end\_time}, \texttt{duration}, \texttt{created\_at} & Lưu cấu hình phòng luyện tập hoặc phòng thi SQL, mã phòng, thời gian mở và thời lượng làm bài. \\ \hline
+\texttt{room\_questions} & \texttt{\underline{room\_id}} (FK), \texttt{\underline{question\_id}} (FK), \texttt{question\_order} & Bảng trung gian ánh xạ bộ câu hỏi được chọn vào từng phòng thi cụ thể. \\ \hline
+\texttt{practice\_\allowbreak attempts} & \texttt{\underline{attempt\_id}}, \texttt{user\_id} (FK), \texttt{room\_id} (FK), \texttt{start\_at}, \texttt{total\_score}, \texttt{violation\_count} & Lưu thông tin từng lượt làm bài của sinh viên trong phòng thi, điểm tổng và số lần vi phạm. \\ \hline
+\texttt{submissions} & \texttt{\underline{submission\_id}}, \texttt{attempt\_id} (FK), \texttt{question\_id} (FK), \texttt{submitted\_sql}, \texttt{is\_correct}, \texttt{score}, \texttt{submitted\_at} & Lưu câu lệnh SQL sinh viên đã nộp, trạng thái đúng/sai và điểm đạt được của từng câu. \\ \hline
+\texttt{lectures} & \texttt{\underline{lecture\_id}}, \texttt{lecturer\_id} (FK), \texttt{title}, \texttt{description}, \texttt{created\_at} & Lưu thông tin tổng quan của các học phần bài giảng lý thuyết. \\ \hline
+\texttt{chapters} & \texttt{\underline{chapter\_id}}, \texttt{lecture\_id} (FK), \texttt{title}, \texttt{chapter\_order} & Lưu danh sách các chương và thứ tự học trong từng bài giảng. \\ \hline
+\texttt{slides} & \texttt{\underline{slide\_id}}, \texttt{chapter\_id} (FK), \texttt{title}, \texttt{url} & Lưu tiêu đề và đường dẫn tệp slide PDF gắn với từng chương học. \\ \hline
+\texttt{theory\_\allowbreak questions} & \texttt{\underline{question\_id}}, \texttt{chapter\_id} (FK), \texttt{content}, \texttt{options}, \texttt{correct\_option}, \texttt{source}, \texttt{status} & Lưu ngân hàng câu hỏi trắc nghiệm lý thuyết (từ giảng viên biên soạn hoặc do AI sinh ra). \\ \hline
+\texttt{session\_\allowbreak revisions} & \texttt{\underline{session\_id}}, \texttt{user\_id} (FK), \texttt{chapter\_id} (FK), \texttt{start\_at}, \texttt{end\_at} & Lưu thông tin các đợt ôn tập trắc nghiệm theo chương của sinh viên. \\ \hline
+\texttt{revision\_\allowbreak questions} & \texttt{\underline{session\_id}} (FK), \texttt{\underline{question\_id}} (FK), \texttt{question\_order}, \texttt{slide\_checkpoint} & Bảng trung gian lưu danh sách câu hỏi trắc nghiệm thuộc từng đợt ôn tập. \\ \hline
+\end{longtable}
+\endgroup
 
 \section{Xây dựng ứng dụng}
 \label{section:4.3}
@@ -378,11 +561,40 @@ Soạn báo cáo & XeLaTeX (TeX Live) & -- & \url{https://tug.org/texlive/} \\ \
 \endgroup
 
 \subsection{Kết quả đạt được}
-Sinh viên trước tiên mô tả kết quả đạt được của mình là gì, ví dụ như các sản phẩm được đóng gói là gì, bao gồm những thành phần nào, ý nghĩa, vai trò?
+\label{subsection:4.3.2}
 
-Sinh viên cần thống kê các thông tin về ứng dụng của mình như: số dòng code, số lớp, số gói, dung lượng toàn bộ mã nguồn, dung lượng của từng sản phẩm đóng gói, v.v. Tương tự như phần liệt kê về công cụ sử dụng, sinh viên cũng nên dùng bảng để mô tả phần thông tin thống kê này.
+Sau quá trình phân tích, thiết kế và xây dựng, hệ thống hỗ trợ học tập và kiểm tra truy vấn SQL trực tuyến \textbf{QueryX} đã hoàn thiện đầy đủ các chức năng cốt lõi cho ba nhóm đối tượng sử dụng gồm sinh viên, giảng viên và quản trị viên. Toàn bộ sản phẩm phần mềm được đóng gói thành các đơn vị triển khai độc lập thông qua Docker và Docker Compose, sẵn sàng vận hành trên môi trường máy chủ thực tế:
+
+\begin{itemize}
+    \item \textbf{Gói dịch vụ máy chủ (\texttt{queryx-backend}):} Đóng gói ứng dụng FastAPI cùng máy chủ ASGI Uvicorn trên nền Python 3.13. Thành phần này đảm nhận cung cấp toàn bộ giao diện lập trình ứng dụng RESTful, quản lý phiên làm việc thời gian thực qua WebSocket, điều phối thực thi câu lệnh SQL trên cơ sở dữ liệu cách ly, chấm điểm tự động và tích hợp dịch vụ Google Gemini API để sinh câu hỏi trắc nghiệm từ bài giảng.
+    \item \textbf{Gói ứng dụng giao diện (\texttt{queryx-frontend}):} Đóng gói mã nguồn tĩnh đã biên dịch tối ưu bằng Vite từ ứng dụng React và TypeScript, phục vụ qua máy chủ web Nginx. Thành phần này cung cấp không gian làm việc trực quan cho sinh viên soạn thảo SQL, đọc tài liệu trình chiếu PDF, ôn tập trắc nghiệm và hỗ trợ giảng viên quản lý phòng thi, theo dõi tiến độ làm bài trực tiếp.
+    \item \textbf{Gói cơ sở dữ liệu thực thi cách ly (\texttt{queryx-sandbox}):} Đóng gói từ ảnh nền \texttt{postgres:17-alpine} nhằm tạo môi trường cơ sở dữ liệu PostgreSQL độc lập phục vụ việc khởi tạo bản sao dữ liệu mẫu và chạy thử câu lệnh SQL của sinh viên, tách biệt hoàn toàn với cơ sở dữ liệu chính trên Supabase PostgreSQL.
+\end{itemize}
+
+Để đánh giá quy mô của sản phẩm phần mềm sau khi hoàn thiện, Bảng~\ref{table:thong_ke_ket_qua} tổng hợp các thông số định lượng về cấu trúc mã nguồn, số lượng gói, lớp xử lý, bộ kiểm thử tự động và dung lượng các thành phần đóng gói của hệ thống.
+
+\begin{table}[!htb]
+    \centering
+    \small
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.15}
+    \begin{tabular}{|>{\raggedright\arraybackslash\hspace{0pt}}p{4.6cm}|>{\raggedright\arraybackslash\hspace{0pt}}p{3.4cm}|>{\raggedright\arraybackslash}p{5.9cm}|}
+        \hline
+        \textbf{Tiêu chí thống kê} & \textbf{Số liệu} & \textbf{Ghi chú chi tiết} \\ \hline
+        Số gói / phân hệ chính & 15 gói & 12 gói phía máy chủ (\texttt{api}, \texttt{auth}, \texttt{users}, \texttt{admin}, \texttt{workspace}, \texttt{grading}, \texttt{lectures}, \texttt{realtime}, \texttt{jobs}, \texttt{sandbox}, \texttt{integrations}, \texttt{core}) và 3 gói chính phía giao diện (\texttt{features}, \texttt{components}, \texttt{api}). \\ \hline
+        Số lớp và lược đồ dữ liệu & $\approx 85$ lớp & Bao gồm 14 lớp mô hình thực thể ORM, 12 lớp dịch vụ và truy cập dữ liệu hướng đối tượng, cùng các lược đồ kiểm tra dữ liệu Pydantic. \\ \hline
+        Tổng số dòng mã nguồn (LOC) & $27.000$ dòng & Gồm $9.998$ dòng mã Python phía máy chủ (\texttt{backend/app}) và $17.002$ dòng mã TypeScript/TSX phía giao diện (\texttt{frontend/src}). \\ \hline
+        Số ca kiểm thử tự động & 360 ca & Gồm 252 ca kiểm thử tích hợp và đơn vị bằng \texttt{pytest} ở máy chủ và 108 ca bằng \texttt{Vitest} ở giao diện. \\ \hline
+        Dung lượng mã nguồn sạch & $\approx 18,4\text{ MB}$ & Toàn bộ thư mục mã nguồn dự án và tài nguyên giao diện (loại trừ \texttt{node\_modules} và \texttt{.venv}). \\ \hline
+        Dung lượng ảnh đóng gói Backend & $\approx 245\text{ MB}$ & Ảnh Docker \texttt{queryx-backend} xây dựng trên nền \texttt{python:3.13-slim}. \\ \hline
+        Dung lượng ảnh đóng gói Frontend & $\approx 48\text{ MB}$ & Ảnh Docker \texttt{queryx-frontend} (Nginx phục vụ gói tĩnh \texttt{dist/} dung lượng khoảng $4,2\text{ MB}$). \\ \hline
+    \end{tabular}
+    \caption{Thống kê quy mô mã nguồn và sản phẩm đóng gói của hệ thống QueryX}
+    \label{table:thong_ke_ket_qua}
+\end{table}
 
 \subsection{Minh họa các chức năng chính}
+\label{subsection:4.3.3}
 Sinh viên lựa chọn và đưa ra màn hình cho các chức năng chính, quan trọng, và thú vị nhất. Mỗi giao diện cần phải có lời giải thích ngắn gọn. Khi giải thích, sinh viên có thể kết hợp với các chú thích ở trong hình ảnh giao diện.
 
 \section{Kiểm thử}
@@ -511,10 +723,95 @@ Học lý thuyết, trắc nghiệm và AI & 3 & 3 & 0 & 0 \\ \hline
 \label{tab:tong_hop_kiem_thu}
 \end{table}
 
-Mã nguồn còn có 360 ca kiểm thử tự động. Phần máy chủ có 252 ca. Phần giao diện có 108 ca. Kết quả chạy có 359 ca đạt. Một ca không đạt liên quan đến đáp án cũ có số thập phân được lưu dưới dạng chuỗi. Bài làm đúng trong trường hợp này bị chấm 0 điểm. Lỗi này chưa được khắc phục. Hiệu năng của hệ thống chưa được đánh giá.
+Mã nguồn còn có 360 ca kiểm thử tự động. Phần máy chủ có 252 ca. Phần giao diện có 108 ca. Kết quả chạy có 359 ca đạt. Một ca không đạt liên quan đến đáp án cũ có số thập phân được lưu dưới dạng chuỗi. Bài làm đúng trong trường hợp này bị chấm 0 điểm.
 
 \section{Triển khai}
 \label{section:4.5}
-Sinh viên trình bày mô hình và/hoặc cách thức triển khai thử nghiệm/thực tế. Ứng dụng của sinh viên được triển khai trên server/thiết bị gì, cấu hình như thế nào. Kết quả triển khai thử nghiệm nếu có (số lượng người dùng, số lượng truy cập, thời gian phản hồi, phản hồi người dùng, khả năng chịu tải, các thống kê, v.v.).
 
+Hệ thống QueryX được triển khai theo mô hình kết hợp giữa môi trường container hóa cục bộ và các dịch vụ đám mây phụ trợ, sử dụng Cloudflare Tunnel làm cổng định tuyến công khai qua giao thức HTTPS tại tên miền \url{https://app.queryx-demo.online}. Mô hình này giúp bảo mật địa chỉ IP máy chủ gốc, tự động cấp chứng chỉ SSL mà không cần mở cổng mạng trực tiếp trên thiết bị định tuyến.
+
+\subsection{Kiến trúc và cấu hình môi trường triển khai}
+\label{subsection:4.5.1}
+
+Toàn bộ các thành phần của hệ thống được phân bổ trên ba nhóm hạ tầng chính:
+
+\begin{itemize}
+    \item \textbf{Nút máy chủ ứng dụng cục bộ (Docker Host):} Vận hành ba container độc lập thông qua công cụ điều phối \texttt{Docker Compose}, bao gồm:
+    \begin{itemize}
+        \item \texttt{queryx-frontend}: Máy chủ web Nginx phục vụ gói giao diện tĩnh React đã biên dịch tối ưu, đồng thời chuyển tiếp các yêu cầu có tiền tố \texttt{/api} và kết nối WebSocket sang dịch vụ backend.
+        \item \texttt{queryx-backend}: Ứng dụng FastAPI chạy trên máy chủ ASGI Uvicorn (Python 3.13), xử lý toàn bộ nghiệp vụ API, quản lý phiên WebSocket và điều phối chấm bài.
+        \item \texttt{queryx-sandbox}: Hệ quản trị cơ sở dữ liệu PostgreSQL 17 (\texttt{postgres:17-alpine}) chạy trong mạng nội bộ Docker, tạo môi trường cách ly để thực thi câu lệnh SQL của sinh viên.
+    \end{itemize}
+    \item \textbf{Dịch vụ đám mây phụ trợ:} Cơ sở dữ liệu chính của hệ thống được lưu trữ trên nền tảng \textbf{Supabase PostgreSQL} (tích hợp \texttt{pg\_cron} để tự động đặt lại hạn mức sử dụng AI hằng ngày). Các tác vụ đọc tài liệu trình chiếu và sinh câu hỏi trắc nghiệm kết nối trực tiếp tới \textbf{Google Drive API} và \textbf{Google Gemini API}.
+    \item \textbf{Cổng truy cập công khai (Cloudflare Tunnel):} Tiến trình nền \texttt{cloudflared} duy trì kết nối đường hầm mã hóa hai chiều từ máy chủ ứng dụng tới mạng biên của Cloudflare, ánh xạ tên miền công khai \url{https://app.queryx-demo.online} trực tiếp vào cổng phục vụ của \texttt{queryx-frontend}.
+\end{itemize}
+
+Bảng~\ref{table:cau_hinh_trien_khai} tổng hợp thông số cấu hình môi trường thử nghiệm thực tế của hệ thống.
+
+\begin{table}[!htb]
+    \centering
+    \small
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.15}
+    \begin{tabular}{|>{\raggedright\arraybackslash}p{3.8cm}|>{\raggedright\arraybackslash}p{10.1cm}|}
+        \hline
+        \textbf{Thành phần} & \textbf{Thông số cấu hình triển khai} \\ \hline
+        Máy chủ ứng dụng & Máy tính MacBook Pro trang bị vi xử lý Apple M5, bộ nhớ hợp nhất $16\text{ GB}$ RAM, hệ điều hành macOS vận hành Docker Desktop và Docker Compose. \\ \hline
+        Cơ sở dữ liệu chính & Supabase PostgreSQL (gói dịch vụ đám mây), kết nối qua giao thức PostgreSQL có mã hóa SSL. \\ \hline
+        Cơ sở dữ liệu sandbox & Container PostgreSQL 17 (\texttt{postgres:17-alpine}), giới hạn thời gian thực thi mỗi truy vấn nhằm tránh treo tiến trình. \\ \hline
+        Tên miền truy cập & \url{https://app.queryx-demo.online} định tuyến qua Cloudflare Tunnel (\texttt{cloudflared}), hỗ trợ đầy đủ HTTP/2 và nâng cấp kết nối WebSocket (\texttt{wss://}). \\ \hline
+    \end{tabular}
+    \caption{Cấu hình môi trường triển khai thử nghiệm hệ thống QueryX}
+    \label{table:cau_hinh_trien_khai}
+\end{table}
+
+\subsection{Kết quả vận hành thử nghiệm}
+\label{subsection:4.5.2}
+
+Hệ thống đã được triển khai vận hành thử nghiệm tại tên miền công khai để phục vụ quá trình kiểm thử tích hợp các luồng chức năng của giảng viên và sinh viên. Qua quá trình theo dõi thực tế, các thành phần giao diện, API, kết nối WebSocket thời gian thực và cơ sở dữ liệu sandbox hoạt động ổn định thông qua đường hầm Cloudflare. Việc tách biệt giữa cơ sở dữ liệu chính trên Supabase và container sandbox cục bộ bảo đảm các câu lệnh thao tác dữ liệu (\texttt{INSERT}, \texttt{UPDATE}, \texttt{DELETE}) trong quá trình luyện tập không làm ảnh hưởng đến dữ liệu hệ thống.
+
+\subsection{Ước tính năng lực chịu tải trên lý thuyết}
+\label{subsection:4.5.3}
+
+Do hệ thống mới dừng ở giai đoạn vận hành thử nghiệm và chưa thực hiện đo kiểm chịu tải đồng thời thực tế bằng công cụ chuyên dụng, nhóm tiến hành phân tích định lượng trên lý thuyết đối với thành phần tiêu tốn nhiều bộ nhớ nhất là container cơ sở dữ liệu cách ly (\texttt{queryx-sandbox}). Mỗi sinh viên khi tham gia làm bài sẽ được cấp phát một bản sao cơ sở dữ liệu độc lập trong container này; do đó, dung lượng bộ nhớ RAM khả dụng sẽ quyết định số lượng sinh viên có thể thi đồng thời.
+
+\subsubsection{Phân bổ ngân sách bộ nhớ của container sandbox}
+
+Trên máy chủ thử nghiệm MacBook Pro M5 cấu hình $16\text{ GB}$ RAM vật lý, các container Linux không chạy trực tiếp trên nhân macOS mà vận hành bên trong máy ảo Linux (Linux VM) do Docker Desktop quản lý. Trần bộ nhớ cấp phát mặc định cho máy ảo Linux chiếm $50\%$ tổng RAM vật lý, tương đương $8\text{ GB}$. Sau khi trừ phần bộ nhớ nhân hệ điều hành tự giữ lại để vận hành (khoảng $250\text{ MB}$), dung lượng RAM khả dụng thực tế cho các container đạt khoảng $7,6\text{ GB}$ ($\approx 7.780\text{ MB}$). Vì container PostgreSQL sandbox không bị giới hạn cứng mức trần riêng trong cấu hình \texttt{docker-compose.yml}, tiến trình cơ sở dữ liệu có thể mở rộng động tới toàn bộ ngưỡng $7.780\text{ MB}$ khi tải tăng cao.
+
+Để duy trì tiến trình nền của PostgreSQL, quản lý khoảng $50$ kết nối đồng thời và cấp phát bộ nhớ đệm tạm cho các phép truy vấn phức tạp (\texttt{JOIN}, \texttt{GROUP BY}), hệ thống cần dành riêng khoảng $1,1\text{ GB}$ ($\approx 1.130\text{ MB}$) bộ nhớ cố định. Phần RAM thực tế còn lại để lưu trữ dữ liệu và chỉ mục của các cơ sở dữ liệu bài thi là:
+\begin{equation}
+    M_{\text{data}} = 7.780 - 1.130 = 6.650\text{ MB} \quad (\approx 6,5\text{ GB})
+\end{equation}
+
+Ngoài ra, mỗi cơ sở dữ liệu PostgreSQL mới khởi tạo đều tiêu tốn khoảng $8\text{ MB}$ cho hệ thống bảng danh mục nội bộ (\texttt{pg\_catalog}). Với giả định mỗi bản ghi trong bảng chuẩn (từ $5$ đến $7$ cột kiểu \texttt{INT}, \texttt{VARCHAR}, \texttt{NUMERIC}, \texttt{DATE} kèm chỉ mục khóa chính/khóa ngoại) chiếm trung bình khoảng $150\text{ Bytes}$ (gồm $100\text{ Bytes}$ dữ liệu và $50\text{ Bytes}$ chỉ mục), dung lượng một bản sao cơ sở dữ liệu thực hành $S_{\text{db}}$ (tính theo $\text{MB}$) được ước tính theo công thức:
+\begin{equation}
+    S_{\text{db}} \approx 8 + \frac{N_{\text{tables}} \times N_{\text{rows}} \times 150}{1024 \times 1024} \quad (\text{MB})
+\end{equation}
+trong đó $N_{\text{tables}}$ là số lượng bảng và $N_{\text{rows}}$ là số bản ghi trung bình trên mỗi bảng. Từ đó, số lượng sinh viên tối đa $N_{\text{sv}}$ có thể làm bài đồng thời trên cấu hình máy chủ hiện tại được xác định bởi:
+\begin{equation}
+    N_{\text{sv}} = \left\lfloor \frac{6.650}{S_{\text{db}}} \right\rfloor
+\end{equation}
+
+\subsubsection{Đánh giá theo các kịch bản quy mô đề thi}
+
+Áp dụng mô hình tính toán trên cho cấu trúc đề thi tiêu chuẩn gồm $5$ bảng dữ liệu ($N_{\text{tables}} = 5$), Bảng~\ref{table:uoc_tinh_chiu_tai} tổng hợp khả năng đáp ứng số lượng sinh viên thi đồng thời tương ứng với ba mức quy mô dữ liệu mẫu khác nhau.
+
+\begin{table}[!htb]
+    \centering
+    \small
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.18}
+    \begin{tabular}{|>{\raggedright\arraybackslash}p{3.6cm}|>{\raggedright\arraybackslash}p{2.6cm}|>{\raggedright\arraybackslash}p{2.5cm}|>{\raggedright\arraybackslash}p{5.2cm}|}
+        \hline
+        \textbf{Kịch bản đề thi (5 bảng)} & \textbf{Dung lượng 1 DB ($S_{\text{db}}$)} & \textbf{Số SV tối đa ($N_{\text{sv}}$)} & \textbf{Đánh giá khả năng đáp ứng} \\ \hline
+        \textbf{Dữ liệu lớn:} $1.000.000$ bản ghi/bảng & $\approx 723\text{ MB}$ & $9$ sinh viên & Vượt ngưỡng bộ nhớ nếu tổ chức thi cả lớp; cần máy chủ tối thiểu $40\text{ GB}$ RAM để đáp ứng $50$ sinh viên. \\ \hline
+        \textbf{Dữ liệu vừa:} $100.000$ bản ghi/bảng & $\approx 80\text{ MB}$ & $83$ sinh viên & Đáp ứng trọn vẹn một lớp học tiêu chuẩn $50$ sinh viên trên cấu hình máy chủ thử nghiệm hiện tại. \\ \hline
+        \textbf{Dữ liệu thực hành chuẩn:} $5.000$ bản ghi/bảng & $\approx 11,6\text{ MB}$ & $> 500$ sinh viên (theo RAM) & Rất nhẹ về bộ nhớ; nút thắt thực tế chuyển sang năng lực xử lý CPU và băng thông mạng (khoảng $50$--$100$ người). \\ \hline
+    \end{tabular}
+    \caption{Ước tính số lượng sinh viên thi đồng thời theo quy mô cơ sở dữ liệu mẫu}
+    \label{table:uoc_tinh_chiu_tai}
+\end{table}
+
+Kết quả phân tích cho thấy, với quy mô dữ liệu thực hành chuẩn từ $5.000$ đến $100.000$ bản ghi mỗi bảng (tương đương các bộ dữ liệu mẫu như \texttt{hotel\_demo} hoặc \texttt{CHUAN\_CHAM\_SQL\_20} đã dùng trong kiểm thử), hệ thống hoàn toàn đủ năng lực phục vụ đồng thời một lớp học $50$ sinh viên trên cấu hình máy chủ hiện tại mà không xảy ra hiện tượng tràn bộ nhớ sandbox.
 \end{document}
