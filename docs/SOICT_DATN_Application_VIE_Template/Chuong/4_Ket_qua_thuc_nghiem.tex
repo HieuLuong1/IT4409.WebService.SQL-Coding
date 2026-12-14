@@ -70,7 +70,10 @@ Mã nguồn còn một số ngoại lệ. Gói \texttt{router} gọi thẳng \te
 
 \subsection{Thiết kế chi tiết gói}
 \label{subsection:4.1.3}
-Mục này trình bày hai nhóm gói. Nhóm thứ nhất xử lý việc làm bài và chấm SQL. Nhóm thứ hai xử lý bài giảng và ôn tập. Ký hiệu «module» chỉ mô-đun Python gồm các hàm.
+Mục này trình bày hai nhóm gói quan trọng nhất. Nhóm thứ nhất xử lý việc làm bài và chấm SQL. Nhóm thứ hai xử lý bài giảng và ôn tập. Mỗi khung lớn trong hình là một gói. Mỗi ô bên trong là một lớp hoặc một mô-đun Python.
+
+\subsubsection{Nhóm gói làm bài và chấm SQL}
+Hình~\ref{fig:goi_lam_bai} trình bày các thành phần tham gia khi sinh viên chạy và nộp câu SQL. Nhiệm vụ của từng gói được mô tả trong Bảng~\ref{table:goi_lam_bai}.
 
 \begin{figure}[!htb]
     \centering
@@ -79,24 +82,96 @@ Mục này trình bày hai nhóm gói. Nhóm thứ nhất xử lý việc làm b
     \label{fig:goi_lam_bai}
 \end{figure}
 
-\begin{sloppypar}
-Hình~\ref{fig:goi_lam_bai} trình bày các thành phần tham gia chạy và nộp câu trả lời. Mô-đun \texttt{router} nhận dữ liệu theo lớp \texttt{SubmissionInput}. Mô-đun \texttt{attempts} ở tầng nghiệp vụ điều phối lượt làm. Mô-đun \texttt{runner} chạy câu lệnh SQL. Mô-đun \texttt{state} ghi nhận trạng thái CSDL. Mô-đun \texttt{grader} so sánh kết quả với đáp án. Mô-đun \texttt{execution\_storage} lưu kết quả đã chạy. Các mô-đun gọi hàm của nhau nên quan hệ giữa chúng là phụ thuộc.
-\end{sloppypar}
+\begin{table}[!htb]
+    \centering
+    \small
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.1}
+    \begin{tabular}{|>{\raggedright\arraybackslash}p{4.2cm}|>{\raggedright\arraybackslash}p{9.8cm}|}
+        \hline
+        \textbf{Gói} & \textbf{Nhiệm vụ} \\ \hline
+        \texttt{workspace} & Nhận câu SQL từ trình duyệt \\ \hline
+        \texttt{workspace.services} & Điều phối các bước chạy, chấm và lưu bài \\ \hline
+        \texttt{workspace.repository} & Đọc đề và lưu bài nộp vào CSDL chính \\ \hline
+        \texttt{workspace.grading} & So sánh kết quả với đáp án và lưu kết quả đã chạy \\ \hline
+        \texttt{sandbox} & Chạy câu SQL trong CSDL sandbox \\ \hline
+    \end{tabular}
+    \caption{Nhiệm vụ của nhóm gói làm bài và chấm SQL}
+    \label{table:goi_lam_bai}
+\end{table}
+
+Khi sinh viên chạy thử một câu SQL, các thành phần phối hợp như sau:
+
+\begin{enumerate}
+    \item \texttt{router} nhận câu SQL và chuyển cho \texttt{attempts}.
+    \item \texttt{attempts} lấy đề của lượt làm từ \texttt{definitions}.
+    \item \texttt{runner} chạy câu SQL trên bản sao CSDL của sinh viên.
+    \item \texttt{state} ghi lại trạng thái dữ liệu trước và sau khi chạy.
+    \item \texttt{attempts} trả kết quả về cho trình duyệt.
+\end{enumerate}
+
+Khi sinh viên nộp bài, \texttt{grader} so sánh kết quả đã chạy với đáp án. Câu SQL không bị chạy lại. Sau đó \texttt{attempts} lưu bài nộp và điểm.
+
+Mô-đun \texttt{attempts} là trung tâm của nhóm gói này. Các mô-đun khác chỉ làm một việc riêng. Chúng gọi hàm của nhau nên mọi mũi tên trong hình đều là quan hệ phụ thuộc.
+
+\subsubsection{Nhóm gói bài giảng và ôn tập}
+Hình~\ref{fig:goi_bai_giang} trình bày các lớp quản lý bài giảng và tạo đề ôn tập. Nhiệm vụ của từng gói được mô tả trong Bảng~\ref{table:goi_bai_giang}.
 
 \begin{figure}[!htb]
     \centering
-    \includegraphics[width=0.86\linewidth]{BD_goi_bai_giang.png}
+    \includegraphics[width=0.84\linewidth]{BD_goi_bai_giang.png}
     \caption{Thiết kế nhóm gói bài giảng và ôn tập}
     \label{fig:goi_bai_giang}
 \end{figure}
 
-\begin{sloppypar}
-Hình~\ref{fig:goi_bai_giang} trình bày các lớp của nhóm bài giảng. Lớp \texttt{LectureManagementService} quản lý nội dung bài giảng. Lớp \texttt{RevisionSessionService} quản lý đợt ôn tập. Lớp \texttt{AiQuizService} tạo đề bằng AI.
-\end{sloppypar}
+\begin{table}[!htb]
+    \centering
+    \small
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.1}
+    \begin{tabular}{|>{\raggedright\arraybackslash}p{4.2cm}|>{\raggedright\arraybackslash}p{9.8cm}|}
+        \hline
+        \textbf{Gói} & \textbf{Nhiệm vụ} \\ \hline
+        \texttt{lectures} & Quản lý bài giảng, đợt ôn tập và việc tạo đề bằng AI \\ \hline
+        \texttt{lectures.repository} & Đọc và ghi dữ liệu bài giảng trong CSDL chính \\ \hline
+        \texttt{integrations} & Tải slide từ Google Drive và gọi Gemini \\ \hline
+        \texttt{core} & Cung cấp lớp cha \texttt{SqlRepository} để truy vấn CSDL \\ \hline
+    \end{tabular}
+    \caption{Nhiệm vụ của nhóm gói bài giảng và ôn tập}
+    \label{table:goi_bai_giang}
+\end{table}
 
-\begin{sloppypar}
-Lớp \texttt{AiQuizService} tự tạo ba đối tượng truy cập dữ liệu. Quan hệ giữa chúng là hợp thành. Bộ sinh câu hỏi và bộ đọc slide có thể được truyền từ bên ngoài. Quan hệ với hai thành phần này là kết tập. Lớp \texttt{GeminiQuestionGenerator} thực thi giao diện \texttt{QuestionGenerator}. Thiết kế này cho phép thay mô hình AI mà không sửa lớp nghiệp vụ. Ba lớp truy cập dữ liệu cùng kế thừa \texttt{SqlRepository}.
-\end{sloppypar}
+Chức năng tạo đề bằng AI sử dụng nhiều lớp nhất. Các lớp phối hợp như sau:
+
+\begin{enumerate}
+    \item \texttt{AiQuizService} kiểm tra số lượt dùng AI còn lại của sinh viên.
+    \item \texttt{SlideTextReader} đọc chữ trong slide của chương.
+    \item \texttt{GeminiQuestionGenerator} gửi nội dung này cho Gemini để tạo câu hỏi.
+    \item \texttt{AiQuizService} lưu câu hỏi, trừ một lượt và tạo đợt ôn tập mới.
+\end{enumerate}
+
+Bảng~\ref{table:quan_he_lop} giải thích các loại mũi tên trong Hình~\ref{fig:goi_bai_giang}.
+
+\begin{table}[!htb]
+    \centering
+    \small
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.1}
+    \begin{tabular}{|>{\raggedright\arraybackslash}p{2.2cm}|>{\raggedright\arraybackslash}p{11.8cm}|}
+        \hline
+        \textbf{Quan hệ} & \textbf{Ý nghĩa trong hình} \\ \hline
+        Phụ thuộc & \texttt{GeminiQuestionGenerator} chỉ dùng \texttt{GeminiClient} trong lúc tạo câu hỏi \\ \hline
+        Kết hợp & \texttt{LectureManagementService} giữ một đối tượng \texttt{LectureCatalogRepository} để đọc và ghi bài giảng \\ \hline
+        Kết tập & \texttt{AiQuizService} dùng bộ sinh câu hỏi và bộ đọc slide. Hai bộ phận này có thể được thay từ bên ngoài \\ \hline
+        Hợp thành & \texttt{AiQuizService} tự tạo ba lớp truy cập dữ liệu cho riêng mình \\ \hline
+        Kế thừa & Ba lớp truy cập dữ liệu dùng lại các hàm của \texttt{SqlRepository} \\ \hline
+        Thực thi & \texttt{GeminiQuestionGenerator} cài đặt giao diện \texttt{QuestionGenerator} \\ \hline
+    \end{tabular}
+    \caption{Các quan hệ giữa lớp trong nhóm gói bài giảng}
+    \label{table:quan_he_lop}
+\end{table}
+
+Giao diện \texttt{QuestionGenerator} giúp hệ thống dễ thay đổi mô hình AI. Khi muốn dùng dịch vụ AI khác, chỉ cần viết thêm một lớp thực thi giao diện này mà không cần sửa nghiệp vụ trong \texttt{AiQuizService}.
 
 \section{Thiết kế chi tiết}
 \label{section:4.2}

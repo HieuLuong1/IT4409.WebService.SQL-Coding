@@ -1,7 +1,7 @@
 \documentclass[../DoAn.tex]{subfiles}
 \begin{document}
 
-Từ các yêu cầu ở Chương \ref{chapter:Related_works}, chương này trình bày nền tảng lý thuyết và các công nghệ được chọn để xây dựng hệ thống, kèm lý do lựa chọn và phương án thay thế. Hình \ref{fig:cong_nghe_tong_quan} giới thiệu các công nghệ chính. Các yêu cầu liên quan được ký hiệu từ YC1 đến YC8 và tổng hợp trong Bảng \ref{table:lua_chon_cong_nghe}.
+Từ các yêu cầu đã xác định tại Chương \ref{chapter:Related_works}, chương này trình bày cơ sở lý thuyết và các công nghệ được lựa chọn để xây dựng hệ thống. Nội dung tập trung vào nguyên lý hoạt động, lý do lựa chọn và các phương án thay thế tương ứng. Hình \ref{fig:cong_nghe_tong_quan} khái quát các công nghệ chính được sử dụng trong hệ thống. Các yêu cầu liên quan được ký hiệu từ YC1 đến YC8 và tổng hợp trong Bảng \ref{table:lua_chon_cong_nghe}.
 
 \begin{figure}[H]
     \centering
@@ -12,30 +12,40 @@ Từ các yêu cầu ở Chương \ref{chapter:Related_works}, chương này tr�
 
 \section{Nền tảng lý thuyết}
 \label{section:3.1}
+Hệ thống hỗ trợ sinh viên thực hành SQL trực tiếp trên trình duyệt và chấm bài tự động. Để triển khai các chức năng này, hệ thống sử dụng ba nền tảng lý thuyết chính. Cơ sở dữ liệu quan hệ và SQL là nền tảng của nội dung thực hành; giao dịch bảo đảm tính toàn vẹn khi thực thi câu lệnh; mô hình khách chủ và REST quy định phương thức trao đổi dữ liệu giữa trình duyệt và máy chủ.
 
-\subsection{Mô hình quan hệ và so sánh kết quả truy vấn}
+\subsection{Cơ sở dữ liệu quan hệ và SQL}
 \label{subsection:3.1.1}
-Mô hình quan hệ do Codd đề xuất biểu diễn dữ liệu dưới dạng các quan hệ và tách cách người dùng truy vấn khỏi cách dữ liệu được lưu trữ \cite{codd1970relational}. SQL kế thừa tư tưởng này với đặc điểm khai báo: người viết mô tả kết quả cần lấy thay vì các bước thực hiện. Do đó, một yêu cầu có thể được giải bằng nhiều câu lệnh khác nhau, chẳng hạn dùng phép kết nối hoặc truy vấn lồng.
+Cơ sở dữ liệu (CSDL) quan hệ tổ chức dữ liệu dưới dạng các bảng có mối liên hệ với nhau. SQL là ngôn ngữ được sử dụng để truy vấn và thao tác trên dữ liệu của các bảng này \cite{abiteboul1995foundations}.
 
-Đặc điểm trên khiến việc chấm bài bằng cách so sánh văn bản câu lệnh không phù hợp. Mặt khác, bài toán kiểm tra hai truy vấn quan hệ bất kỳ có tương đương hay không là không quyết định được trong trường hợp tổng quát \cite{abiteboul1995foundations}. Vì vậy, hệ thống so sánh kết quả thực thi trên cùng một bộ dữ liệu. Với bảng kết quả $R$ gồm $n$ dòng $r_1, r_2, \dots, r_n$, giá trị đại diện của bảng được tính theo công thức \eqref{eq:table_digest}:
-\begin{equation}
-    d(R) = H\bigl(\mathrm{sort}(H(r_1), H(r_2), \dots, H(r_n))\bigr)
-    \label{eq:table_digest}
-\end{equation}
-trong đó $H$ là hàm băm SHA-256 \cite{rfc6234} áp dụng trên dạng biểu diễn chuẩn hóa của dữ liệu. Thao tác sắp xếp làm cho $d(R)$ không phụ thuộc vào thứ tự dòng nhưng vẫn phân biệt số lần lặp của các dòng trùng nhau. Với câu hỏi chỉ yêu cầu đọc dữ liệu, bài làm phải có cùng danh sách cột, số dòng và giá trị $d(R)$ với đáp án, đồng thời giữ nguyên trạng thái CSDL. Cách chấm câu lệnh làm thay đổi CSDL được trình bày ở mục~\ref{section:3.9}.
+SQL tập trung mô tả kết quả cần đạt được thay vì quy định trình tự thực hiện các thao tác. Do đó, một yêu cầu truy vấn có thể được giải quyết bằng nhiều câu lệnh khác nhau nhưng vẫn cho cùng kết quả. Chẳng hạn, dữ liệu có thể được truy xuất thông qua phép kết nối hoặc truy vấn lồng. Vì vậy, việc so sánh trực tiếp nội dung câu lệnh không đủ để đánh giá tính chính xác của bài làm.
 
-Cách tiếp cận này có hai giới hạn. Thứ nhất, hai truy vấn cho cùng kết quả trên một bộ dữ liệu chưa chắc tương đương trên mọi bộ dữ liệu, nên dữ liệu mẫu cần bao quát các trường hợp biên. Thứ hai, do không xét thứ tự dòng, phương pháp chưa phát hiện được lỗi sắp xếp trong các câu hỏi yêu cầu mệnh đề \texttt{ORDER BY}.
+Để giải quyết vấn đề này, hệ thống thực thi câu lệnh của sinh viên và đối chiếu kết quả truy vấn với đáp án tương ứng (YC2). Kết quả của mỗi truy vấn được chuẩn hóa và chuyển thành mã băm SHA-256 \cite{rfc6234} để phục vụ so sánh. Phương pháp này không phụ thuộc vào thứ tự các dòng trong bảng kết quả. Cơ chế chấm điểm đối với từng loại câu lệnh được trình bày tại Mục~\ref{section:3.9}.
 
 \subsection{Giao dịch và các tính chất ACID}
 \label{subsection:3.1.2}
-Giao dịch là một nhóm thao tác được xử lý như một đơn vị, bảo đảm bốn tính chất: nguyên tố, nhất quán, cô lập và bền vững (ACID) \cite{haerder1983principles}. Hệ thống dựa vào tính nguyên tố để xử lý bài làm của sinh viên. Mỗi lần chạy SQL được đặt trong một giao dịch; nếu câu lệnh lỗi, toàn bộ thay đổi của lần chạy đó bị hủy, còn nếu thành công, thay đổi được ghi nhận để câu hỏi tiếp theo sử dụng. Nhờ vậy, cơ sở dữ liệu (CSDL) của lượt làm không rơi vào trạng thái dở dang.
+Giao dịch là một tập hợp thao tác trên CSDL được thực hiện như một đơn vị thống nhất. Một giao dịch phải bảo đảm bốn tính chất: nguyên tử, nhất quán, cô lập và bền vững (ACID) \cite{haerder1983principles}.
 
-\subsection{Kiến trúc REST}
+Hệ thống áp dụng chúng như sau:
+
+\begin{itemize}
+    \item \textbf{Nguyên tử:} Các thao tác trong một giao dịch cùng thành công hoặc cùng bị hủy. Mỗi lần sinh viên gửi câu lệnh được xử lý như một giao dịch. Nếu thực thi thành công, các thay đổi được xác nhận và duy trì cho những câu lệnh tiếp theo. Nếu xảy ra lỗi, toàn bộ thay đổi phát sinh trong giao dịch bị hoàn tác.
+    \item \textbf{Nhất quán:} Dữ liệu sau mỗi giao dịch phải thỏa mãn các ràng buộc của CSDL. Chẳng hạn, tên đăng nhập và email của người dùng không được trùng nhau. Giao dịch vi phạm ràng buộc bị từ chối và hoàn tác.
+    \item \textbf{Cô lập:} Các giao dịch thực hiện đồng thời không làm sai lệch dữ liệu của nhau. Chẳng hạn, một sinh viên có thể mở cùng một phòng thi trên hai thẻ trình duyệt. Hệ thống sử dụng khóa của PostgreSQL để xử lý lần lượt hai yêu cầu. Nhờ đó, chỉ một lượt làm được tạo.
+    \item \textbf{Bền vững:} Dữ liệu đã xác nhận được lưu lại ngay cả khi hệ thống gặp sự cố. Máy chủ chỉ thông báo nộp câu trả lời thành công sau khi bài nộp và điểm đã được ghi vào CSDL chính.
+\end{itemize}
+
+\subsection{Mô hình khách chủ và REST}
 \label{subsection:3.1.3}
-REST là một phong cách kiến trúc cho hệ thống phân tán, trong đó máy khách thao tác với tài nguyên qua một giao diện thống nhất và mỗi yêu cầu mang đủ thông tin để máy chủ xử lý \cite{fielding2000architectural}. Hệ thống tổ chức các API quản lý phòng, câu hỏi và bài nộp theo kiến trúc này. Chẳng hạn, khi sinh viên nộp bài, máy chủ trả kết quả chấm cho trình duyệt đã gửi yêu cầu. Cơ chế thông báo cho giảng viên đang theo dõi phòng thi được trình bày ở mục~\ref{section:3.7}.
+Mô hình khách chủ (Client–Server) tổ chức hệ thống thành hai thành phần: máy khách gửi yêu cầu và máy chủ tiếp nhận, xử lý rồi trả về kết quả. Trong hệ thống, trình duyệt đóng vai trò máy khách và không kết nối trực tiếp với CSDL. Mọi yêu cầu liên quan đến xử lý dữ liệu đều được chuyển tiếp qua máy chủ.
+
+REST (Representational State Transfer) là phong cách kiến trúc được sử dụng để thiết kế giao tiếp giữa máy khách và máy chủ \cite{fielding2000architectural}. Theo đó, mỗi tài nguyên như phòng thi hoặc câu hỏi được định danh thông qua một đường dẫn (URI). Các phương thức HTTP xác định thao tác cần thực hiện trên tài nguyên, trong khi mỗi yêu cầu chứa các thông tin cần thiết để máy chủ xử lý. Hệ thống áp dụng REST cho các chức năng như tạo phòng thi, truy xuất đề thi và nộp bài.
+
+Tuy nhiên, cơ chế trao đổi theo yêu cầu của REST không hỗ trợ máy chủ chủ động gửi dữ liệu đến trình duyệt khi không có yêu cầu tương ứng. Do đó, hệ thống sử dụng WebSocket để triển khai chức năng theo dõi phòng thi theo thời gian thực. Công nghệ này được trình bày tại Mục~\ref{section:3.7}.
 
 \section{Công nghệ phía máy chủ}
 \label{section:3.2}
+Máy chủ tiếp nhận và xử lý các yêu cầu từ trình duyệt, thực hiện xác thực người dùng và quản lý việc truy cập CSDL. Mục này trình bày các công nghệ được lựa chọn để triển khai những chức năng trên.
 
 \subsection{Python và FastAPI}
 \label{subsection:3.2.1}
@@ -57,50 +67,111 @@ Các lựa chọn thay thế gồm Django, Flask, Express trên Node.js và Spri
 
 \subsection{Truy cập dữ liệu với SQLAlchemy và Psycopg}
 \label{subsection:3.2.2}
-SQLAlchemy là bộ công cụ làm việc với CSDL quan hệ của Python, gồm tầng ánh xạ đối tượng -- quan hệ (ORM) và tầng thực thi SQL \cite{sqlalchemy_docs}. Với CSDL chính, hệ thống dùng ORM cho các thực thể đơn giản như tài khoản và vai trò. Các truy vấn nghiệp vụ và thống kê phức tạp được viết bằng SQL có tham số. Cách dùng tham số giúp dữ liệu người dùng không bị ghép trực tiếp vào câu lệnh, từ đó hạn chế tấn công chèn mã SQL.
 
-Với CSDL sandbox, hệ thống dùng trực tiếp Psycopg 3, trình điều khiển PostgreSQL cho Python \cite{psycopg_docs}. Câu lệnh của sinh viên cần được gửi nguyên văn tới PostgreSQL, đồng thời máy chủ phải kiểm soát được giao dịch, hủy truy vấn quá thời gian và đọc kết quả theo từng phần.
+Máy chủ tương tác với hai CSDL có chức năng khác nhau, được trình bày tại Mục~\ref{subsection:hai_csdl}. Do đặc thù truy cập của từng CSDL, hệ thống sử dụng hai thư viện Python tương ứng là SQLAlchemy và Psycopg.
+
+\textbf{SQLAlchemy} được sử dụng để truy cập CSDL chính \cite{sqlalchemy_docs}. Thư viện này cung cấp cơ chế ánh xạ dữ liệu quan hệ sang các lớp Python (ORM), cho phép thao tác với dữ liệu thông qua các đối tượng thay vì phải viết câu lệnh SQL cho mọi thao tác. Hệ thống sử dụng ORM để quản lý các thực thể như tài khoản và vai trò. Đối với những truy vấn có cấu trúc phức tạp, hệ thống sử dụng SQL trực tiếp. Các giá trị đầu vào được truyền dưới dạng tham số thay vì ghép trực tiếp vào câu lệnh, qua đó hạn chế nguy cơ tấn công chèn mã SQL (SQL Injection).
+
+\textbf{Psycopg} được sử dụng để kết nối và thực thi câu lệnh trên CSDL sandbox \cite{psycopg_docs}. Khác với CSDL chính, sandbox cần tiếp nhận và thực thi trực tiếp các câu lệnh SQL do sinh viên cung cấp. Psycopg hỗ trợ gửi câu lệnh đến PostgreSQL, kiểm soát quá trình thực thi và xử lý kết quả truy vấn theo từng phần. Nhờ đó, máy chủ có thể chủ động hủy các câu lệnh vượt quá giới hạn thời gian và hạn chế việc tải toàn bộ kết quả lớn vào bộ nhớ.
 
 \subsection{Xác thực bằng JWT và Argon2id}
 \label{subsection:3.2.3}
-JSON Web Token (JWT) là định dạng biểu diễn các thông tin khẳng định dưới dạng JSON có chữ ký \cite{rfc7519}. Sau khi đăng nhập, người dùng nhận một mã truy cập ký bằng thuật toán HS256, có thời hạn 8 giờ hoặc 7 ngày nếu chọn ghi nhớ đăng nhập. So với phiên lưu tại máy chủ, JWT không yêu cầu bảng lưu phiên và dùng được cho cả REST lẫn WebSocket. Nhược điểm của JWT là khó thu hồi trước khi hết hạn. Để giảm ảnh hưởng của nhược điểm này, máy chủ đọc lại tài khoản và vai trò từ CSDL ở mỗi yêu cầu, nhờ đó việc xóa tài khoản hoặc đổi vai trò có hiệu lực ngay.
 
-Cơ chế ký của JWT còn được dùng để phục vụ YC2. Sau mỗi lần chạy SQL, máy chủ cấp một biên nhận có chữ ký, gắn kết quả với người dùng, lượt làm, câu hỏi và mã băm của câu lệnh. Khi nộp bài, máy chủ kiểm tra biên nhận này thay vì tin vào bảng kết quả do trình duyệt gửi lên.
+Hệ thống cần xác định danh tính người gửi yêu cầu và kiểm tra quyền truy cập tương ứng (YC4). Quá trình này gồm hai cơ chế: xác minh thông tin đăng nhập và cấp mã truy cập để duy trì trạng thái xác thực.
 
-Mật khẩu được băm bằng Argon2id, biến thể bắt buộc phải hỗ trợ trong đặc tả Argon2 \cite{rfc9106}. Thuật toán này tiêu tốn bộ nhớ có chủ đích, làm tăng chi phí dò mật khẩu bằng phần cứng song song. Hệ thống vẫn đọc được mã băm bcrypt của dữ liệu cũ và tự chuyển sang Argon2id khi người dùng đăng nhập thành công.
+\textbf{Xác minh mật khẩu.} Hệ thống không lưu trữ mật khẩu dưới dạng văn bản gốc mà chỉ lưu giá trị băm được tạo bằng thuật toán Argon2id \cite{rfc9106}. Đây là thuật toán băm mật khẩu có khả năng điều chỉnh mức tiêu thụ bộ nhớ và thời gian tính toán. Chi phí tính toán cao khiến việc thử hàng loạt mật khẩu trở nên tốn kém hơn, qua đó tăng khả năng chống lại các cuộc tấn công dò mật khẩu.
 
-\section{Hệ quản trị cơ sở dữ liệu PostgreSQL}
-\label{section:3.3}
-PostgreSQL là hệ quản trị CSDL quan hệ mã nguồn mở. Đây cũng là hệ quản trị mà sinh viên thực hành trong đề tài. Hệ thống sử dụng hai CSDL tách biệt. CSDL chính lưu tài khoản, phòng, câu hỏi và bài nộp. CSDL này đặt trên Supabase, một nền tảng cung cấp PostgreSQL dưới dạng dịch vụ \cite{supabase_docs}. CSDL sandbox dùng PostgreSQL 17 chạy trong Docker. CSDL này chỉ thực thi SQL của giảng viên và sinh viên. Nhờ vậy câu lệnh của sinh viên không tác động tới dữ liệu quản lý.
+\textbf{Cấp mã truy cập.} JSON Web Token (JWT) là định dạng biểu diễn thông tin dưới dạng JSON, được bảo vệ bằng chữ ký số \cite{rfc7519}. Sau khi đăng nhập thành công, trình duyệt nhận JWT và gửi kèm mã này trong các yêu cầu tiếp theo. Máy chủ xác minh chữ ký để kiểm tra tính toàn vẹn của mã và xác định thông tin xác thực. JWT có thời hạn 8 giờ hoặc 7 ngày nếu người dùng lựa chọn chức năng ghi nhớ đăng nhập. Để bảo đảm quyền truy cập luôn được cập nhật, hệ thống truy vấn vai trò của người dùng từ CSDL trong mỗi yêu cầu thay vì chỉ dựa vào thông tin vai trò được lưu trong JWT. Cơ chế xác thực này được sử dụng thống nhất cho cả REST và WebSocket.
 
-\subsection{Cách ly dữ liệu và giới hạn tài nguyên}
-\label{subsection:3.3.1}
-Mỗi lượt làm cần một CSDL riêng (YC1). PostgreSQL hỗ trợ yêu cầu này bằng lệnh \texttt{CREATE DATABASE}. Lệnh này tạo CSDL mới bằng cách sao chép một CSDL mẫu \cite{postgres_template}. Hệ thống tạo bản sao khi sinh viên bắt đầu làm bài và xóa bản sao khi lượt làm kết thúc. Trong lúc sao chép PostgreSQL không cho phép phiên khác kết nối tới CSDL nguồn. Hệ thống dùng khóa tư vấn \cite{postgres_locking} để các thao tác trên cùng một CSDL chạy tuần tự.
-
-%PostgreSQL cho phép hoàn tác lệnh định nghĩa dữ liệu như \texttt{CREATE TABLE} trong giao dịch. MySQL không có khả năng này vì tự động xác nhận giao dịch khi gặp các lệnh trên \cite{postgres_ddl}. Nhờ đặc điểm đó cơ chế giao dịch ở mục~\ref{subsection:3.1.2} áp dụng được cho cả câu hỏi tạo hoặc sửa cấu trúc bảng (YC2).
-
-Mỗi CSDL sandbox gắn với một vai trò riêng không có quyền quản trị. Vai trò này chỉ được mở một kết nối. Mỗi câu lệnh được chạy tối đa 3 giây theo mặc định. Ứng dụng hủy một lần chạy sau 8 giây. Kết quả trả về bị giới hạn ở 100.000 dòng hoặc 32 MB. Số thao tác sandbox chạy đồng thời mặc định là hai. Các giới hạn này ngăn một truy vấn kém hiệu quả chiếm tài nguyên của cả phòng thi.
-
-SQLite là phương án gọn nhẹ hơn. Tuy nhiên SQLite không có cơ chế vai trò. Kiểu dữ liệu và cú pháp của SQLite cũng khác PostgreSQL. Vì vậy SQLite không được chọn.
+Ngoài xác thực người dùng, cơ chế chữ ký số còn được áp dụng để bảo vệ kết quả thực thi SQL trong quá trình chấm bài (YC2). Sau mỗi lần thực thi, máy chủ tạo một biên nhận có chữ ký, gắn kết quả với thông tin sinh viên, câu hỏi và câu lệnh tương ứng. Khi sinh viên nộp bài, máy chủ xác minh chữ ký của biên nhận trước khi sử dụng kết quả để chấm điểm. Nhờ đó, hệ thống có thể phát hiện những thay đổi trái phép đối với biên nhận trong quá trình lưu trữ hoặc truyền dữ liệu qua trình duyệt.
 
 \section{Docker và công nghệ container}
 \label{section:3.4}
 
-\subsection{Khái niệm và so sánh với máy ảo}
+\subsection{Giới thiệu Docker}
 \label{subsection:3.4.1}
-Docker đóng gói ứng dụng cùng các phụ thuộc thành ảnh. Ảnh được chạy dưới dạng các container cách ly \cite{merkel2014docker}. Các container dùng chung nhân hệ điều hành của máy chủ. Vì vậy container khởi động nhanh và tốn ít tài nguyên hơn máy ảo. Đổi lại mức cách ly của container thấp hơn \cite{docker_overview}.
+Docker là công cụ đóng gói và chạy ứng dụng. Ứng dụng cùng các thư viện được đóng gói thành một ảnh. Khi chạy, ảnh tạo ra một container \cite{merkel2014docker}. Mỗi container là một môi trường tách biệt với các ứng dụng khác. Các container dùng chung nhân hệ điều hành của máy chủ. Vì vậy container nhẹ và khởi động nhanh hơn máy ảo \cite{docker_overview}.
 
-Hệ thống sử dụng thêm ba thành phần của Docker. Volume giữ dữ liệu khi container được tạo lại. Mạng nội bộ cho phép các container giao tiếp mà không mở cổng ra bên ngoài. Docker Compose mô tả nhiều dịch vụ trong một tệp YAML và khởi chạy chúng bằng một lệnh \cite{docker_compose}.
+Hệ thống dùng Docker để mọi máy có cùng một môi trường chạy (YC8). Người cài đặt không phải tự cài PostgreSQL và từng thư viện.
 
 \subsection{Ứng dụng trong hệ thống}
 \label{subsection:3.4.2}
-Docker bảo đảm môi trường đồng nhất giữa các thành viên và máy chủ (YC8). Ở môi trường phát triển tệp Compose khởi chạy PostgreSQL 17. Cổng kết nối chỉ mở trên địa chỉ \texttt{127.0.0.1}. Nhờ đó mọi thành viên dùng cùng phiên bản CSDL dù khác hệ điều hành.
+Docker được dùng để chạy hai phần của hệ thống. Phần thứ nhất là máy chủ FastAPI. Phần thứ hai là CSDL sandbox để chạy SQL của sinh viên. Giao diện React và CSDL chính không nằm trong Docker. Hình~\ref{fig:docker_cau_truc} trình bày cấu trúc khi triển khai trên máy chủ.
 
-Trên máy chủ tệp Compose gồm hai dịch vụ là ứng dụng FastAPI và PostgreSQL sandbox. Ứng dụng được dựng từ ảnh Python 3.13 rút gọn. Thư viện được cài theo tệp khóa phiên bản. Ứng dụng chạy bằng người dùng không có quyền quản trị và chỉ khởi động sau khi PostgreSQL sẵn sàng. Container PostgreSQL không mở cổng ra Internet. Container này mặc định bị giới hạn ở 4 GB bộ nhớ và 4 CPU \cite{docker_resource}. Dữ liệu sandbox và tệp bài giảng được lưu trong hai volume riêng.
+\begin{figure}[!htb]
+    \centering
+    \includegraphics[width=0.9\linewidth]{Docker_cau_truc.png}
+    \caption{Cấu trúc Docker của hệ thống}
+    \label{fig:docker_cau_truc}
+\end{figure}
 
-Docker cách ly máy chủ sandbox với máy chủ vật lý và CSDL chính. Việc cách ly giữa các sinh viên dựa trên CSDL và vai trò riêng ở mục~\ref{subsection:3.3.1}. Một phương án khác là tạo một container cho mỗi sinh viên. Phương án này có mức cách ly cao hơn. Tuy nhiên mỗi lượt làm phải duy trì thêm một tiến trình máy chủ PostgreSQL. Vì vậy hệ thống dùng một container chung với nhiều CSDL riêng.
+Các thành phần được đánh số trong hình có vai trò như sau:
 
-Kubernetes hướng tới điều phối container trên nhiều máy. Hệ thống chỉ có hai dịch vụ trên một máy nên chưa cần đến công cụ này.
+\begin{enumerate}
+    \item \textbf{Docker Compose} khởi động toàn bộ container bằng một lệnh. Cấu hình của các container được ghi trong một tệp YAML \cite{docker_compose}.
+    \item \textbf{Container \texttt{backend}} chạy máy chủ FastAPI. Trình duyệt gửi yêu cầu đến container này qua cổng 8000. Đây là thành phần duy nhất kết nối với cả hai CSDL.
+    \item \textbf{Container \texttt{sandbox-db}} chạy PostgreSQL 17. Container này thực thi SQL của giảng viên và sinh viên. Nó không mở cổng ra bên ngoài. Bộ nhớ mặc định bị giới hạn ở 4 GB và số CPU ở 4 \cite{docker_resource}.
+    \item \textbf{Mạng nội bộ} nối hai container với nhau. Trình duyệt không thể kết nối thẳng đến CSDL sandbox.
+    \item \textbf{Volume} là vùng lưu trữ nằm ngoài container. Dữ liệu trong volume vẫn còn khi container được tạo lại. Một volume giữ các CSDL sandbox. Volume còn lại giữ các tệp của máy chủ như kết quả chạy SQL.
+\end{enumerate}
+
+Khi phát triển trên máy cá nhân, Docker chỉ chạy PostgreSQL. Máy chủ FastAPI được chạy trực tiếp để lập trình viên dễ sửa mã.
+
+Hệ thống dùng một container PostgreSQL chung cho mọi sinh viên. Phương án mỗi sinh viên một container tốn nhiều tài nguyên hơn. Dữ liệu của từng sinh viên vẫn được tách riêng theo cách trình bày ở mục~\ref{subsection:3.3.1}. Kubernetes phù hợp với hệ thống chạy trên nhiều máy. Hệ thống này chỉ có hai container trên một máy nên không cần Kubernetes.
+
+\section{Hệ quản trị cơ sở dữ liệu PostgreSQL}
+\label{section:3.3}
+PostgreSQL là hệ quản trị CSDL quan hệ mã nguồn mở. Đây cũng là hệ quản trị mà sinh viên thực hành trong đề tài.
+
+\subsection{Hai cơ sở dữ liệu của hệ thống}
+\label{subsection:hai_csdl}
+Hệ thống sử dụng hai CSDL PostgreSQL riêng biệt. CSDL chính lưu dữ liệu quản lý. CSDL sandbox là nơi sinh viên chạy câu lệnh SQL. Bảng~\ref{table:hai_csdl} so sánh hai CSDL này.
+
+\begin{table}[!htb]
+    \centering
+    \small
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.15}
+    \begin{tabular}{|>{\raggedright\arraybackslash}p{2.4cm}|>{\raggedright\arraybackslash}p{5.7cm}|>{\raggedright\arraybackslash}p{5.7cm}|}
+        \hline
+        \textbf{Nội dung} & \textbf{CSDL chính} & \textbf{CSDL sandbox} \\ \hline
+        Nơi chạy & Supabase, dịch vụ PostgreSQL trên đám mây \cite{supabase_docs} & Container \texttt{sandbox-db} trong Docker \\ \hline
+        Dữ liệu & Tài khoản, bài giảng, phòng, câu hỏi, bài nộp và điểm & CSDL mẫu của giảng viên và bản sao của từng lượt làm \\ \hline
+        Mục đích & Lưu trữ lâu dài dữ liệu của hệ thống & Chạy SQL của giảng viên và sinh viên \\ \hline
+        Thời gian lưu & Lâu dài & Bản sao bị xóa khi lượt làm kết thúc \\ \hline
+    \end{tabular}
+    \caption{So sánh hai CSDL của hệ thống}
+    \label{table:hai_csdl}
+\end{table}
+
+Việc tách biệt hai CSDL giúp đảm bảo an toàn cho dữ liệu quản lý. Trong quá trình thực hành, nếu sinh viên vô tình thực hiện các lệnh xóa hoặc chỉnh sửa bảng, những thay đổi này chỉ ảnh hưởng đến dữ liệu trong sandbox, không tác động đến dữ liệu tài khoản và điểm số được lưu trữ trên Supabase.
+
+\subsection{Quy trình hoạt động của CSDL sandbox}
+\label{subsection:3.3.1}
+Mỗi lượt làm được cấp một bản sao CSDL riêng (YC1). Hình~\ref{fig:quy_trinh_sandbox} minh họa quy trình hoạt động với hai sinh viên. Máy chủ FastAPI chịu trách nhiệm thực hiện toàn bộ quy trình này.
+
+\begin{figure}[!htb]
+    \centering
+    \includegraphics[width=0.9\linewidth]{Quy_trinh_sandbox.png}
+    \caption{Quy trình hoạt động của CSDL sandbox}
+    \label{fig:quy_trinh_sandbox}
+\end{figure}
+
+\begin{enumerate}
+\item \textbf{Tạo CSDL mẫu.} Giảng viên cung cấp các lệnh tạo bảng và dữ liệu ban đầu. Hệ thống thực thi các lệnh này để tạo CSDL mẫu.
+\item \textbf{Sao chép.} Khi sinh viên bắt đầu làm bài, hệ thống tạo một CSDL riêng từ CSDL mẫu bằng lệnh \texttt{CREATE DATABASE ... TEMPLATE} \cite{postgres_template}.
+\item \textbf{Thực thi SQL.} Câu lệnh của sinh viên được thực thi trên bản sao tương ứng. Nếu câu lệnh thành công, các thay đổi được giữ lại để sử dụng trong những câu tiếp theo. Nếu xảy ra lỗi, các thay đổi của câu lệnh đó được hoàn tác.
+\item \textbf{Lưu kết quả.} Khi sinh viên nộp bài, hệ thống thực hiện chấm điểm và lưu bài nộp cùng kết quả vào Supabase.
+\item \textbf{Xóa bản sao.} Sau khi lượt làm kết thúc, hệ thống xóa CSDL được cấp cho lượt đó. CSDL mẫu vẫn được giữ nguyên để phục vụ các lượt làm tiếp theo.
+\end{enumerate}
+
+Mỗi sinh viên sử dụng một bản sao CSDL độc lập. Do đó, thao tác trên CSDL của sinh viên này không ảnh hưởng đến dữ liệu của sinh viên khác. Chẳng hạn, khi sinh viên A xóa một bảng, bảng tương ứng trong CSDL của sinh viên B vẫn được giữ nguyên.
+
+Để kiểm soát tài nguyên và hạn chế ảnh hưởng của các truy vấn tốn nhiều thời gian, hệ thống áp dụng các giới hạn thực thi cho từng bản sao. Mỗi bản sao sử dụng một tài khoản PostgreSQL riêng với quyền hạn hạn chế, không có quyền quản trị. Thời gian thực thi mặc định của mỗi câu lệnh là 3 giây; mỗi lần thực thi bị hủy nếu vượt quá 8 giây. Đồng thời, kết quả truy vấn được giới hạn tối đa 100.000 dòng hoặc 32 MB.
+
+\subsection{Lý do chọn PostgreSQL}
+\label{subsection:ly_do_postgresql}
+PostgreSQL được chọn vì hai lý do. Thứ nhất, PostgreSQL tạo được bản sao CSDL bằng một lệnh. Thứ hai, PostgreSQL hoàn tác được cả lệnh thay đổi cấu trúc như \texttt{CREATE TABLE}. MySQL không hoàn tác được các lệnh này vì tự động xác nhận giao dịch \cite{postgres_ddl}. SQLite gọn nhẹ hơn nhưng không có cơ chế phân quyền theo tài khoản. Vì vậy hai hệ quản trị này không được chọn.
 
 \section{Công nghệ phía giao diện}
 \label{section:3.5}
