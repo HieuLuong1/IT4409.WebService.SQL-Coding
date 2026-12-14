@@ -2,20 +2,23 @@
 \documentclass[aspectratio=169, 11pt]{beamer}
 
 % ===================================================
-% 1. CẤU HÌNH FONT & TIẾNG VIỆT (Dùng Latin Modern mặc định)
+% 1. CẤU HÌNH FONT & TIẾNG VIỆT
 % ===================================================
 \usepackage{fontspec}
 \usepackage[vietnamese]{babel}
 
 % ===================================================
-% 2. GIAO DIỆN & MÀU SẮC SLIDE (Phong cách tối giản, chuẩn bảo vệ ĐATN)
+% 2. GIAO DIỆN & MÀU SẮC SLIDE (Chuẩn HUST)
 % ===================================================
 \usetheme{Madrid}
 \usecolortheme{default}
 
-% Tông màu đỏ đô HUST (có thể đổi thành xanh navy nếu thích)
 \definecolor{HustRed}{RGB}{170, 29, 43}
 \definecolor{DarkGray}{RGB}{45, 45, 45}
+\definecolor{SoftBlue}{RGB}{29, 78, 137}
+\definecolor{ActiveGold}{RGB}{245, 158, 11}
+\definecolor{DoneGreen}{RGB}{22, 163, 74}
+
 \setbeamercolor{structure}{fg=HustRed}
 \setbeamercolor{palette primary}{bg=HustRed, fg=white}
 \setbeamercolor{palette secondary}{bg=HustRed!85!black, fg=white}
@@ -23,23 +26,24 @@
 \setbeamercolor{frametitle}{bg=HustRed, fg=white}
 \setbeamercolor{normal text}{fg=DarkGray}
 
-% Bỏ thanh điều hướng rườm rà ở góc dưới
 \setbeamertemplate{navigation symbols}{}
 
 % ===================================================
 % 3. CÁC GÓI HỖ TRỢ NỘI DUNG
 % ===================================================
 \usepackage{graphicx}
-\usepackage{booktabs}   % Kẻ bảng đẹp
+\usepackage{booktabs}
 \usepackage{amsmath, amssymb}
-\usepackage{listings}   % Chèn code đẹp
+\usepackage{listings}
 \usepackage{xcolor}
+\usepackage{tikz}
+\usepackage{array}
+\usetikzlibrary{shapes.geometric, arrows.meta, positioning, calc}
 
 \graphicspath{{figures/}{Hinhve/}}
 
-% Cấu hình khung hiển thị code (dùng font monospace mặc định của LaTeX)
 \lstset{
-    basicstyle=\ttfamily\footnotesize,
+    basicstyle=\ttfamily\scriptsize,
     backgroundcolor=\color{gray!10},
     frame=single,
     rulecolor=\color{gray!40},
@@ -62,9 +66,6 @@
 \institute[ĐHBK Hà Nội]{Đại học Bách Khoa Hà Nội}
 \date{\today}
 
-% ===================================================
-% 5. NỘI DUNG CÁC SLIDE
-% ===================================================
 \begin{document}
 
 % --- Slide 1: Trang bìa ---
@@ -82,15 +83,14 @@
         \hline
         \textbf{Họ và tên} & \textbf{MSSV} & \textbf{Nhiệm vụ chính} \\ \hline
         Lương Quý Hiếu     & 20235711      & Thiết kế CSDL \& Front-end phần Đăng nhập, Đăng kí \& Tối ưu thuật toán \& Kiểm thử hệ thống \& Slide, Báo cáo \\ \hline
-        Nguyễn Xuân Hưng       & 20235742      & Front-end phần GV \& Back-end phần GV \& Kiểm thử hệ thống \& Tái cấu trúc \& Deploy hệ thống \\ \hline
-        Đặng Kim Ngân       & 20235751      & Front-end phần Quản trị viên \& Back-end phần Quản trị viên \& Kiểm thử hệ thống \& Tái cấu trúc \& Báo cáo \\ \hline
-        Lê Minh Hiếu      & 20235710      & Front-end phần SV \& Back-end phần SV \& Kiểm thử hệ thống \& Thiết kế Blockchain \& Báo cáo \\ \hline
-        Đào Bảo Trâm     & 2023848      & Front-end phần SV \& Back-end phần SV \& Tích hợp Gemini \& Báo cáo \\ \hline
+        Nguyễn Xuân Hưng   & 20235742      & Front-end phần GV \& Back-end phần GV \& Kiểm thử hệ thống \& Tái cấu trúc \& Deploy hệ thống \\ \hline
+        Đặng Kim Ngân      & 20235751      & Front-end phần Quản trị viên \& Back-end phần Quản trị viên \& Kiểm thử hệ thống \& Tái cấu trúc \& Báo cáo \\ \hline
+        Lê Minh Hiếu       & 20235710      & Front-end phần SV \& Back-end phần SV \& Kiểm thử hệ thống \& Thiết kế Blockchain \& Báo cáo \\ \hline
+        Đào Bảo Trâm       & 2023848       & Front-end phần SV \& Back-end phần SV \& Tích hợp Gemini \& Báo cáo \\ \hline
     \end{tabular}%
     }
 \end{frame}
 
-% Tự động hiện slide Mục lục đầu mỗi phần (Section) tiếp theo
 \AtBeginSection[]{
   \begin{frame}{Nội dung trình bày}
     \tableofcontents[currentsection]
@@ -102,124 +102,788 @@
     \tableofcontents
 \end{frame}
 
-
 % ===================================================
-\section{Giới thiệu đề tài}
+\section{Phát biểu bài toán \& Chức năng hệ thống}
 % ===================================================
 
-\begin{frame}{Đặt vấn đề \& Mục tiêu}
-    \begin{block}{Bối cảnh \& Bài toán}
+% --- Slide 4: Phát biểu bài toán (Phần 1 - Bối cảnh & Hạn chế) ---
+\begin{frame}{Phát biểu bài toán: Thực trạng \& Thách thức}
+    \begin{block}{Thực trạng giảng dạy và đánh giá thực hành SQL}
         \begin{itemize}
-            \item Nêu ngắn gọn thực trạng và hạn chế của các hệ thống/phương pháp hiện tại.
-            \item Lý do cần thiết phải giải quyết bài toán này.
+            \item \textbf{Chấm bài thủ công tốn thời gian:} Lớp học đông sinh viên, một yêu cầu SQL có nhiều cách viết khác nhau nên khó đối chiếu bằng văn bản thuần túy.
+            \item \textbf{Hạn chế của nền tảng trực tuyến hiện có:} Các trang như LeetCode, HackerRank chủ yếu chấm \texttt{SELECT} trên CSDL tĩnh dùng chung, chưa hỗ trợ tổ chức thi theo lớp.
         \end{itemize}
     \end{block}
-    \vspace{0.3cm}
-    \begin{alertblock}{Mục tiêu đồ án}
-        \begin{itemize}
-            \item Xây dựng mô hình/hệ thống giải quyết vấn đề X.
-            \item Đạt được hiệu năng Y và triển khai thử nghiệm thực tế.
-        \end{itemize}
+    \vspace{0.2cm}
+    \begin{alertblock}{Bốn bài toán kỹ thuật cần giải quyết}
+        \begin{enumerate}
+            \item \textbf{Xung đột dữ liệu:} Nhiều sinh viên chạy \texttt{INSERT/UPDATE/DELETE} đồng thời làm hỏng dữ liệu của nhau.
+            \item \textbf{Đề thi liên hoàn:} Câu sau phụ thuộc dữ liệu câu trước (câu tiên quyết).
+            \item \textbf{Biên soạn câu hỏi lý thuyết:} Tốn công tạo trắc nghiệm bám sát từng chương slide.
+            \item \textbf{Giám sát phòng thi:} Cần theo dõi tiến độ nộp bài và trạng thái kết nối thời gian thực.
+        \end{enumerate}
     \end{alertblock}
 \end{frame}
 
-% ===================================================
-\section{Phương pháp \& Thiết kế hệ thống}
-% ===================================================
+% --- Slide 5: Phát biểu bài toán (Phần 2 - Mục tiêu) ---
+\begin{frame}{Mục tiêu xây dựng hệ thống QueryX}
+    \large
+    \begin{itemize}
+        \setlength\itemsep{1em}
+        \item Xây dựng nền tảng học tập và thi SQL trực tuyến khép kín phục vụ \textbf{3 vai trò}: Sinh viên, Giảng viên và Quản trị viên.
+        \item Kết hợp trực tiếp giữa \textbf{thực hành viết câu lệnh SQL} với \textbf{học tài liệu bài giảng slide PDF và ôn tập trắc nghiệm}.
+        \item Hỗ trợ tổ chức \textbf{phòng thi trực tuyến} theo lớp học, tự động chấm điểm bài làm và theo dõi tiến độ của thí sinh.
+        \item \textbf{Tích hợp trí tuệ nhân tạo tự động sinh câu hỏi trắc nghiệm bám sát nội dung từng chương slide bài giảng}.
+    \end{itemize}
+\end{frame}
 
-\begin{frame}{Kiến trúc tổng thể hệ thống}
+% --- Slide 6: Mô tả chức năng (Use Case tổng quan) ---
+\begin{frame}{Mô tả chức năng: Biểu đồ Use Case tổng quát}
     \begin{columns}[c]
-        \begin{column}{0.48\textwidth}
-            \textbf{Các thành phần chính:}
+        \begin{column}{0.38\textwidth}
+            \small
+            \textbf{Phân chia chức năng theo 4 tác nhân:}
             \begin{itemize}
-                \item \textbf{Tầng dữ liệu:} Thu thập, tiền xử lý và lưu trữ.
-                \item \textbf{Tầng xử lý lõi:} Áp dụng thuật toán / mô hình học máy.
-                \item \textbf{Tầng giao diện:} Trực quan hóa kết quả cho người dùng.
+                \item \textbf{Khách:} Đăng nhập vào hệ thống.
+                \item \textbf{Sinh viên (5 UC):} Xem bài giảng lý thuyết, ôn tập trắc nghiệm, luyện tập SQL, làm bài thi, xem kết quả.
+                \item \textbf{Giảng viên (5 UC):} Quản lý bài giảng, ngân hàng câu hỏi, phòng luyện tập, phòng thi và theo dõi thống kê.
+                \item \textbf{Quản trị viên (2 UC):} Quản lý tài khoản và theo dõi toàn bộ hệ thống.
             \end{itemize}
         \end{column}
-        \begin{column}{0.52\textwidth}
+        \begin{column}{0.62\textwidth}
             \centering
-            % Thay Picture1.png bằng sơ đồ kiến trúc của bạn
-            \includegraphics[width=0.95\linewidth]{Picture1.png}
+            \includegraphics[width=\linewidth, height=0.72\textheight, keepaspectratio]{UC_tong_quat.png}
             \par\smallskip
-            {\scriptsize\textit{Hình 1: Kiến trúc tổng quan hệ thống}}
+            {\scriptsize\textit{Biểu đồ use case tổng quát của hệ thống QueryX}}
         \end{column}
     \end{columns}
 \end{frame}
 
-\begin{frame}[fragile]{Minh họa thuật toán / Mã nguồn}
-    Mô tả ngắn gọn luồng xử lý chính hoặc công thức toán học:
-    \begin{equation}
-        \mathcal{L}(\theta) = -\frac{1}{N} \sum_{i=1}^{N} y_i \log(\hat{y}_i)
-    \end{equation}
-    
-    \begin{lstlisting}[language=Python]
-def predict_pipeline(input_data, model):
-    features = extract_features(input_data)
-    score = model.forward(features)
-    return score
-    \end{lstlisting}
+% ===================================================
+\section{Công nghệ \& Thiết kế hệ thống}
+% ===================================================
+% --- Slide: Công nghệ sử dụng ---
+\begin{frame}{Công nghệ sử dụng}
+    \begin{columns}[c]
+        \begin{column}{0.38\textwidth}
+            \small
+            \begin{itemize}
+                \setlength\itemsep{0.65em}
+                \item \textbf{Frontend:} React 19, TypeScript, Ant Design, TanStack Query, PDF.js, Vite.
+                \item \textbf{Backend:} Python 3.13, FastAPI (REST \& WebSocket), SQLAlchemy, Psycopg.
+                \item \textbf{Cơ sở dữ liệu:} Supabase PostgreSQL (CSDL chính, \texttt{pg\_cron}) \& PostgreSQL 17 (Sandbox).
+                \item \textbf{Hạ tầng \& Tích hợp:} Docker Compose, Google Gemini API, Ethereum Sepolia.
+            \end{itemize}
+        \end{column}
+        \begin{column}{0.62\textwidth}
+            \centering
+            \includegraphics[width=\linewidth, height=0.72\textheight, keepaspectratio]{Cong_nghe_tong_quan.png}
+            \par\smallskip
+            {\scriptsize\textit{Sơ đồ các công nghệ chính và luồng kết nối trong hệ thống}}
+        \end{column}
+    \end{columns}
 \end{frame}
 
-% ===================================================
-\section{Kết quả thực nghiệm \& Đánh giá}
-% ===================================================
-
-\begin{frame}{So sánh kết quả thực nghiệm}
-    \begin{table}
-        \centering
-        \caption{Đánh giá hiệu năng trên tập dữ liệu kiểm thử}
-        \begin{tabular}{lccc}
-            \toprule
-            \textbf{Phương pháp} & \textbf{Precision (\%)} & \textbf{Recall (\%)} & \textbf{F1-Score (\%)} \\
-            \midrule
-            Baseline 1 & 82.4 & 80.1 & 81.2 \\
-            Baseline 2 & 85.9 & 84.5 & 85.2 \\
-            \textbf{Đề xuất (Của nhóm)} & \textbf{91.2} & \textbf{90.8} & \textbf{91.0} \\
-            \bottomrule
-        \end{tabular}
-    \end{table}
-    
-    \vspace{0.2cm}
-    \textbf{Nhận xét:} Phương pháp đề xuất cải thiện \textbf{5.8\%} F1-Score so với mô hình tốt nhất trước đó.
+% --- Slide 8: Thiết kế kiến trúc ---
+\begin{frame}{Thiết kế kiến trúc phân tầng (5 tầng)}
+    \begin{columns}[c]
+        \begin{column}{0.44\textwidth}
+            \small
+            \textbf{Kiến trúc Khách -- Chủ phân tầng:}
+            \begin{enumerate}
+                \item \textbf{Tầng giao diện:} \texttt{features}, \texttt{components}, \texttt{api}.
+                \item \textbf{Tầng giao tiếp:} \texttt{router} (REST), \texttt{realtime} (WebSocket), \texttt{jobs}.
+                \item \textbf{Tầng nghiệp vụ:} \texttt{workspace}, \texttt{grading}, \texttt{lectures}, \texttt{auth/users}.
+                \item \textbf{Tầng dữ liệu \& tích hợp:} \texttt{repository}, \texttt{sandbox}, \texttt{integrations}.
+                \item \textbf{Tầng nền tảng:} \texttt{core} (cấu hình, CSDL, bảo mật).
+            \end{enumerate}
+        \end{column}
+        \begin{column}{0.56\textwidth}
+            \centering
+            \includegraphics[width=0.95\linewidth]{BD_goi_tong_quan.png}
+            \par\smallskip
+            {\scriptsize\textit{Sơ đồ phụ thuộc các gói theo 5 tầng kiến trúc}}
+        \end{column}
+    \end{columns}
 \end{frame}
 
-% ===================================================
-\section{Kết luận \& Hướng phát triển}
-% ===================================================
+% --- Slide 9a: Biểu đồ ERD toàn màn hình ---
+\begin{frame}{Thiết kế cơ sở dữ liệu: Biểu đồ thực thể liên kết (ERD)}
+    \centering
+    \includegraphics[width=\textwidth, height=0.78\textheight, keepaspectratio]{erdplus.png}
+    \par\smallskip
+    {\scriptsize\textit{Sơ đồ cơ sở dữ liệu quan hệ gồm 16 bảng của hệ thống QueryX trên PostgreSQL}}
+\end{frame}
 
-\begin{frame}{Kết luận \& Hướng phát triển}
-    \begin{columns}[t]
+% --- Slide 9b: Phân nhóm các bảng dữ liệu (trình bày ngang thoáng, không dùng box) ---
+\begin{frame}{Thiết kế cơ sở dữ liệu: Cấu trúc 3 cụm thực thể chính}
+    \renewcommand{\arraystretch}{1.45}
+    \begin{tabular}{@{} p{3.8cm} p{9.6cm} @{}}
+        \toprule
+        \textbf{Cụm thực thể} & \textbf{Các bảng và vai trò chính} \\
+        \midrule
+        \textbf{\color{HustRed}1. Người dùng \& Phân quyền} &
+        \texttt{users}, \texttt{roles}, \texttt{teachers}, \texttt{students} \newline
+        {\small Quản lý tài khoản, mật khẩu băm Argon2id, phân quyền theo vai trò và hạn mức sử dụng AI hằng ngày.} \\
+        \midrule
+        \textbf{\color{HustRed}2. Thực hành \& Thi SQL} &
+        \texttt{practice\_databases}, \texttt{sql\_questions}, \texttt{practice\_rooms}, \texttt{practice\_attempts}, \texttt{submissions} \newline
+        {\small Lưu trữ CSDL mẫu, ngân hàng câu hỏi SQL kèm quan hệ tiên quyết, phòng thi, lượt làm và bài nộp.} \\
+        \midrule
+        \textbf{\color{HustRed}3. Bài giảng \& Ôn tập} &
+        \texttt{lectures}, \texttt{chapters}, \texttt{slides}, \texttt{theory\_questions}, \texttt{session\_revisions} \newline
+        {\small Tổ chức nội dung học phần theo chương, liên kết tệp slide PDF, câu hỏi trắc nghiệm (\texttt{BANK}/\texttt{AI}) và phiên ôn tập.} \\
+        \bottomrule
+    \end{tabular}
+\end{frame}
+
+% --- Slide 10: Thiết kế giao diện ---
+\begin{frame}{Thiết kế giao diện người dùng (UI Wireframe)}
+    \begin{columns}[c]
         \begin{column}{0.48\textwidth}
-            \begin{exampleblock}{Kết quả đạt được}
-                \begin{itemize}
-                    \item Hoàn thiện thiết kế và cài đặt hệ thống theo đúng mục tiêu.
-                    \item Chứng minh hiệu quả qua thực nghiệm định lượng.
-                \end{itemize}
-            \end{exampleblock}
+            \centering
+            \begin{tikzpicture}[font=\sffamily\tiny, scale=0.45, transform shape]
+                \draw[rounded corners=3pt, thick, fill=gray!4] (0,0) rectangle (14.5, 8.0);
+                \draw[fill=white] (0,0) rectangle (3.0, 8.0);
+                \draw[fill=white] (3.0, 7.0) rectangle (14.5, 8.0);
+                \draw[fill=red!75!black, rounded corners=2pt] (0.35, 7.2) rectangle (0.8, 7.65);
+                \draw[fill=red!75!black, rounded corners=2pt] (0.25, 6.0) rectangle (2.75, 6.45);
+                \draw[rounded corners=3pt, fill=white, draw=gray!40] (3.35, 4.35) rectangle (14.15, 5.75);
+                \node[anchor=west, gray] at (3.65, 5.42) {[Khối nhập mã phòng]};
+                \draw[rounded corners=2pt, fill=red!65!black] (12.45, 4.6) rectangle (13.9, 5.15);
+                \foreach \x in {3.35, 6.1, 8.85, 11.6}{
+                    \draw[rounded corners=3pt, fill=white, draw=gray!40] (\x, 2.85) rectangle (\x+2.55, 4.1);
+                }
+                \draw[rounded corners=3pt, fill=white, draw=gray!40] (3.35, 0.35) rectangle (14.15, 2.6);
+                \node[anchor=west, gray] at (3.65, 2.25) {[Danh sách phòng và Bộ lọc]};
+            \end{tikzpicture}
+            \par\smallskip
+            {\scriptsize\textbf{Màn hình danh sách phòng học:} Nhập mã phòng nhanh, 4 thẻ KPI và bộ lọc trạng thái.}
         \end{column}
         \begin{column}{0.48\textwidth}
-            \begin{block}{Hướng phát triển}
+            \centering
+            \begin{tikzpicture}[font=\sffamily\tiny, scale=0.45, transform shape]
+                \draw[rounded corners=3pt, thick, fill=gray!4] (0,0) rectangle (14.5, 8.0);
+                \draw[fill=white] (0,0) rectangle (3.0, 8.0);
+                \foreach \x in {3.35, 6.1, 8.85, 11.6}{
+                    \draw[rounded corners=3pt, fill=white, draw=gray!40] (\x, 6.65) rectangle (\x+2.55, 7.75);
+                }
+                \draw[rounded corners=3pt, fill=white, draw=gray!40] (3.35, 0.35) rectangle (10.7, 6.35);
+                \foreach \y/\opt in {3.9/A, 3.15/B, 2.4/C, 1.65/D}{
+                    \draw[rounded corners=2pt, fill=gray!8, draw=gray!35] (3.65, \y) rectangle (10.4, \y+0.55);
+                    \node at (4.0, \y+0.27) {\opt};
+                }
+                \draw[rounded corners=2pt, fill=red!65!black] (3.65, 0.65) rectangle (5.15, 1.15);
+                \draw[rounded corners=3pt, fill=white, draw=gray!40] (10.95, 2.6) rectangle (14.15, 6.35);
+                \node[anchor=west, gray] at (11.15, 5.95) {[Bản đồ câu hỏi]};
+            \end{tikzpicture}
+            \par\smallskip
+            {\scriptsize\textbf{Màn hình ôn tập trắc nghiệm:} Hiển thị câu hỏi 4 phương án A--D kèm bản đồ điều hướng nhanh.}
+        \end{column}
+    \end{columns}
+    \vspace{0.2cm}
+    \begin{block}{Quy chuẩn thiết kế giao diện}
+        Sử dụng bảng màu sáng (\texttt{\#FFFFFF}, \texttt{\#F5F7FA}) kết hợp màu nhấn đỏ đô (\texttt{\#B91C1C}); riêng màn hình thi SQL tự động ẩn thanh điều hướng trái để mở rộng không gian soạn thảo truy vấn và xem bảng kết quả.
+    \end{block}
+\end{frame}
+
+% ===================================================
+\section{Các giải pháp và đóng góp nổi bật}
+% ===================================================
+
+% --- Slide 11: Đóng góp 1 - Cô lập lượt làm ---
+\begin{frame}{Đóng góp 1: Thi lập trình SQL trực tuyến}
+    \begin{block}{Thực thi cách ly theo lượt làm (Sandbox PostgreSQL)}
+        Mỗi lượt làm được cấp bản sao CSDL riêng (\texttt{CREATE DATABASE ... TEMPLATE}) trong container sandbox. Điều này đảm bảo mỗi sinh viên thao tác độc lập, không ảnh hưởng đến CSDL chính và các thí sinh khác.
+    \end{block}
+\end{frame}
+
+% --- Slide: Cơ chế chụp trạng thái & điều kiện kiểm tra theo câu lệnh ---
+% Yêu cầu gói: \usepackage{array} (trong preamble)
+\begin{frame}{Cơ chế chụp trạng thái \& Điều kiện kiểm tra}
+    Hệ thống lưu 2 trạng thái \texttt{OLD} (trước khi chạy) và \texttt{NEW} (sau khi chạy) gồm toàn bộ cấu trúc và dữ liệu để đối chiếu:
+    \vspace{0.12cm}
+    \begin{center}
+        \scriptsize
+        \renewcommand{\arraystretch}{1.15}
+        \begin{tabular}{|>{\raggedright\arraybackslash}p{2.3cm}|>{\raggedright\arraybackslash}p{8.4cm}|}
+            \hline
+            \textbf{Câu lệnh} & \textbf{Điều kiện để kết quả khớp với đáp án} \\ \hline
+            \texttt{SELECT} & Bảng trả về khớp tên cột, số dòng, nội dung từng dòng; \texttt{OLD} và \texttt{NEW} (cấu trúc \& dữ liệu) giữ nguyên. \\ \hline
+            \texttt{INSERT} & Khóa mới chưa có ở \texttt{OLD}; sau chạy tồn tại \texttt{NEW} đúng giá trị theo khóa. \\ \hline
+            \texttt{UPDATE} & Có \texttt{OLD} theo khóa trước chạy; sau chạy có \texttt{NEW}, không còn \texttt{OLD} (và đúng trạng thái CSDL). \\ \hline
+            \texttt{DELETE} & Có \texttt{OLD} trước chạy; sau chạy truy vấn theo khóa trả về 0 dòng. \\ \hline
+            \texttt{ALTER TABLE ADD COLUMN} & Cột chưa có ở \texttt{OLD}; danh mục hệ thống có cột mới đúng tên, kiểu, ràng buộc, mặc định. \\ \hline
+            \texttt{DROP TABLE} & Bảng biến mất khỏi danh mục; \texttt{SELECT * FROM ... LIMIT 0} xác nhận không còn tồn tại. \\ \hline
+        \end{tabular}
+    \end{center}
+\end{frame}
+
+% --- Chuoi 4 slide: Cay luong cham diem dich chuyen tung buoc ---
+% Preamble can co:
+% \usepackage{tikz}
+% \usetikzlibrary{arrows.meta,positioning,fit}
+
+\tikzset{
+    nodebox/.style={
+        draw, rounded corners=3pt, align=center,
+        font=\scriptsize, minimum height=0.75cm, inner sep=4pt,
+        fill=gray!10, draw=gray!55
+    },
+    activebox/.style={
+        nodebox, fill=blue!15, draw=blue!75!black, line width=1.1pt
+    },
+    branchbox/.style={
+        nodebox, fill=blue!15, draw=orange!80!black, line width=1.1pt
+    },
+    dimbox/.style={
+        nodebox, fill=gray!5, draw=gray!30, text=gray!60
+    },
+    arr/.style={-{Stealth[length=4.5pt]}, thick, draw=gray!65},
+    activearr/.style={-{Stealth[length=5pt]}, very thick, draw=blue!75!black}
+}
+
+\tikzset{
+    nodebox/.style={
+        draw, rounded corners=3pt, align=center,
+        font=\scriptsize, minimum height=0.75cm, inner sep=4pt,
+        fill=gray!10, draw=gray!55
+    },
+    activebox/.style={
+        nodebox, fill=blue!15, draw=blue!75!black, line width=1.1pt
+    },
+    branchbox/.style={
+        nodebox, fill=orange!15, draw=orange!80!black, line width=1.1pt
+    },
+    dimbox/.style={
+        nodebox, fill=gray!5, draw=gray!30, text=gray!60
+    },
+    arr/.style={-{Stealth[length=4.5pt]}, thick, draw=gray!65},
+    activearr/.style={-{Stealth[length=5pt]}, very thick, draw=blue!75!black}
+}
+
+% --- Buoc 1: Chup OLD va NEW ---
+\begin{frame}{Luồng chấm điểm (1/4): Chụp trạng thái OLD \& NEW}
+    \begin{center}
+    \begin{tikzpicture}[node distance=0.85cm and 1.1cm]
+        \node[activebox] (snap1) {1. Chụp \texttt{OLD}\\(cấu trúc + dữ liệu trước chạy)};
+        \node[activebox, right=of snap1] (exec) {Thực thi SQL\\trên Sandbox};
+        \node[activebox, right=of exec] (snap2) {Chụp \texttt{NEW}\\(cấu trúc + dữ liệu sau chạy)};
+
+        \node[dimbox, below=1.1cm of snap2] (cmp) {2. So sánh \texttt{OLD} vs \texttt{NEW}};
+        \node[dimbox, below left=0.9cm and 0.3cm of cmp] (sel) {Nhánh \texttt{SELECT}\\(\texttt{OLD} = \texttt{NEW})};
+        \node[dimbox, below right=0.9cm and 0.3cm of cmp] (mod) {Nhánh Ghi / DDL\\(\texttt{OLD} $\neq$ \texttt{NEW})};
+
+        \draw[activearr] (snap1) -- (exec);
+        \draw[activearr] (exec) -- (snap2);
+        \draw[arr] (snap2) -- (cmp);
+        \draw[arr] (cmp) -- node[left, font=\tiny] {\texttt{OLD} = \texttt{NEW}} (sel);
+        \draw[arr] (cmp) -- node[right, font=\tiny] {\texttt{OLD} $\neq$ \texttt{NEW}} (mod);
+    \end{tikzpicture}
+    \end{center}
+    \scriptsize \textbf{Bước 1:} Chụp toàn bộ cấu trúc và dữ liệu của DB trước khi chạy (\texttt{OLD}) và sau khi chạy (\texttt{NEW}) để làm căn cứ đối chiếu.
+\end{frame}
+
+% --- Buoc 2: So sanh OLD vs NEW va re nhanh ---
+\begin{frame}{Luồng chấm điểm (2/4): So sánh OLD vs NEW \& Rẽ nhánh}
+    \begin{center}
+    \begin{tikzpicture}[node distance=0.85cm and 1.1cm]
+        \node[nodebox] (snap1) {1. Chụp \texttt{OLD}};
+        \node[nodebox, right=of snap1] (exec) {Thực thi SQL};
+        \node[nodebox, right=of exec] (snap2) {Chụp \texttt{NEW}};
+
+        \node[activebox, below=1.1cm of snap2] (cmp) {2. So sánh \texttt{OLD} vs \texttt{NEW}};
+        \node[branchbox, below left=0.9cm and 0.3cm of cmp] (sel) {Nhánh \texttt{SELECT}\\(\texttt{OLD} = \texttt{NEW})};
+        \node[branchbox, below right=0.9cm and 0.3cm of cmp] (mod) {Nhánh Ghi / DDL\\(\texttt{OLD} $\neq$ \texttt{NEW})};
+
+        \draw[arr] (snap1) -- (exec);
+        \draw[arr] (exec) -- (snap2);
+        \draw[activearr] (snap2) -- (cmp);
+        \draw[activearr] (cmp) -- node[left, font=\tiny] {Không đổi} (sel);
+        \draw[activearr] (cmp) -- node[right, font=\tiny] {Có đổi} (mod);
+    \end{tikzpicture}
+    \end{center}
+    \scriptsize \textbf{Bước 2:} Đối chiếu \texttt{OLD} và \texttt{NEW} để xác định DB có bị thay đổi hay không, từ đó rẽ sang nhánh \texttt{SELECT} hoặc nhánh Ghi/DDL.
+\end{frame}
+
+% --- Buoc 3a: Nhanh SELECT ---
+\begin{frame}{Luồng chấm điểm (3/4): Nhánh truy vấn SELECT}
+    \begin{center}
+    \begin{tikzpicture}[node distance=0.75cm and 1.0cm]
+        \node[nodebox] (cmp) {2. \texttt{OLD} vs \texttt{NEW}};
+        \node[activebox, below=0.8cm of cmp] (sel) {Nhánh \texttt{SELECT}\\(\texttt{OLD} = \texttt{NEW})};
+        \node[activebox, below=0.8cm of sel] (chk_sel) {3. Kiểm tra bảng kết quả\\(\texttt{columns}, \texttt{rows}) vs Đáp án};
+        \node[activebox, below=0.7cm of chk_sel] (res_sel) {DB giữ nguyên (\texttt{OLD}=\texttt{NEW})\\\& khớp cột, số dòng, nội dung $\rightarrow$ Đúng};
+
+        \node[dimbox, right=2.2cm of sel] (mod) {Nhánh Ghi / DDL\\(\texttt{OLD} $\neq$ \texttt{NEW})};
+
+        \draw[arr] (cmp) -- (sel);
+        \draw[arr] (cmp) -- (mod);
+        \draw[activearr] (sel) -- (chk_sel);
+        \draw[activearr] (chk_sel) -- (res_sel);
+    \end{tikzpicture}
+    \end{center}
+    \scriptsize \textbf{Nhánh \texttt{SELECT}:} Xác nhận \texttt{OLD} = \texttt{NEW} (không sửa DB), rồi so \emph{bảng kết quả trả về} với đáp án chuẩn.
+\end{frame}
+
+% --- Buoc 3b: Nhanh Ghi / DDL ---
+\begin{frame}{Luồng chấm điểm (4/4): Nhánh biến đổi dữ liệu / cấu trúc}
+    \begin{center}
+    \begin{tikzpicture}[node distance=0.75cm and 1.0cm]
+        \node[nodebox] (cmp) {2. \texttt{OLD} vs \texttt{NEW}};
+        \node[dimbox, left=2.2cm of cmp] (sel) {Nhánh \texttt{SELECT}\\(\texttt{OLD} = \texttt{NEW})};
+
+        \node[activebox, below=0.8cm of cmp] (mod) {Nhánh Ghi / DDL\\(\texttt{OLD} $\neq$ \texttt{NEW})};
+        \node[activebox, below=0.8cm of mod] (chk_mod) {3. Đối chiếu thay đổi \&\\trạng thái \texttt{NEW} vs Đáp án};
+        \node[activebox, below=0.7cm of chk_mod] (res_mod) {Khớp dòng/bảng/cấu trúc đổi\\\& trạng thái \texttt{NEW} $\rightarrow$ Đúng};
+
+        \draw[arr] (cmp) -- (sel);
+        \draw[activearr] (cmp) -- (mod);
+        \draw[activearr] (mod) -- (chk_mod);
+        \draw[activearr] (chk_mod) -- (res_mod);
+    \end{tikzpicture}
+    \end{center}
+    \scriptsize \textbf{Nhánh Ghi / DDL:} Xác nhận \texttt{OLD} $\neq$ \texttt{NEW}, rồi đối chiếu phần biến đổi (dòng dữ liệu hoặc cấu trúc/danh mục) và trạng thái \texttt{NEW} với đáp án chuẩn.
+\end{frame}
+% --- Slide 13: Thuật toán câu hỏi tiên quyết - Bước 1 (Đặt bài toán & Cây) ---
+\begin{frame}{Thuật toán tìm bao đóng tiên quyết: Mô hình đồ thị DAG}
+    \begin{columns}[c]
+        \begin{column}{0.46\textwidth}
+            \small
+            \textbf{Bài toán:} Ngân hàng \texttt{hotel\_demo} gồm 10 câu hỏi. Giảng viên chỉ chọn \textbf{Câu 10} ($R=\{10\}$). Tìm tập bao đóng $C(R)$ chứa đủ câu tiên quyết theo thứ tự tăng dần.
+            \vspace{0.2cm}
+            \begin{itemize}
+                \item \textbf{Câu 2, 5:} Độc lập (\texttt{INSERT} hạng phòng, khách).
+                \item \textbf{Câu 3:} Cần Câu 2 (\texttt{INSERT} phòng \texttt{P999}).
+                \item \textbf{Câu 6:} Cần Câu 3 \& 5 (\texttt{INSERT} đặt phòng).
+                \item \textbf{Câu 7:} Cần Câu 2 (\texttt{UPDATE} giá phòng).
+                \item \textbf{Câu 9:} Cần Câu 6 (\texttt{UPDATE} thanh toán).
+                \item \textbf{Câu 10:} Cần Câu 7 \& 9 (\texttt{DELETE} phòng).
+            \end{itemize}
+        \end{column}
+        \begin{column}{0.54\textwidth}
+            \centering
+            \begin{tikzpicture}[
+                node distance=1.1cm and 1.2cm,
+                every node/.style={circle, draw=black!75, thick, minimum size=0.72cm, font=\sffamily\bfseries\small, fill=white},
+                edge/.style={-{Stealth[length=2mm]}, thick, draw=black!70}
+            ]
+                \node[fill=HustRed!20, draw=HustRed] (q10) at (3.2, 4.4) {10};
+                \node (q7) at (1.5, 3.1) {7};
+                \node (q9) at (4.9, 3.1) {9};
+                \node (q2) at (1.5, 1.6) {2};
+                \node (q6) at (4.9, 1.6) {6};
+                \node (q3) at (3.6, 0.3) {3};
+                \node (q5) at (6.2, 0.3) {5};
+
+                % Các nút ngoài nhánh
+                \node[draw=gray!50, text=gray] (q1) at (0.0, 4.4) {1};
+                \node[draw=gray!50, text=gray] (q4) at (0.0, 3.1) {4};
+                \node[draw=gray!50, text=gray] (q8) at (6.5, 3.1) {8};
+
+                \draw[edge] (q10) -- (q7);
+                \draw[edge] (q10) -- (q9);
+                \draw[edge] (q7) -- (q2);
+                \draw[edge] (q9) -- (q6);
+                \draw[edge] (q6) -- (q3);
+                \draw[edge] (q6) -- (q5);
+                \draw[edge] (q3) -- (q2);
+                \draw[edge, draw=gray!40] (q8) -- (q5);
+            \end{tikzpicture}
+            \par\smallskip
+            {\scriptsize\textit{Đồ thị phụ thuộc: Mũi tên đi từ câu sau về câu tiên quyết (Câu 1, 4, 8 nằm ngoài nhánh của 10)}}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+% --- Slide 14a: Buoc 1 - Khoi tao dinh 10 va day ke (9, 7) vao stack ---
+\begin{frame}{Iterative DFS (Bước 1--2): Đẩy 10, mở rộng đẩy 9 và 7 vào stack}
+    \begin{columns}[c]
+        \begin{column}{0.48\textwidth}
+            \scriptsize
+            \textbf{Thao tác từng bước trên \texttt{stack}:}
+            \begin{enumerate}
+                \item \textbf{Khởi tạo:} Đẩy \texttt{(10, False)} vào \texttt{stack}.
+                \item \textbf{Pop \texttt{(10, False)}:} Đưa \texttt{10} vào \colorbox{ActiveGold!35}{\texttt{active}}; đẩy lại \texttt{(10, True)} (chờ quay lui chốt \texttt{10}).
+                \item \textbf{Đẩy tiên quyết của 10:} Đẩy \texttt{(9, False)} rồi đẩy \texttt{(7, False)} vào \texttt{stack} $\Rightarrow$ đỉnh ngăn xếp là \texttt{(7, False)} nên \texttt{7} sẽ được lấy ra duyệt trước.
+            \end{enumerate}
+            \texttt{stack (đỉnh ở phải): [(10, True), (9, False), (7, False)]} \\
+            \texttt{active = \{10\}}, \quad \texttt{done = \{\}}
+        \end{column}
+        \begin{column}{0.52\textwidth}
+            \centering
+            \begin{tikzpicture}[
+                every node/.style={circle, draw=black!25, thick, minimum size=0.72cm, font=\sffamily\bfseries\small, fill=gray!5, text=gray!45},
+                edge/.style={-{Stealth[length=2mm]}, thick, draw=gray!25}
+            ]
+                \node[fill=ActiveGold!45, draw=ActiveGold!90!black, text=black] (q10) at (3.2, 4.4) {10};
+                \node[draw=ActiveGold!90!black, text=black, line width=1.1pt] (q7) at (1.5, 3.1) {7};
+                \node[draw=black!60, text=black!80] (q9) at (4.9, 3.1) {9};
+                \node (q2) at (1.5, 1.6) {2};
+                \node (q6) at (4.9, 1.6) {6};
+                \node (q3) at (3.6, 0.3) {3};
+                \node (q5) at (6.2, 0.3) {5};
+
+                \draw[edge, draw=ActiveGold!90!black, line width=1.2pt] (q10) -- (q7);
+                \draw[edge, draw=black!50] (q10) -- (q9);
+                \draw[edge] (q7) -- (q2);
+                \draw[edge] (q9) -- (q6);
+                \draw[edge] (q6) -- (q3);
+                \draw[edge] (q6) -- (q5);
+                \draw[edge] (q3) -- (q2);
+            \end{tikzpicture}
+            \par\smallskip
+            {\scriptsize\textit{\texttt{10} đang \texttt{active}; \texttt{7} nằm trên đỉnh \texttt{stack}, \texttt{9} nằm dưới \texttt{7}}}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+% --- Slide 14b: Buoc 3 - Dua dinh 2 vao stack ---
+\begin{frame}{Iterative DFS (Bước 3): Pop 7, đẩy (7, True) và đẩy đỉnh 2 vào stack}
+    \begin{columns}[c]
+        \begin{column}{0.48\textwidth}
+            \scriptsize
+            \textbf{Cách đưa đỉnh \texttt{2} vào duyệt:}
+            \begin{enumerate}
+                \setcounter{enumi}{3}
+                \item \textbf{Pop \texttt{(7, False)}:} Đưa \texttt{7} vào \colorbox{ActiveGold!35}{\texttt{active}}; đẩy \texttt{(7, True)} vào \texttt{stack}.
+                \item \textbf{Xét tiên quyết của 7:} Thấy đỉnh \texttt{2} chưa thuộc \texttt{active} hay \texttt{done} $\Rightarrow$ đẩy \texttt{(2, False)} vào \texttt{stack}.
+                \item \textbf{Pop \texttt{(2, False)}:} Đưa \texttt{2} vào \texttt{active}; đẩy \texttt{(2, True)} vào \texttt{stack}. Vì \texttt{2} không có đỉnh tiên quyết nào nên không đẩy thêm con.
+            \end{enumerate}
+            \texttt{stack: [(10, True), (9, False), (7, True), (2, True)]} \\
+            \texttt{active = \{10, 7, 2\}}, \quad \texttt{done = \{\}}
+        \end{column}
+        \begin{column}{0.52\textwidth}
+            \centering
+            \begin{tikzpicture}[
+                every node/.style={circle, draw=black!25, thick, minimum size=0.72cm, font=\sffamily\bfseries\small, fill=gray!5, text=gray!45},
+                edge/.style={-{Stealth[length=2mm]}, thick, draw=gray!25}
+            ]
+                \node[fill=ActiveGold!45, draw=ActiveGold!90!black, text=black] (q10) at (3.2, 4.4) {10};
+                \node[fill=ActiveGold!45, draw=ActiveGold!90!black, text=black] (q7) at (1.5, 3.1) {7};
+                \node[draw=black!60, text=black!80] (q9) at (4.9, 3.1) {9};
+                \node[fill=ActiveGold!45, draw=ActiveGold!90!black, text=black] (q2) at (1.5, 1.6) {2};
+                \node (q6) at (4.9, 1.6) {6};
+                \node (q3) at (3.6, 0.3) {3};
+                \node (q5) at (6.2, 0.3) {5};
+
+                \draw[edge, draw=ActiveGold!90!black, line width=1.3pt] (q10) -- (q7);
+                \draw[edge, draw=black!50] (q10) -- (q9);
+                \draw[edge, draw=ActiveGold!90!black, line width=1.3pt] (q7) -- (q2);
+                \draw[edge] (q9) -- (q6);
+                \draw[edge] (q6) -- (q3);
+                \draw[edge] (q6) -- (q5);
+                \draw[edge] (q3) -- (q2);
+            \end{tikzpicture}
+            \par\smallskip
+            {\scriptsize\textit{Đường đi hiện tại: \texttt{10 $\rightarrow$ 7 $\rightarrow$ 2}; đỉnh \texttt{stack} là \texttt{(2, True)}}}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+% --- Slide 14c: Buoc 4-5 - Rut/chot dinh 2 va quay lui chot dinh 7 ---
+\begin{frame}{Iterative DFS (Bước 4--5): Rút/chốt đỉnh 2 và quay lui chốt đỉnh 7}
+    \begin{columns}[c]
+        \begin{column}{0.48\textwidth}
+            \scriptsize
+            \textbf{Cách rút đỉnh \texttt{2} và chốt vào \texttt{done}:}
+            \begin{enumerate}
+                \setcounter{enumi}{6}
+                \item \textbf{Pop \texttt{(2, True)} (rời đỉnh 2):} Rút \texttt{2} khỏi \texttt{active}, thêm \texttt{2} vào \colorbox{DoneGreen!30}{\texttt{done}}.
+                \item \textbf{Pop \texttt{(7, True)} (rời đỉnh 7):} Mọi tiên quyết của \texttt{7} (chỉ có \texttt{2}) đã xong $\Rightarrow$ rút \texttt{7} khỏi \texttt{active}, thêm \texttt{7} vào \texttt{done}.
+                \item Đỉnh tiếp theo trên \texttt{stack} là \texttt{(9, False)} $\Rightarrow$ chuẩn bị rẽ sang nhánh phải từ \texttt{10}.
+            \end{enumerate}
+            \texttt{stack: [(10, True), (9, False)]} \\
+            \texttt{active = \{10\}}, \quad \texttt{done = \{2, 7\}}
+        \end{column}
+        \begin{column}{0.52\textwidth}
+            \centering
+            \begin{tikzpicture}[
+                every node/.style={circle, draw=black!25, thick, minimum size=0.72cm, font=\sffamily\bfseries\small, fill=gray!5, text=gray!45},
+                edge/.style={-{Stealth[length=2mm]}, thick, draw=gray!25}
+            ]
+                \node[fill=ActiveGold!45, draw=ActiveGold!90!black, text=black] (q10) at (3.2, 4.4) {10};
+                \node[fill=DoneGreen!35, draw=DoneGreen!80!black, text=black] (q7) at (1.5, 3.1) {7};
+                \node[draw=black!60, text=black!80] (q9) at (4.9, 3.1) {9};
+                \node[fill=DoneGreen!35, draw=DoneGreen!80!black, text=black] (q2) at (1.5, 1.6) {2};
+                \node (q6) at (4.9, 1.6) {6};
+                \node (q3) at (3.6, 0.3) {3};
+                \node (q5) at (6.2, 0.3) {5};
+
+                \draw[edge, draw=DoneGreen!80!black, line width=1.3pt] (q10) -- (q7);
+                \draw[edge, draw=black!50] (q10) -- (q9);
+                \draw[edge, draw=DoneGreen!80!black, line width=1.3pt] (q7) -- (q2);
+                \draw[edge] (q9) -- (q6);
+                \draw[edge] (q6) -- (q3);
+                \draw[edge] (q6) -- (q5);
+                \draw[edge] (q3) -- (q2);
+            \end{tikzpicture}
+            \par\smallskip
+            {\scriptsize\textit{\texttt{2} và \texttt{7} đã chốt vào \texttt{done}; \texttt{10} vẫn nằm trong \texttt{active}}}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+% --- Slide 15: Thuat toan Iterative DFS - Buoc 3 (Cat tia trung lap tai dinh 2) [Giu nguyen] ---
+\begin{frame}{Minh họa Iterative DFS (Bước 6--10): Cắt tỉa nhánh trùng tại đỉnh 2}
+    \begin{columns}[c]
+        \begin{column}{0.48\textwidth}
+            \small
+            \textbf{Diễn biến Bước 6 -- 10:}
+            \begin{enumerate}
+                \setcounter{enumi}{3}
+                \item Mở rộng nhánh phải từ $10 \rightarrow 9 \rightarrow 6 \rightarrow 3$.
+                \item Từ đỉnh $3$, thuật toán kiểm tra tiên quyết là đỉnh $2$.
+                \item \textbf{Tối ưu cắt tỉa:} Phát hiện $2 \in \texttt{done}$ $\rightarrow$ \textbf{bỏ qua ngay}, không duyệt lặp lại nhánh $2$!
+                \item Rút đỉnh $3$ khỏi \texttt{active} và chốt $3$ vào \texttt{done}.
+            \end{enumerate}
+            \vspace{0.2cm}
+            \texttt{active = \{10, 9, 6\}} \\
+            \texttt{done = \{2, 7, 3\}}
+        \end{column}
+        \begin{column}{0.52\textwidth}
+            \centering
+            \begin{tikzpicture}[
+                every node/.style={circle, draw=black!75, thick, minimum size=0.72cm, font=\sffamily\bfseries\small, fill=white},
+                edge/.style={-{Stealth[length=2mm]}, thick, draw=black!70}
+            ]
+                \node[fill=ActiveGold!45, draw=ActiveGold!90!black] (q10) at (3.2, 4.4) {10};
+                \node[fill=DoneGreen!35, draw=DoneGreen!80!black] (q7) at (1.5, 3.1) {7};
+                \node[fill=ActiveGold!45, draw=ActiveGold!90!black] (q9) at (4.9, 3.1) {9};
+                \node[fill=DoneGreen!35, draw=DoneGreen!80!black] (q2) at (1.5, 1.6) {2};
+                \node[fill=ActiveGold!45, draw=ActiveGold!90!black] (q6) at (4.9, 1.6) {6};
+                \node[fill=DoneGreen!35, draw=DoneGreen!80!black] (q3) at (3.6, 0.3) {3};
+                \node (q5) at (6.2, 0.3) {5};
+
+                \draw[edge, draw=DoneGreen!80!black] (q10) -- (q7);
+                \draw[edge, draw=ActiveGold!90!black, line width=1.3pt] (q10) -- (q9);
+                \draw[edge, draw=DoneGreen!80!black] (q7) -- (q2);
+                \draw[edge, draw=ActiveGold!90!black, line width=1.3pt] (q9) -- (q6);
+                \draw[edge, draw=DoneGreen!80!black, line width=1.3pt] (q6) -- (q3);
+                \draw[edge] (q6) -- (q5);
+                \draw[edge, dashed, draw=HustRed, line width=1.3pt] (q3) -- node[midway, below, sloped, draw=none, fill=none, font=\tiny\bfseries, text=HustRed] {2 $\in$ done (Bỏ qua)} (q2);
+            \end{tikzpicture}
+            \par\smallskip
+            {\scriptsize\textit{Đồ thị phụ thuộc kim cương tại đỉnh $2$ được cắt tỉa tức thì nhờ tập \texttt{done}}}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+% --- Slide 16: Thuat toan Iterative DFS - Buoc 4 (Quay lui & Sap xep ket qua) ---
+\begin{frame}{Minh họa Iterative DFS (Bước 11--15): Hoàn tất \& Sắp xếp tô-pô}
+    \begin{columns}[c]
+        \begin{column}{0.48\textwidth}
+            \small
+            \textbf{Diễn biến Bước 11 -- 15:}
+            \begin{enumerate}
+                \setcounter{enumi}{7}
+                \item Thăm nhánh còn lại của $6$ là đỉnh $5$ $\rightarrow$ chốt $5$ vào \texttt{done}.
+                \item Lần lượt quay lui (pha $\text{leaving}=\text{True}$) để chốt $6 \rightarrow 9 \rightarrow 10$ vào \texttt{done}.
+                \item Sắp xếp \texttt{done} theo thứ tự ngân hàng (sắp xếp tô-pô để mọi câu tiên quyết đứng trước câu phụ thuộc):
+                \[
+                    C(R) = [2, 3, 5, 6, 7, 9, 10]
+                \]
+            \end{enumerate}
+            \begin{exampleblock}{Kết quả}
+                Độ phức tạp tuyến tính $O(|V|+|E|)$. Hệ thống tự động cảnh báo và bổ sung đủ 6 câu tiên quyết khi GV chọn Câu 10.
+            \end{exampleblock}
+        \end{column}
+        \begin{column}{0.52\textwidth}
+            \centering
+            \begin{tikzpicture}[
+                every node/.style={circle, draw=DoneGreen!80!black, thick, minimum size=0.72cm, font=\sffamily\bfseries\small, fill=DoneGreen!35},
+                edge/.style={-{Stealth[length=2mm]}, thick, draw=DoneGreen!80!black}
+            ]
+                \node (q10) at (3.2, 4.4) {10};
+                \node (q7) at (1.5, 3.1) {7};
+                \node (q9) at (4.9, 3.1) {9};
+                \node (q2) at (1.5, 1.6) {2};
+                \node (q6) at (4.9, 1.6) {6};
+                \node (q3) at (3.6, 0.3) {3};
+                \node (q5) at (6.2, 0.3) {5};
+
+                \draw[edge] (q10) -- (q7);
+                \draw[edge] (q10) -- (q9);
+                \draw[edge] (q7) -- (q2);
+                \draw[edge] (q9) -- (q6);
+                \draw[edge] (q6) -- (q3);
+                \draw[edge] (q6) -- (q5);
+                \draw[edge] (q3) -- (q2);
+            \end{tikzpicture}
+            \par\smallskip
+            {\scriptsize\textit{\texttt{active = \{\}}, \texttt{done = \{2, 7, 3, 5, 6, 9, 10\}} $\xrightarrow{\text{sort}}$ \texttt{[2, 3, 5, 6, 7, 9, 10]}}}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+% --- Slide 17: Luong sinh de AI (Anh luong) ---
+\begin{frame}{Sinh đề ôn tập bằng AI: Luồng xử lý tổng quan}
+    \begin{columns}[c]
+        \begin{column}{0.44\textwidth}
+            \centering
+            \includegraphics[width=\linewidth,height=0.78\textheight,keepaspectratio]{Luong_sinh_de_AI.png}
+        \end{column}
+        \begin{column}{0.56\textwidth}
+            \small
+            \begin{itemize}
+                \item Chạy ở \textbf{backend} (giấu API key), kiểm tra lượt (tối đa \textbf{3 lượt/ngày}).
+                \item Tải PDF slide từ Google Drive, trích chữ bằng \texttt{pypdf} và ghép \textbf{prompt}.
+                \item Gọi \texttt{gemini-3.8-flash} (thử lại tối đa 3 lần, dự phòng \texttt{gemini-3.5-flash} / \texttt{gemini-3.5-flash-lite}) kèm lược đồ \textbf{JSON}.
+                \item Lọc câu lỗi/trùng, lưu dạng \texttt{ai}, trừ 1 lượt và tạo phiên trong \textbf{cùng một giao dịch}.
+            \end{itemize}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+% --- Slide 18: Noi dung slide da trich chu ---
+\begin{frame}{Nội dung slide đưa vào đầu vào: Trích chữ bằng \texttt{pypdf}}
+    \begin{columns}[c]
+        \begin{column}{0.45\textwidth}
+            \small
+            \begin{itemize}
+                \item Backend tải PDF từ Google Drive và dùng \texttt{pypdf} trích chữ từng trang.
+                \item Gắn nhãn \texttt{[Tên slide - Trang N]} trước mỗi trang để AI ghi đúng số trang.
+                \item Giới hạn \textbf{200} ký tự (\texttt{MIN\_CHARS}, tránh slide ảnh chụp) đến \textbf{60.000} ký tự (\texttt{MAX\_CHARS}, $\approx$ 100 trang).
+            \end{itemize}
+        \end{column}
+        \begin{column}{0.55\textwidth}
+            \begin{block}{Ví dụ nội dung slide sau khi trích chữ}
+                \scriptsize
+                \texttt{[Mô hình dữ liệu quan hệ - Trang 1]}\\
+                Khóa chính (Primary Key) dùng để xác định duy nhất từng bộ (dòng) trong quan hệ, không chứa giá trị NULL và không trùng lặp\ldots\\[4pt]
+                \texttt{[Mô hình dữ liệu quan hệ - Trang 3]}\\
+                Khóa ngoại (Foreign Key) liên kết thuộc tính của bảng này tới khóa chính của bảng khác\ldots
+            \end{block}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+% --- Slide 19: Cau lenh prompt la gi ---
+\begin{frame}{Câu lệnh \texttt{prompt} gửi Gemini (\texttt{build\_prompt})}
+    \begin{columns}[c]
+        \begin{column}{0.41\textwidth}
+            \small
+            \begin{itemize}
+                \item Ghép \textbf{yêu cầu soạn đề} + \textbf{nội dung slide đã trích chữ}.
+                \item Thay tên chương, số câu (mặc định \textbf{5}) và mã ngẫu nhiên \texttt{1000--9999} để đổi bộ ý mỗi lần tạo.
+                \item Ép bám sát slide, 4 đáp án \texttt{A--D}, 1 đáp án đúng, cấm ``Tất cả các ý trên''.
+            \end{itemize}
+        \end{column}
+        \begin{column}{0.59\textwidth}
+            \begin{block}{Nội dung câu lệnh \texttt{prompt}}
+                \scriptsize
+                \texttt{Bạn là giảng viên môn Cơ sở dữ liệu. Dựa DUY NHẤT vào nội dung slide bên dưới của chương "\{chapter\_title\}", hãy soạn \{count\} câu hỏi trắc nghiệm ôn tập bằng tiếng Việt.}\\[3pt]
+                \texttt{- Mỗi câu có đúng 4 đáp án A, B, C, D và chỉ 1 đáp án đúng; không dùng "Tất cả các ý trên" / "Cả A và B".}\\[3pt]
+                \texttt{- "page" là số trang slide chứa kiến thức ([... - Trang N]); mã ngẫu nhiên \{random.randint(1000, 9999)\}: chọn ý khác lần trước.}\\[3pt]
+                \texttt{NỘI DUNG SLIDE: [Mô hình dữ liệu quan hệ - Trang 1] ...}
+            \end{block}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+% --- Slide 20: Dau ra JSON & Xu ly ket qua ---
+\begin{frame}{Đầu ra \texttt{JSON} từ Gemini \& Xử lý kết quả}
+    \begin{columns}[c]
+        \begin{column}{0.54\textwidth}
+            \begin{block}{Cấu trúc JSON trả về}
+                \scriptsize
+                \texttt{\{}\\[2pt]
+                \texttt{\ \ "questions": [}\\[2pt]
+                \texttt{\ \ \ \ \{"content": "Khóa chính có đặc điểm nào?",}\\[2pt]
+                \texttt{\ \ \ \ \ \ "options": \{"A": "...", "B": "...", "C": "...", "D": "..."\},}\\[2pt]
+                \texttt{\ \ \ \ \ \ "correct": "B", "page": 3\}}\\[2pt]
+                \texttt{\ \ ]}\\[2pt]
+                \texttt{\}}
+            \end{block}
+        \end{column}
+        \begin{column}{0.46\textwidth}
+            \small
+            \begin{itemize}
+                \item Ép lược đồ JSON giúp backend đọc thẳng từng trường; quá tải thì thử lại tối đa 3 lần rồi đổi model dự phòng.
+                \item Lọc câu thiếu/trùng đáp án; lưu trạng thái \texttt{ai} (chỉ ôn tập, không tính điểm), trừ 1 lượt và tạo phiên trong \textbf{1 giao dịch}.
+                \item Đặt lại 3 lượt lúc 0h hằng ngày bằng \texttt{pg\_cron}.
+            \end{itemize}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+% ===================================================
+\section{Triển khai, Kiểm thử \& Đánh giá hiệu năng}
+% ===================================================
+
+% --- Slide A: Cau hinh trien khai hien tai ---
+\begin{frame}{Cấu hình triển khai thực tế \& Kiểm thử}
+    \begin{columns}[c]
+        \begin{column}{0.54\textwidth}
+            \small
+            \textbf{Môi trường \& Hạ tầng:}
+            \begin{itemize}
+                \item \textbf{Máy chủ:} MacBook Pro chip \textbf{Apple M5}, \textbf{16\,GB RAM} (Docker VM cấp 8\,GB, khả dụng $\approx 6,5\text{ GB}$ cho dữ liệu sandbox).
+                \item \textbf{Thành phần triển khai:} Docker Compose (\texttt{frontend}, \texttt{backend}, \texttt{sandbox}) kết hợp Supabase và Cloudflare Tunnel.
+                \item \textbf{Tên miền demo:} \texttt{https://app.queryx-demo.online}.
+            \end{itemize}
+        \end{column}
+        \begin{column}{0.44\textwidth}
+            \small
+            \textbf{Kết quả kiểm thử:}
+            \begin{block}{Độ ổn định hệ thống}
                 \begin{itemize}
-                    \item Mở rộng tập dữ liệu kiểm thử đa dạng hơn.
-                    \item Tối ưu tốc độ suy luận thời gian thực.
+                    \item \textbf{Kiểm thử hộp đen:} Đạt \textbf{100\%} (9/9 kịch bản).
+                    \item \textbf{Kiểm thử tự động:} Đạt \textbf{359/360} ca kiểm thử.
                 \end{itemize}
             \end{block}
         \end{column}
     \end{columns}
 \end{frame}
 
-% --- Slide cuối: Cảm ơn ---
-\begin{frame}[plain]
-    \centering
-    \vspace{1.5cm}
-    {\Huge\bfseries\color{HustRed} CẢM ƠN THẦY CÔ ĐÃ LẮNG NGHE!}
-    \vspace{0.8cm}
-    
-    {\large Rất mong nhận được ý kiến đóng góp của Hội đồng.}
-    \vspace{1.2cm}
-    
-    {\small\color{gray} Liên hệ: \texttt{hieu.lq235711@sis.hust.edu.vn}}
+% --- Slide B: Uoc tinh chiu tai ly thuyet ---
+\begin{frame}{Ước tính chịu tải đồng thời (Lý thuyết trên 16\,GB RAM)}
+    \small
+    \renewcommand{\arraystretch}{1.25}
+    \resizebox{\textwidth}{!}{%
+    \begin{tabular}{|l|c|c|l|}
+        \hline
+        \textbf{Kịch bản đề (5 bảng)} & \textbf{Dung lượng 1 DB} & \textbf{Số SV tối đa} & \textbf{Đánh giá} \\ \hline
+        Dữ liệu lớn ($10^6$ dòng/bảng) & $\approx 723\text{ MB}$ & 9 SV & Cần server $\ge 40\text{ GB}$ RAM cho 50 SV \\ \hline
+        Dữ liệu vừa ($10^5$ dòng/bảng) & $\approx 80\text{ MB}$ & \textbf{83 SV} & Đáp ứng trọn vẹn 1 lớp 50 SV \\ \hline
+        Dữ liệu chuẩn ($5.000$ dòng/bảng) & $\approx 11,6\text{ MB}$ & \textbf{$>500$ SV} & Nhẹ về RAM; giới hạn bởi CPU/mạng \\ \hline
+    \end{tabular}%
+    }
+    \vspace{0.3cm}
+    \begin{block}{Công thức ước tính}
+        \[
+            S_{\text{db}} \approx 8 + \dfrac{N_{\text{tables}} \times N_{\text{rows}} \times 150}{1024^2}\text{ (MB)}, \qquad
+            N_{\text{sv}} = \left\lfloor \dfrac{6.650}{S_{\text{db}}} \right\rfloor
+        \]
+    \end{block}
+\end{frame}
+
+% ===================================================
+\section{Kết luận \& Hướng phát triển}
+% ===================================================
+
+% --- Slide 20: Kết luận & Hướng phát triển ---
+\begin{frame}{Kết luận \& Hướng phát triển}
+    \begin{columns}[t]
+        \begin{column}{0.48\textwidth}
+            \begin{exampleblock}{Đã hoàn thiện}
+                \begin{itemize}
+                    \item Hệ thống \textbf{QueryX} (\textbf{27.000 LOC}: 9.998 Python, 17.002 TypeScript).
+                    \item Chấm tự động \texttt{SELECT} và ghi/DDL qua \texttt{OLD}--\texttt{NEW} trên sandbox + Iterative DFS câu tiên quyết.
+                    \item Sinh đề trắc nghiệm bằng Gemini từ slide PDF (hậu kiểm, giới hạn lượt).
+                \end{itemize}
+            \end{exampleblock}
+        \end{column}
+        \begin{column}{0.48\textwidth}
+            \begin{block}{Hướng phát triển}
+                \begin{itemize}
+                    \item Tối ưu chịu tải cho đề dữ liệu lớn và nhiều người dùng đồng thời.
+                    \item Tự làm mới DB sandbox khi sinh viên làm hỏng dữ liệu/cấu trúc hoặc gặp lỗi.
+                    \item Mở rộng đánh giá tối ưu truy vấn (\texttt{EXPLAIN ANALYZE}), đọc sơ đồ slide và đa DBMS.
+                \end{itemize}
+            \end{block}
+        \end{column}
+    \end{columns}
 \end{frame}
 
 \end{document}

@@ -1,14 +1,137 @@
 \documentclass[../DoAn.tex]{subfiles}
 \begin{document}
 
-Chương này có độ dài tối thiểu 5 trang, tối đa không giới hạn.\footnote{Trong trường hợp phần này dưới 5 trang thì sinh viên nên gộp vào phần kết luận, không tách ra một chương riêng rẽ nữa.} Sinh viên cần trình bày tất cả những nội dung đóng góp mà mình thấy tâm đắc nhất trong suốt quá trình làm ĐATN. Đó có thể là một loạt các vấn đề khó khăn mà sinh viên đã từng bước giải quyết được, là giải thuật cho một bài toán cụ thể, là giải pháp tổng quát cho một lớp bài toán, hoặc là mô hình/kiến trúc hữu hiệu nào đó được sinh viên thiết kế.
+Trong quá trình phân tích, thiết kế và xây dựng hệ thống hỗ trợ học tập và kiểm tra truy vấn SQL trực tuyến QueryX, bên cạnh việc hoàn thiện các chức năng quản lý đào tạo cơ bản, đồ án tập trung giải quyết hai bài toán kỹ thuật cốt lõi nhằm nâng cao tính thực tiễn và khả năng tự động hóa trong giảng dạy cơ sở dữ liệu. Cụ thể, Chương 5 trình bày chi tiết hai đóng góp chính bao gồm: (i) cơ chế thực thi cách ly trên môi trường sandbox, chấm điểm tự động toàn diện cho cả câu lệnh truy vấn dữ liệu lẫn câu lệnh biến đổi dữ liệu kết hợp quản lý đồ thị câu hỏi tiên quyết trong mục~\ref{section:5.1}; và (ii) quy trình sinh câu hỏi trắc nghiệm tự động từ tài liệu trình chiếu bài giảng PDF thông qua Google Gemini API có kiểm soát chất lượng đầu ra và điều tiết hạn mức sử dụng trong mục~\ref{section:5.2}.
 
-Chương này \textbf{là cơ sở quan trọng} để các thầy cô đánh giá sinh viên. Vì vậy, sinh viên cần phát huy tính sáng tạo, khả năng phân tích, phản biện, lập luận, tổng quát hóa vấn đề và tập trung viết cho thật tốt.
-Mỗi giải pháp hoặc đóng góp của sinh viên cần được trình bày trong một mục độc lập bao gồm ba mục con: (i) dẫn dắt/giới thiệu về bài toán/vấn đề, (ii) giải pháp, và (iii) kết quả đạt được (nếu có).
+\section{Cơ chế thực thi cách ly và chấm điểm câu lệnh SQL biến đổi dữ liệu kết hợp đồ thị câu hỏi tiên quyết}
+\label{section:5.1}
 
-Sinh viên lưu ý \textbf{không trình bày lặp lại nội dung}. Những nội dung đã trình bày chi tiết trong các chương trước không được trình bày lại trong chương này. Vì vậy, với nội dung hay, mang tính đóng góp/giải pháp, sinh viên chỉ nên tóm lược/mô tả sơ bộ trong các chương trước, đồng thời tạo tham chiếu chéo tới đề mục tương ứng trong Chương 5 này. Chi tiết thông tin về đóng góp/giải pháp được trình bày trong mục đó.
+\subsection{Đặt vấn đề}
+\label{subsection:5.1.1}
 
-Ví dụ, trong Chương 4, sinh viên có thiết kế được kiến trúc đáng lưu ý gì đó, là sự kết hợp của các kiến trúc MVC, MVP, SOA, v.v. Khi đó, sinh viên sẽ chỉ mô tả ngắn gọn kiến trúc đó ở Chương 4, rồi thêm các câu có dạng: ``Chi tiết về kiến trúc này sẽ được trình bày trong phần 5.1". 
+Trong đào tạo và đánh giá kỹ năng lập trình cơ sở dữ liệu quan hệ, việc kiểm tra không chỉ dừng lại ở khả năng viết câu lệnh đọc dữ liệu (\texttt{SELECT}) mà còn đòi hỏi đánh giá năng lực thao tác và biến đổi dữ liệu (\texttt{INSERT}, \texttt{UPDATE}, \texttt{DELETE}). Tuy nhiên, các nền tảng luyện tập SQL trực tuyến truyền thống thường chỉ hỗ trợ chấm điểm câu lệnh \texttt{SELECT} trên một cơ sở dữ liệu tĩnh dùng chung. Khi mở rộng sang bài toán chấm điểm các câu lệnh làm thay đổi trạng thái dữ liệu trong bối cảnh một kỳ thi trực tuyến có nhiều sinh viên tham gia đồng thời, hệ thống phải đối mặt với bốn thách thức kỹ thuật sau:
 
+\begin{itemize}
+    \item \textbf{Xung đột dữ liệu giữa các thí sinh:} Nếu nhiều sinh viên cùng thực thi các câu lệnh thêm, sửa, xóa trên một cơ sở dữ liệu dùng chung, dữ liệu của thí sinh này sẽ làm sai lệch kết quả truy vấn của thí sinh khác, phá vỡ tính độc lập và công bằng của bài thi.
+    \item \textbf{Hạn chế của phương pháp so sánh tập kết quả thuần túy:} Các câu lệnh \texttt{INSERT}, \texttt{UPDATE}, \texttt{DELETE} thông thường không trả về bảng dữ liệu kết quả như \texttt{SELECT} (ngoại trừ trường hợp sử dụng mệnh đề \texttt{RETURNING} của PostgreSQL). Do đó, việc chỉ so sánh đầu ra truy vấn không thể xác định được sinh viên đã cập nhật đúng bản ghi hay vô tình làm sai lệch dữ liệu ở các bảng liên quan.
+    \item \textbf{Tính phụ thuộc tuần tự giữa các câu hỏi trong một đề thi:} Trong kịch bản thực tế, một bài thực hành SQL thường được thiết kế theo mạch nghiệp vụ liên hoàn (ví dụ: câu hỏi sau yêu cầu cập nhật hoặc xóa chính bản ghi vừa được thêm ở câu hỏi trước). Nếu giảng viên chọn câu hỏi sau vào đề thi nhưng bỏ sót câu hỏi tiên quyết phía trước, sinh viên sẽ không có dữ liệu đầu vào hợp lệ để thực hiện bài làm.
+    \item \textbf{Chi phí thực thi lặp lại và nguy cơ biến động đề bài:} Nếu hệ thống chạy lại toàn bộ câu lệnh SQL tại thời điểm sinh viên bấm nộp bài, độ trễ xử lý sẽ tăng đột biến vào cuối giờ thi; đồng thời, nếu giảng viên chỉnh sửa điểm số hoặc nội dung câu hỏi trong ngân hàng khi phòng thi đã mở, kết quả của các lượt làm đang diễn ra có nguy cơ mất tính nhất quán.
+\end{itemize}
+
+\subsection{Giải pháp đề xuất}
+\label{subsection:5.1.2}
+
+Để giải quyết toàn diện các vấn đề nêu trên, nhóm đề xuất kiến trúc chấm điểm kết hợp giữa cô lập môi trường thực thi theo từng lượt làm bài, đối chiếu trạng thái cơ sở dữ liệu bằng hàm băm và mô hình hóa đồ thị câu hỏi tiên quyết.
+
+\subsubsection{Cô lập cơ sở dữ liệu theo lượt làm bài và đối chiếu trạng thái}
+
+Thay vì cho tất cả sinh viên dùng chung một cơ sở dữ liệu thực hành hoặc khôi phục lại dữ liệu sau từng câu lệnh đơn lẻ, hệ thống áp dụng chiến lược \textbf{cô lập ở cấp độ lượt làm bài (Attempt-level Isolation)} trên container PostgreSQL sandbox:
+
+\begin{enumerate}
+    \item \textbf{Khởi tạo bản sao độc lập cho mỗi lượt thi:} Ngay khi sinh viên bắt đầu một lượt làm bài mới (\texttt{PracticeAttempt}), dịch vụ \texttt{sandbox} tự động tạo riêng cho lượt làm đó một cơ sở dữ liệu độc lập từ khuôn mẫu cấu trúc (DDL) và dữ liệu gốc (seed) của đề thi. Toàn bộ quá trình chạy thử các câu lệnh từ đầu đến cuối lượt làm của sinh viên đều diễn ra trên bản sao riêng này. Nhờ vậy, các thay đổi dữ liệu của câu trước được giữ nguyên tự nhiên cho câu sau mà hoàn toàn không ảnh hưởng tới thí sinh khác hay cơ sở dữ liệu chính.
+    \item \textbf{Phân loại cơ chế chấm điểm theo bản chất câu lệnh:} Khi sinh viên thực thi câu lệnh SQL trên sandbox, hệ thống ghi nhận và đối chiếu kết quả theo ba trường hợp:
+    \begin{itemize}
+        \item \emph{Đối với câu lệnh truy vấn (\texttt{SELECT}):} Hệ thống chuẩn hóa kiểu dữ liệu và đối chiếu trực tiếp tập dòng kết quả trả về của sinh viên với kết quả chuẩn đã lưu của đề bài.
+        \item \emph{Đối với câu lệnh biến đổi dữ liệu (\texttt{INSERT}, \texttt{UPDATE}, \texttt{DELETE}):} Trước và sau khi thực thi câu lệnh, hệ thống trích xuất trạng thái toàn bộ các bảng dữ liệu trong bản sao sandbox (bao gồm số lượng bản ghi và mã băm nội dung từng bảng) để xác định chính xác tập bản ghi bị tác động, sau đó đối chiếu trạng thái sau thực thi với trạng thái chuẩn của đáp án.
+        \item \emph{Đối với câu lệnh biến đổi có mệnh đề \texttt{RETURNING}:} Hệ thống kết hợp đồng thời cả hai tiêu chí trên, yêu cầu bài làm của sinh viên vừa phải tạo ra trạng thái bảng cơ sở dữ liệu chính xác, vừa phải trả về đúng tập bản ghi của mệnh đề \texttt{RETURNING}.
+    \end{itemize}
+    \item \textbf{Tách biệt pha chạy thử và pha nộp bài kết hợp cố định đề thi:} Mỗi khi sinh viên bấm chạy thử một câu SQL, hệ thống lưu lại ngay kết quả thực thi và mã băm trạng thái của lần chạy đó. Đến lúc sinh viên bấm nộp bài, hệ thống chỉ lấy kết quả đã lưu ra đối chiếu với đáp án chuẩn để tính điểm mà không phải chạy lại câu lệnh SQL trên sandbox, giúp tránh quá tải máy chủ vào cuối giờ thi. Đồng thời, ngay tại thời điểm sinh viên bắt đầu vào phòng thi, hệ thống lưu giữ một bản sao cố định (snapshot) về nội dung câu hỏi, đáp án và thang điểm cho lượt làm đó, bảo đảm điểm số không bị xáo trộn nếu giảng viên chỉnh sửa ngân hàng câu hỏi gốc về sau.
+\end{enumerate}
+
+\subsubsection{Mô hình hóa đồ thị và giải thuật tìm bao đóng câu hỏi tiên quyết}
+
+Để bảo đảm các bài thi có mạch dữ liệu liên hoàn luôn đầy đủ điều kiện đầu vào, tập hợp các câu hỏi SQL trong cùng một cơ sở dữ liệu mẫu được biểu diễn thành một đồ thị có hướng $G = (V, E)$. Trong đó, mỗi đỉnh $v \in V$ tương ứng với một câu hỏi có chỉ số thứ tự $\text{order}(v) \in \mathbb{Z}^+$, và mỗi cạnh có hướng $(u, v) \in E$ biểu thị câu hỏi $u$ phụ thuộc trực tiếp vào câu hỏi tiên quyết $v$ (tức câu $v$ bắt buộc phải chạy trước câu $u$).
+
+Gọi $R \subseteq V$ là tập các câu hỏi khởi đầu mà giảng viên chủ động lựa chọn khi tạo đề thi. Hệ thống cần xác định tập đầy đủ $C(R) \subseteq V$ (gọi là \emph{bao đóng bắc cầu} của $R$) chứa các câu hỏi trong $R$ cùng toàn bộ các câu hỏi tiên quyết liên quan phía trước, thỏa mãn ba quy tắc:
+\begin{enumerate}
+    \item Tập kết quả $C(R)$ phải bao gồm đầy đủ các câu hỏi giảng viên đã chọn ($R \subseteq C(R)$).
+    \item Nếu một câu hỏi $u$ đã nằm trong $C(R)$ và $u$ phụ thuộc trực tiếp vào câu $v$ ($(u, v) \in E$), thì câu $v$ cũng phải được đưa vào $C(R)$.
+    \item Đồ thị phụ thuộc trên $C(R)$ không được phép chứa vòng lặp (chu trình) và mọi câu tiên quyết $v$ đều phải có số thứ tự đứng trước câu phụ thuộc $u$ ($\text{order}(v) < \text{order}(u)$).
+\end{enumerate}
+
+Nhằm tránh giới hạn độ sâu ngăn xếp đệ quy của trình thông dịch Python khi chuỗi câu hỏi kéo dài, hệ thống cài đặt giải thuật \textbf{duyệt theo chiều sâu không đệ quy (Iterative DFS)} sử dụng bốn cấu trúc dữ liệu phối hợp:
+
+\begin{itemize}
+    \item \textbf{Bảng ánh xạ đỉnh (\texttt{nodes}):} Từ điển ánh xạ định danh câu hỏi sang đối tượng thông tin chi tiết, giúp truy xuất thuộc tính và danh sách câu tiên quyết trực tiếp với độ phức tạp $O(1)$.
+    \item \textbf{Ngăn xếp trạng thái hai pha (\texttt{stack}):} Lưu trữ các cặp $(v, \text{leaving})$ với $\text{leaving} \in \{\text{False}, \text{True}\}$. Trạng thái $\text{False}$ đánh dấu thời điểm bắt đầu khám phá đỉnh $v$ để mở rộng sang các câu tiên quyết; trạng thái $\text{True}$ đánh dấu thời điểm toàn bộ nhánh tiên quyết phía trên $v$ đã được duyệt xong hoàn toàn.
+    \item \textbf{Tập đỉnh đang xét (\texttt{active}):} Lưu giữ các đỉnh đang nằm trên đường đi hiện tại của ngăn xếp (đã vào pha $\text{False}$ nhưng chưa thoát ở pha $\text{True}$). Nếu khi mở rộng từ đỉnh hiện tại gặp một câu tiên quyết đã thuộc \texttt{active}, giải thuật kết luận đồ thị tồn tại vòng lặp phụ thuộc và ngắt xử lý ngay lập tức.
+    \item \textbf{Tập đỉnh đã hoàn tất (\texttt{done}):} Lưu giữ các đỉnh đã kết thúc pha $\text{True}$. Khi gặp một đỉnh đã nằm trong \texttt{done}, giải thuật bỏ qua không duyệt lại, giúp triệt tiêu tính toán dư thừa tại các nút giao dùng chung trên đồ thị.
+\end{itemize}
+
+Sau khi quá trình duyệt kết thúc, tập đỉnh \texttt{done} được sắp xếp tăng dần theo khóa $(\text{order}(v), \text{id}(v))$. Nhờ điều kiện $\text{order}(v) < \text{order}(u)$, trình tự sắp xếp này bảo đảm mọi câu tiên quyết luôn được nạp và thực thi trước câu phụ thuộc khi dựng môi trường chấm bài.
+
+\subsection{Kết quả đạt được và Đánh giá}
+\label{subsection:5.1.3}
+
+\subsubsection{Ví dụ minh họa hoạt động của giải thuật tìm bao đóng tiên quyết}
+
+Xét cơ sở dữ liệu mẫu quản lý khách sạn (\texttt{hotel\_demo}) gồm $10$ câu hỏi được đánh số thứ tự từ $1$ đến $10$, trong đó các câu hỏi biến đổi dữ liệu có ràng buộc phụ thuộc nghiệp vụ như sau: Câu $2$ (\texttt{INSERT} hạng phòng VIP mới) là câu độc lập; Câu $3$ (\texttt{INSERT} phòng \texttt{P999} thuộc hạng VIP) phụ thuộc Câu $2$; Câu $5$ (\texttt{INSERT} khách hàng mới) là câu độc lập; Câu $6$ (\texttt{INSERT} đơn đặt phòng \texttt{P999} cho khách mới) phụ thuộc đồng thời vào Câu $3$ và Câu $5$; Câu $7$ (\texttt{UPDATE} tăng giá hạng phòng VIP) phụ thuộc Câu $2$; Câu $9$ (\texttt{UPDATE} xác nhận thanh toán đơn đặt phòng) phụ thuộc Câu $6$; và Câu $10$ (\texttt{DELETE} hủy phòng \texttt{P999}) phụ thuộc vào cả Câu $7$ lẫn Câu $9$. Các câu còn lại ($1, 4, 8$) không thuộc nhánh phụ thuộc của Câu $10$.
+
+Khi giảng viên chỉ chọn Câu $10$ vào đề thi ($R = \{10\}$), giải thuật Iterative DFS thực hiện duyệt đồ thị phụ thuộc theo trình tự:
+\begin{enumerate}
+    \item Bắt đầu từ đỉnh $10$, đưa $10$ vào \texttt{active} và mở rộng sang hai nhánh tiên quyết là $7$ và $9$.
+    \item Đi sâu theo nhánh trái $7 \rightarrow 2$: do đỉnh $2$ không có câu tiên quyết, giải thuật lần lượt chốt $2$ và $7$ vào tập \texttt{done} $= \{2, 7\}$, đồng thời rút khỏi \texttt{active}.
+    \item Chuyển sang nhánh phải $9 \rightarrow 6 \rightarrow 3 \rightarrow 2$: khi chạm tới đỉnh $2$, hệ thống phát hiện $2 \in \texttt{done}$ nên bỏ qua ngay mà không duyệt lặp lại nhánh này, sau đó chốt $3$ vào \texttt{done}.
+    \item Tiếp tục mở rộng nhánh còn lại của $6$ là đỉnh $5$, chốt $5$ vào \texttt{done}, rồi lần lượt quay lui để chốt $6$, $9$ và $10$ vào tập \texttt{done} $= \{2, 7, 3, 5, 6, 9, 10\}$.
+    \item Bước sắp xếp cuối cùng chuẩn hóa tập kết quả thành danh sách $C(R) = [2, 3, 5, 6, 7, 9, 10]$ và tự động nhắc giảng viên bổ sung đầy đủ $6$ câu tiên quyết còn thiếu trước khi lưu phòng thi.
+\end{enumerate}
+
+\subsubsection{Đánh giá ưu điểm và hạn chế}
+
+\begin{itemize}
+    \item \textbf{Độ phức tạp giải thuật:} Nhờ sử dụng tập đánh dấu \texttt{done} và bảng băm \texttt{nodes}, mỗi đỉnh và mỗi cạnh phụ thuộc chỉ được duyệt tối đa một lần, đạt độ phức tạp thời gian tuyến tính $O(|V| + |E|)$ và độ phức tạp không gian $O(|V|)$, đáp ứng tức thì cho ngân hàng đề lên tới hàng trăm câu hỏi.
+    \item \textbf{Tính toàn vẹn và công bằng:} Cơ chế cô lập sandbox theo từng lượt làm kết hợp đối chiếu mã băm trạng thái cho phép chấm điểm chính xác mọi loại câu lệnh SQL thông dụng trong chương trình học mà không xảy ra xung đột dữ liệu giữa các thí sinh.
+    \item \textbf{Hạn chế và hướng cải tiến:} Việc khởi tạo một bản sao cơ sở dữ liệu độc lập cho mỗi lượt thi tiêu tốn bộ nhớ RAM tuyến tính theo số lượng thí sinh đồng thời (như đã phân tích ở mục~\ref{subsection:4.5.3}). Trong giai đoạn phát triển tiếp theo, hệ thống có thể áp dụng kỹ thuật sao chép khi ghi (Copy-on-Write) ở tầng lưu trữ hoặc sử dụng cơ chế \texttt{SAVEPOINT} lồng nhau trong cùng một phiên giao dịch PostgreSQL đối với các cơ sở dữ liệu mẫu có dung lượng lớn nhằm tiết kiệm tài nguyên máy chủ.
+\end{itemize}
+
+\section{Quy trình sinh câu hỏi trắc nghiệm tự động từ bài giảng PDF bằng Google Gemini API}
+\label{section:5.2}
+
+\subsection{Đặt vấn đề}
+\label{subsection:5.2.1}
+
+Bên cạnh thực hành viết câu lệnh SQL, việc nắm vững kiến thức lý thuyết nền tảng (mô hình quan hệ, chuẩn hóa dữ liệu, đại số quan hệ, giao dịch và chỉ mục) đóng vai trò quyết định đối với sinh viên. Tuy nhiên, trong thực tế giảng dạy, quá trình biên soạn ngân hàng câu hỏi trắc nghiệm phủ kín nội dung từng chương slide đòi hỏi nhiều thời gian của giảng viên, dẫn đến số lượng câu hỏi ôn tập thường hạn chế và dễ lặp lại sau nhiều lần luyện tập.
+
+Việc ứng dụng mô hình ngôn ngữ lớn (LLM) như Google Gemini để tự động hóa khâu sinh câu hỏi từ tài liệu bài giảng mở ra hướng giải quyết hiệu quả, nhưng nếu tích hợp trực tiếp theo cách gọi API thông thường sẽ nảy sinh bốn vấn đề kỹ thuật lớn:
+
+\begin{itemize}
+    \item \textbf{Hiện tượng ảo giác thông tin (Hallucination):} Nếu chỉ đưa tên chương học cho mô hình tự sinh câu hỏi, LLM dễ tạo ra các câu hỏi vượt ngoài phạm vi giảng dạy hoặc không bám sát thuật ngữ trong giáo trình của môn học.
+    \item \textbf{Sai lệch định dạng dữ liệu đầu ra:} Các mô hình ngôn ngữ sinh văn bản tự do thường kèm theo lời dẫn, ký tự đánh dấu Markdown hoặc thiếu phương án lựa chọn, gây lỗi phân tích cú pháp (parse error) khi lưu vào cơ sở dữ liệu và hiển thị lên giao diện trắc nghiệm.
+    \item \textbf{Phụ thuộc chặt vào một nhà cung cấp AI:} Nếu gắn cứng mã gọi API của một phiên bản mô hình cụ thể vào thẳng tầng xử lý nghiệp vụ, hệ thống sẽ khó nâng cấp hoặc chuyển đổi sang mô hình khác khi nhà cung cấp thay đổi giao diện lập trình.
+    \item \textbf{Rủi ro lạm dụng và phát sinh chi phí API:} Việc cho phép sinh viên tự khởi tạo đề ôn tập bằng AI theo nhu cầu nếu không có cơ chế kiểm soát hạn mức sẽ dẫn đến tình trạng gửi yêu cầu liên tục, gây cạn kiệt hạn mức dịch vụ và quá tải máy chủ.
+\end{itemize}
+
+\subsection{Giải pháp đề xuất}
+\label{subsection:5.2.2}
+
+Để khắc phục các thách thức trên, nhóm thiết kế một đường ống xử lý khép kín từ khâu trích xuất học liệu gốc đến khâu hậu kiểm dữ liệu và điều tiết hạn mức tự động, thể hiện qua ba thành phần kỹ thuật chính:
+
+\subsubsection{Kiến trúc tách lớp theo giao diện trừu tượng (\texttt{QuestionGenerator})}
+
+Áp dụng nguyên lý đảo ngược phụ thuộc (Dependency Inversion), tầng nghiệp vụ điều phối tạo đề (\texttt{AiQuizService}) không làm việc trực tiếp với thư viện gọi mạng của Google Gemini mà thông qua giao diện trừu tượng \texttt{Question\allowbreak Generator}. Lớp cài đặt cụ thể \texttt{GeminiQuestion\allowbreak Generator} đảm nhận việc đóng gói câu lệnh nhắc (prompt), gửi yêu cầu HTTP bất đồng bộ tới Gemini API và chuyển đổi phản hồi về cấu trúc dữ liệu chuẩn của hệ thống. Thiết kế này cho phép thay thế hoặc bổ sung các bộ sinh câu hỏi mới trong tương lai mà không làm thay đổi bất kỳ dòng mã nào ở tầng nghiệp vụ hay tầng lưu trữ.
+
+\subsubsection{Đường ống trích xuất ngữ cảnh PDF và chuẩn hóa đầu ra có hậu kiểm}
+
+Quy trình tạo câu hỏi được ràng buộc chặt chẽ theo bốn bước tuần tự:
+
+\begin{enumerate}
+    \item \textbf{Trích xuất ngữ cảnh trực tiếp từ tài liệu trình chiếu:} Thành phần \texttt{SlideText\allowbreak Reader} kết nối tới liên kết tệp slide PDF của chương học, trích xuất toàn bộ nội dung văn bản thuần túy trên từng trang chiếu và loại bỏ các ký tự điều khiển nhiễu. Văn bản này được truyền làm ngữ cảnh đầu vào bắt buộc kèm theo chỉ thị yêu cầu mô hình chỉ được phép xây dựng câu hỏi dựa trên kiến thức có trong tài liệu cung cấp.
+    \item \textbf{Ép cấu trúc đầu ra chuẩn JSON:} Thay vì nhận văn bản tự do, yêu cầu gửi tới Google Gemini API thiết lập chế độ phản hồi có cấu trúc (Structured JSON Output), quy định rõ lược đồ gồm mảng các đối tượng câu hỏi, mỗi đối tượng chứa nội dung câu hỏi, danh sách đúng bốn phương án lựa chọn, chỉ số đáp án đúng và lời giải thích ngắn gọn.
+    \item \textbf{Bộ lọc hậu kiểm tính hợp lệ (Post-validation):} Trước khi ghi nhận vào cơ sở dữ liệu, danh sách câu hỏi từ mô hình phải đi qua lớp kiểm tra quy tắc: loại bỏ các câu có nội dung rỗng, kiểm tra số lượng phương án phải bằng $4$, các phương án không được trùng lặp nội dung, và chỉ số đáp án đúng phải nằm trong miền giá trị hợp lệ $\{0, 1, 2, 3\}$.
+    \item \textbf{Phân tách nguồn gốc học liệu:} Các câu hỏi vượt qua bước hậu kiểm được lưu vào bảng \texttt{theory\_questions} với nhãn phân loại \texttt{source = AI}, tách biệt hoàn toàn với các câu hỏi do giảng viên biên soạn thủ công (\texttt{source = BANK}) nhằm phục vụ công tác thống kê và kiểm soát chất lượng học liệu.
+\end{enumerate}
+
+\subsubsection{Cơ chế điều tiết hạn mức sử dụng tự động theo ngày}
+
+Để cân bằng giữa trải nghiệm tự học của sinh viên và chi phí vận hành dịch vụ AI, mỗi tài khoản sinh viên được cấp một quỹ lượt tạo đề tối đa trong ngày (quản lý qua \texttt{AiQuota\allowbreak Repository}). Quá trình kiểm tra và trừ lượt được đặt trong cùng một giao dịch cơ sở dữ liệu với thao tác lưu phiên ôn tập (\texttt{SessionRevision}): hệ thống chỉ trừ một lượt khi quá trình sinh câu hỏi và hậu kiểm thành công hoàn toàn, bảo đảm sinh viên không bị mất lượt oan nếu dịch vụ AI gặp sự cố mạng tạm thời. Hằng ngày vào thời điểm cố định, tác vụ lập lịch \texttt{pg\_cron} tích hợp trực tiếp trên PostgreSQL tự động đặt lại bộ đếm hạn mức cho toàn bộ người dùng mà không cần duy trì tiến trình nền phụ trợ ở phía máy chủ ứng dụng.
+
+\subsection{Kết quả đạt được và Đánh giá}
+\label{subsection:5.2.3}
+
+\begin{itemize}
+    \item \textbf{Tính bám sát nội dung và độ ổn định giao diện:} Qua kiểm thử thực tế trên các chương bài giảng SQL dạng PDF (ca kiểm thử \textbf{LT03}), đường ống trích xuất và sinh đề tạo ra bộ $5$ câu hỏi trắc nghiệm bám sát đúng các khái niệm và cú pháp trình bày trong slide, đồng thời $100\%$ câu hỏi sau hậu kiểm đều tuân thủ đúng định dạng hiển thị của màn hình ôn tập.
+    \item \textbf{Tối ưu vận hành và kiểm soát tài nguyên:} Việc kết hợp giao dịch trừ lượt an toàn cùng tác vụ \texttt{pg\_cron} ngay trong tầng cơ sở dữ liệu giúp ngăn chặn triệt để tình trạng gửi yêu cầu lặp liên tục, giữ cho kiến trúc máy chủ ứng dụng gọn nhẹ và không trạng thái (stateless).
+    \item \textbf{Hạn chế và hướng cải tiến:} Hiện tại thành phần \texttt{SlideText\allowbreak Reader} mới khai thác lớp văn bản thuần túy trong tệp PDF nên chưa đọc được nội dung nằm bên trong các hình ảnh sơ đồ (như biểu đồ ERD hoặc bảng minh họa dạng ảnh chụp trong slide). Trong tương lai, quy trình này có thể nâng cấp bằng cách truyền trực tiếp các trang slide dưới dạng dữ liệu đa phương thức (Multimodal input) cho mô hình Gemini để sinh câu hỏi cả từ biểu đồ và sơ đồ thiết kế cơ sở dữ liệu.
+\end{itemize}
 
 \end{document}

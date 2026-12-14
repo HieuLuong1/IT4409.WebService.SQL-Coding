@@ -6,12 +6,12 @@
 \end{center}
 \vspace{1cm}
 
-Sinh viên viết tóm tắt ĐATN của mình trong mục này, với 200 đến 350 từ. Theo trình tự, các nội dung tóm tắt cần có: (i) Giới thiệu vấn đề (tại sao có vấn đề đó, hiện tại được giải quyết chưa, có những hướng tiếp cận nào, các hướng này giải quyết như thế nào, hạn chế là gì), (ii) Hướng tiếp cận sinh viên lựa chọn là gì, vì sao chọn hướng đó, (iii) Tổng quan giải pháp của sinh viên theo hướng tiếp cận đã chọn, và (iv) Đóng góp chính của ĐATN là gì, kết quả đạt được sau cùng là gì. Sinh viên cần viết thành đoạn văn, không được viết ý hoặc gạch đầu dòng.
+Trong giảng dạy và đánh giá học phần cơ sở dữ liệu tại bậc đại học, việc chấm bài thực hành truy vấn SQL thủ công tốn nhiều thời gian và khó kiểm soát tính đồng nhất khi quy mô lớp học lớn. Các nền tảng luyện tập SQL trực tuyến hiện nay chủ yếu phục vụ mục đích tự học cá nhân với các câu lệnh truy vấn đọc dữ liệu (\texttt{SELECT}) độc lập trên cơ sở dữ liệu tĩnh dùng chung, chưa đáp ứng được nhu cầu tổ chức phòng thi có giám sát, đánh giá các thao tác biến đổi dữ liệu (\texttt{INSERT}, \texttt{UPDATE}, \texttt{DELETE}) cũng như quản lý học liệu lý thuyết theo chương trình đào tạo. Để khắc phục những hạn chế đó, đồ án lựa chọn hướng tiếp cận xây dựng một hệ thống web học tập và kiểm tra trực tuyến khép kín theo kiến trúc phân tầng khách -- chủ, kết hợp cơ chế cô lập môi trường thực thi ở tầng cơ sở dữ liệu nhằm bảo đảm tính công bằng và an toàn tuyệt đối giữa các thí sinh. Trên cơ sở đó, hệ thống \textbf{QueryX} được phát triển với phần giao diện xây dựng bằng React, TypeScript và phần máy chủ ứng dụng viết bằng FastAPI (Python), lưu trữ dữ liệu chính trên Supabase PostgreSQL đồng thời vận hành các bản sao cơ sở dữ liệu độc lập trong container PostgreSQL sandbox cho từng lượt làm bài. Hai đóng góp kỹ thuật nổi bật của đồ án bao gồm: cơ chế chấm điểm tự động toàn diện cho cả câu lệnh truy vấn lẫn câu lệnh biến đổi dữ liệu thông qua đối chiếu mã băm trạng thái kết hợp giải thuật duyệt theo chiều sâu không đệ quy (Iterative DFS) để quản lý đồ thị câu hỏi tiên quyết; và quy trình sinh câu hỏi trắc nghiệm tự động từ tài liệu trình chiếu PDF bằng Google Gemini API có kiểm soát định dạng đầu ra và điều tiết hạn mức hằng ngày. Sản phẩm hoàn thiện với quy mô $27.000$ dòng mã nguồn, đạt tỷ lệ vượt qua $100\%$ trên các kịch bản kiểm thử nghiệp vụ trọng tâm và đã triển khai vận hành thử nghiệm ổn định qua giao thức HTTPS.
 
 \vspace{0.8cm}
 \begin{flushright}
     \begin{tabular}{c}
-        \textbf{Sinh viên thực hiện} \\[1.8cm]
+        \textbf{Thay mặt Nhóm 22} \\[1.8cm]
         \textit{(Ký và ghi rõ họ tên)} \\
         \textbf{Lương Quý Hiếu}
     \end{tabular}
