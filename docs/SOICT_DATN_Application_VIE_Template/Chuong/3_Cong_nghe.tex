@@ -77,7 +77,7 @@ PostgreSQL là hệ quản trị CSDL quan hệ mã nguồn mở. Đây cũng l�
 \label{subsection:3.3.1}
 Mỗi lượt làm cần một CSDL riêng (YC1). PostgreSQL hỗ trợ yêu cầu này bằng lệnh \texttt{CREATE DATABASE}. Lệnh này tạo CSDL mới bằng cách sao chép một CSDL mẫu \cite{postgres_template}. Hệ thống tạo bản sao khi sinh viên bắt đầu làm bài và xóa bản sao khi lượt làm kết thúc. Trong lúc sao chép PostgreSQL không cho phép phiên khác kết nối tới CSDL nguồn. Hệ thống dùng khóa tư vấn \cite{postgres_locking} để các thao tác trên cùng một CSDL chạy tuần tự.
 
-PostgreSQL cho phép hoàn tác lệnh định nghĩa dữ liệu như \texttt{CREATE TABLE} trong giao dịch. MySQL không có khả năng này vì tự động xác nhận giao dịch khi gặp các lệnh trên \cite{postgres_ddl}. Nhờ đặc điểm đó cơ chế giao dịch ở mục~\ref{subsection:3.1.2} áp dụng được cho cả câu hỏi tạo hoặc sửa cấu trúc bảng (YC2).
+%PostgreSQL cho phép hoàn tác lệnh định nghĩa dữ liệu như \texttt{CREATE TABLE} trong giao dịch. MySQL không có khả năng này vì tự động xác nhận giao dịch khi gặp các lệnh trên \cite{postgres_ddl}. Nhờ đặc điểm đó cơ chế giao dịch ở mục~\ref{subsection:3.1.2} áp dụng được cho cả câu hỏi tạo hoặc sửa cấu trúc bảng (YC2).
 
 Mỗi CSDL sandbox gắn với một vai trò riêng không có quyền quản trị. Vai trò này chỉ được mở một kết nối. Mỗi câu lệnh được chạy tối đa 3 giây theo mặc định. Ứng dụng hủy một lần chạy sau 8 giây. Kết quả trả về bị giới hạn ở 100.000 dòng hoặc 32 MB. Số thao tác sandbox chạy đồng thời mặc định là hai. Các giới hạn này ngăn một truy vấn kém hiệu quả chiếm tài nguyên của cả phòng thi.
 

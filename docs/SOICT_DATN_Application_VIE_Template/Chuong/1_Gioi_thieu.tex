@@ -1,56 +1,46 @@
 \documentclass[../DoAn.tex]{subfiles}
 \begin{document}
 
-Lưu ý: \textbf{Trước khi viết ĐATN, sinh viên cần đọc kỹ hướng dẫn và quy định chi tiết} về cách viết ĐATN trong Phụ lục A. Sinh viên tuân theo mẫu tài liệu này để viết báo cáo đồ án tốt nghiệp, vì tài liệu này đã được căn chỉnh, chỉnh sửa theo đúng chuẩn báo cáo kỹ thuật đồ án tốt nghiệp (ISO 7144:1986). Sinh viên viết trực tiếp vào file này, chỉ chỉnh sửa nội dung, và không viết trên file mới.
-
-\textbf{Khi đóng quyển ĐATN}, sinh viên cần lưu ý tuân thủ hướng dẫn ở phụ lục A.9
-
-\textbf{SV cần đặc biệt lưu ý cách hành văn}. Mỗi đoạn văn không được quá dài và cần có ý tứ rõ ràng, bao gồm duy nhất một ý chính và các ý phân tích bổ trợ để làm rõ hơn ý chính. Các câu văn trong đoạn phải đầy đủ chủ ngữ vị ngữ, cùng hướng đến chủ đề chung. Câu sau phải liên kết với câu trước, đoạn sau liên kết với đoạn trước. Trong văn phong khoa học, sinh viên không được dùng từ trong văn nói, không dùng các từ phóng đại, thái quá, các từ thiếu khách quan, thiên về cảm xúc, về quan điểm cá nhân như “tuyệt vời”, “cực hay”, “cực kỳ hữu ích”, v.v. Các câu văn cần được tối ưu hóa, đảm bảo rất khó để thể thêm hoặc bớt đi được dù chỉ một từ. Cách diễn đạt cần ngắn gọn, súc tích, không dài dòng.
-
-Mẫu ĐATN này được thiết kế phù hợp nhất với đa số các đề tài xây dựng phần mềm ứng dụng. Với các dạng đề tài khác (giải pháp, nghiên cứu, phần mềm đặc thù, v.v.), sinh viên dựa trên cấu trúc và hướng dẫn của báo cáo này để đề xuất và trao đổi với giáo viên hướng dẫn để thiết kế khung báo cáo đồ án cho phù hợp. Sinh viên lưu ý \textbf{trong mọi trường hợp, SV luôn phải sử dụng định dạng báo cáo này, và phải đọc kỹ toàn bộ các hướng dẫn từ đầu tới cuối.} Các hướng dẫn không chỉ áp dụng riêng cho đề tài ứng dụng, mà còn phù hợp với các dạng đề tài khác. Ngoài ra, trong mẫu ĐATN này đã được tích hợp một số hướng dẫn dành riêng cho đề tài nghiên cứu.
-
-Chương 1 có độ dài từ 3 đến 6 trang với các nội dung sau đây
+Chương 1 tập trung trình bày về bối cảnh thực tiễn, lý do hình thành đề tài và các nội dung định hướng chính của hệ thống QueryX. Cụ thể, chương này lần lượt giải quyết bốn nội dung trọng tâm bao gồm: (i) đặt vấn đề từ nhu cầu giảng dạy, ôn tập và thực hành ngôn ngữ truy vấn có cấu trúc trong mục~\ref{section:1.1}, (ii) xác định mục tiêu và phạm vi đề tài dựa trên việc đánh giá các nền tảng hiện có trong mục~\ref{section:1.2}, (iii) đề xuất định hướng giải pháp kỹ thuật cùng các đóng góp chính của hệ thống trong mục~\ref{section:1.3}, và (iv) tóm tắt bố cục các chương còn lại của báo cáo trong mục~\ref{section:1.4}.
 
 \section{Đặt vấn đề}
 \label{section:1.1}
-Khi đặt vấn đề, sinh viên cần làm nổi bật mức độ cấp thiết, tầm quan trọng và/hoặc quy mô của bài toán của mình.
+Ngôn ngữ truy vấn có cấu trúc (SQL) giữ vai trò nền tảng trong hầu hết các hệ thống quản trị cơ sở dữ liệu quan hệ hiện đại. Trong chương trình đào tạo ngành Công nghệ thông tin, học phần Cơ sở dữ liệu đòi hỏi sinh viên không chỉ nắm vững lý thuyết về mô hình quan hệ mà còn phải thành thạo kỹ năng viết câu lệnh truy vấn, thao tác và định nghĩa dữ liệu. Tuy nhiên, quá trình học tập và đánh giá thực hành SQL trong quy mô lớp học lớn thường phát sinh nhiều bất cập về tính đồng bộ môi trường và khối lượng công việc chấm chữa thủ công.
 
-Gợi ý cách trình bày cho sinh viên: Xuất phát từ tình hình thực tế gì, dẫn đến vấn đề hoặc bài toán gì. Vấn đề hoặc bài toán đó, nếu được giải quyết, đem lại lợi ích gì, cho những ai, còn có thể được áp dụng vào các lĩnh vực khác nữa không. Sinh viên cần lưu ý phần này chỉ trình bày vấn đề, tuyệt đối không trình bày giải pháp.
+Ở góc độ người học, việc tự cài đặt và cấu hình hệ quản trị cơ sở dữ liệu cục bộ trên nhiều hệ điều hành khác nhau dễ gây trở ngại cho sinh viên ở giai đoạn đầu tiếp cận. Bên cạnh đó, tài liệu lý thuyết thường phân tán dưới dạng tệp trình chiếu tĩnh, thiếu các bài luyện tập tương tác ngay sau từng chương để sinh viên tự kiểm tra mức độ hiểu bài. Khi thực hành viết truy vấn, sinh viên cũng gặp khó khăn trong việc tự đối chiếu kết quả với các trường hợp dữ liệu biên nếu không có bộ dữ liệu kiểm thử chuẩn hóa.
+
+Ở góc độ giảng viên, việc tổ chức kiểm tra thực hành SQL cho hàng trăm sinh viên đặt ra yêu cầu cao về tính công bằng, khả năng cô lập dữ liệu và chống gian lận. Nếu dùng chung một cơ sở dữ liệu cho nhiều sinh viên, các câu lệnh làm thay đổi dữ liệu hoặc cấu trúc bảng sẽ gây xung đột lẫn nhau. Đồng thời, việc chấm điểm thủ công từng câu lệnh mất nhiều thời gian do cùng một yêu cầu truy vấn có thể được giải bằng nhiều cách viết SQL khác nhau nhưng vẫn trả về cùng một tập kết quả đúng. Những vấn đề thực tiễn này đặt ra nhu cầu cấp thiết về một nền tảng trực tuyến thống nhất hỗ trợ cả việc ôn tập lý thuyết lẫn thực hành và chấm điểm SQL tự động.
 
 \section{Mục tiêu và phạm vi đề tài}
 \label{section:1.2}
-Sinh viên trước tiên cần trình bày tổng quan các kết quả của các nghiên cứu hiện nay cho bài toán giới thiệu ở phần \ref{section:1.1} (đối với đề tài nghiên cứu), hoặc về các sản phẩm hiện tại/về nhu cầu của người dùng (đối với đề tài ứng dụng). Tiếp đến, sinh viên tiến hành so sánh và đánh giá tổng quan các sản phẩm/nghiên cứu này.
+Hiện nay, nhiều nền tảng trực tuyến đã hỗ trợ người dùng học và luyện tập SQL như LeetCode, HackerRank hay SQLZoo. Các hệ thống này cung cấp kho bài tập phong phú kèm trình soạn thảo trực tiếp trên trình duyệt và cơ chế chấm tự động dựa trên kết quả truy vấn. Tuy nhiên, các nền tảng thương mại kể trên chủ yếu phục vụ mục đích luyện giải thuật cá nhân, thiếu tính năng quản lý phòng thi theo lớp học phần, không hỗ trợ lưu trữ bài giảng gắn với lộ trình môn học đại học và hạn chế khả năng kiểm tra các câu lệnh định nghĩa hoặc cập nhật dữ liệu trong môi trường cô lập cho từng lượt làm bài.
 
-Dựa trên các phân tích và đánh giá ở trên, sinh viên khái quát lại các hạn chế hiện tại đang gặp phải. Trên cơ sở đó, sinh viên sẽ hướng tới giải quyết vấn đề cụ thể gì, khắc phục hạn chế gì, phát triển phần mềm \textbf{có các chức năng chính gì}, tạo nên đột phá gì, v.v.
-
-Trong phần này, sinh viên lưu ý chỉ trình bày tổng quan, không đi vào chi tiết của vấn đề hoặc giải pháp. Nội dung chi tiết sẽ được trình bày trong các chương tiếp theo, đặc biệt là trong Chương 5.
+Từ việc phân tích các hạn chế trên, đề tài đặt mục tiêu xây dựng hệ thống web \textbf{QueryX} phục vụ đồng thời hai nhu cầu cốt lõi là ôn tập lý thuyết cơ sở dữ liệu và thực hành lập trình SQL theo mô hình lớp học. Trong phạm vi của bài tập lớn, hệ thống tập trung phát triển các nhóm chức năng chính sau: (i) quản lý tài khoản, phân quyền người dùng theo ba vai trò sinh viên, giảng viên và quản trị viên; (ii) lưu trữ, hiển thị tài liệu bài giảng theo từng chương và hỗ trợ sinh đề trắc nghiệm ôn tập tự động dựa trên nội dung bài giảng; (iii) tổ chức phòng thực hành và kiểm tra SQL với môi trường cơ sở dữ liệu cách ly cho từng lượt làm bài, hỗ trợ chấm điểm tự động cả câu lệnh truy vấn lẫn câu lệnh làm thay đổi dữ liệu và cấu trúc bảng; và (iv) giám sát tiến độ phòng thi theo thời gian thực cùng cơ chế lưu vết đối chiếu tính toàn vẹn của tổng điểm sau khi kết thúc lượt thi.
 
 \section{Định hướng giải pháp}
 \label{section:1.3}
-Từ việc xác định rõ nhiệm vụ cần giải quyết ở phần \ref{section:1.2}, sinh viên đề xuất định hướng giải pháp của mình theo trình tự sau: (i) Sinh viên trước tiên trình bày sẽ giải quyết vấn đề theo định hướng, phương pháp, thuật toán, kỹ thuật, hay công nghệ nào; Tiếp theo, (ii) sinh viên mô tả ngắn gọn giải pháp của mình là gì (khi đi theo định hướng/phương pháp nêu trên); và sau cùng, (iii) sinh viên trình bày đóng góp chính của đồ án là gì, kết quả đạt được là gì.
+Để giải quyết các mục tiêu đã xác định ở mục~\ref{section:1.2}, nhóm lựa chọn định hướng xây dựng QueryX theo kiến trúc ứng dụng web tách biệt giữa giao diện người dùng và máy chủ cung cấp dịch vụ API. Phía máy chủ được phát triển trên nền tảng Python với framework FastAPI nhằm tận dụng khả năng xử lý bất đồng bộ, tích hợp giao thức WebSocket thời gian thực và kết nối thuận tiện với các dịch vụ trí tuệ nhân tạo. Phía giao diện được xây dựng bằng ReactJS kết hợp TypeScript và thư viện Ant Design để tổ chức màn hình làm bài nhiều vùng tương tác đồng bộ. Về hạ tầng dữ liệu và thực thi, hệ thống tách riêng cơ sở dữ liệu quản lý nghiệp vụ trên Supabase khỏi cụm cơ sở dữ liệu thực hành PostgreSQL 17 vận hành trong môi trường container Docker, đồng thời tích hợp Google Gemini API để sinh câu hỏi trắc nghiệm từ slide bài giảng và mạng thử nghiệm Ethereum Sepolia để lưu mã băm đối chiếu điểm thi.
 
-Sinh viên lưu ý không giải thích hoặc phân tích chi tiết công nghệ/thuật toán trong phần này. Sinh viên chỉ cần nêu tên định hướng công nghệ/thuật toán, mô tả ngắn gọn trong một đến hai câu và giải thích nhanh lý do lựa chọn.
+Dựa trên định hướng công nghệ trên, giải pháp của đề tài hoạt động theo cơ chế cô lập tài nguyên và xác thực kết quả nhiều lớp. Mỗi khi sinh viên bắt đầu một lượt làm bài, máy chủ khởi tạo một bản sao cơ sở dữ liệu PostgreSQL riêng kèm vai trò truy cập bị giới hạn tài nguyên và thời gian thực thi. Mọi thao tác chạy thử câu lệnh SQL của sinh viên đều được thực thi trong giao dịch nguyên tố, đối chiếu mã băm trạng thái bảng kết quả cùng cấu trúc dữ liệu với đáp án chuẩn và cấp biên nhận điện tử có chữ ký để ngăn chặn việc giả mạo kết quả khi nộp bài. Song song đó, trạng thái trực tuyến và tiến độ nộp bài của sinh viên được truyền tức thời tới màn hình giám sát của giảng viên qua kết nối WebSocket.
 
-\section{Bố cục đồ án}
+Đóng góp chính của bài là hoàn thiện một nền tảng học tập và kiểm tra SQL khép kín, đáp ứng trọn vẹn quy trình từ ôn tập lý thuyết đến thực hành và đánh giá tự động cho quá trình học tập môn Cơ sở dữ liệu. 
+
+Hệ thống giải quyết triệt để bài toán xung đột dữ liệu khi nhiều sinh viên cùng thực thi các câu lệnh thay đổi bảng, giảm tải công tác chấm bài thủ công cho giảng viên, đồng thời nâng cao tính minh bạch của kết quả thi thông qua cơ chế lưu trữ mã băm đối chiếu độc lập bên ngoài cơ sở dữ liệu quản lý.
+
+\section{Bố cục báo cáo}
 \label{section:1.4}
-Phần còn lại của báo cáo đồ án tốt nghiệp này được tổ chức như sau. 
+Phần còn lại của báo cáo này được tổ chức thành năm chương tiếp theo nhằm trình bày chi tiết quá trình khảo sát, thiết kế, cài đặt và đánh giá hệ thống QueryX.
 
-Chương 2 trình bày về v.v. 
+Chương 2 trình bày kết quả khảo sát hiện trạng và phân tích yêu cầu chi tiết của hệ thống. Chương này xác định rõ các tác nhân tham gia, đặc tả các yêu cầu chức năng và phi chức năng từ YC1 đến YC8, đồng thời xây dựng biểu đồ ca sử dụng tổng quát làm cơ sở cho giai đoạn thiết kế.
 
-Trong Chương 3, em/tôi giới thiệu về v.v.
+Chương 3 giới thiệu nền tảng lý thuyết và các công nghệ được lựa chọn để hiện thực hóa hệ thống. Nội dung chương phân tích mô hình quan hệ, cơ chế giao dịch ACID, kiến trúc REST, công nghệ máy chủ FastAPI, cơ chế cô lập cơ sở dữ liệu trên PostgreSQL và Docker, công nghệ giao diện ReactJS cùng việc tích hợp Google Gemini API, WebSocket và mạng thử nghiệm Ethereum Sepolia.
 
-\textbf{Chú ý:} Sinh viên cần viết mô tả thành đoạn văn đầy đủ về nội dung chương. Tuyệt đối không viết ý hay gạch đầu dòng. Chương 1 không cần mô tả trong phần này. 
+Chương 4 đi sâu vào phân tích thiết kế kiến trúc hệ thống, thiết kế cơ sở dữ liệu quan hệ, đặc tả giao diện lập trình ứng dụng (API) và triển khai các phân hệ chức năng chính. Bên cạnh đó, chương này trình bày kịch bản kiểm thử và đánh giá hiệu năng vận hành thực tế của hệ thống.
 
-Ví dụ tham khảo mô tả chương trong phần bố cục đồ án tốt nghiệp: Chương *** trình bày đóng góp chính của đồ án, đó là một nền tảng ABC cho phép khai phá và tích hợp nhiều nguồn dữ liệu, trong đó mỗi nguồn dữ liệu lại có định dạng đặc thù riêng. Nền tảng ABC được phát triển dựa trên khái niệm DEF, là các module ngữ nghĩa trợ giúp người dùng tìm kiếm, tích hợp và hiển thị trực quan dữ liệu theo mô hình cộng tác và mô hình phân tán.
+Chương 5 tổng hợp các giải pháp kỹ thuật trọng tâm và những đóng góp nổi bật của nhóm trong quá trình phát triển QueryX, tập trung vào bộ máy chấm tự động câu lệnh SQL thay đổi trạng thái cơ sở dữ liệu, cơ chế bảo toàn tính toàn vẹn điểm thi và quy trình sinh đề ôn tập tự động từ tài liệu bài giảng.
 
-\textbf{Chú ý:} Trong phần nội dung chính, mỗi chương của đồ án nên có phần Tổng quan và Kết chương. Hai phần này đều có định dạng văn bản “Normal”, sinh viên không cần tạo định dạng riêng, ví dụ như không in đậm/in nghiêng, không đóng khung, v.v. 
+Chương 6 tổng kết các kết quả đã đạt được so với mục tiêu đề ra ban đầu, chỉ ra những hạn chế còn tồn tại của hệ thống trong quá trình thử nghiệm và đề xuất các hướng phát triển mở rộng trong tương lai.
 
-Trong phần Tổng quan của chương N, sinh viên nên có sự liên kết với chương N-1 rồi trình bày sơ qua lý do có mặt của chương N và sự cần thiết của chương này trong đồ án. Sau đó giới thiệu những vấn đề sẽ trình bày trong chương này là gì, trong các đề mục lớn nào.
-
-Ví dụ về phần Tổng quan: Chương 3 đã thảo luận về nguồn gốc ra đời, cơ sở lý thuyết và các nhiệm vụ chính của bài toán tích hợp dữ liệu. Chương 4 này sẽ trình bày chi tiết các công cụ tích hợp dữ liệu theo hướng tiếp cận “mashup”. Với mục đích và phạm vi của đề tài, sáu nhóm công cụ tích hợp dữ liệu chính được trình bày bao gồm: (i) nhóm công cụ ABC trong phần 4.1, (ii) nhóm công cụ DEF trong phần 4.2, nhóm công cụ GHK trong phần 4.3, v.v.
-
-Trong phần Kết chương, sinh viên đưa ra một số kết luận quan trọng của chương. Những vấn đề mở ra trong Tổng quan cần được tóm tắt lại nội dung và cách giải quyết/thực hiện như thế nào. Sinh viên lưu ý không viết Kết chương giống hệt Tổng quan. Sau khi đọc phần Kết chương, người đọc sẽ nắm được sơ bộ nội dung và giải pháp cho các vấn đề đã trình bày trong chương. Trong Kết chương, Sinh viên nên có thêm câu liên kết tới chương tiếp theo.
-
-Ví dụ về phần Kết chương: Chương này đã phân tích chi tiết sáu nhóm công cụ tích hợp dữ liệu. Nhóm công cụ ABC và DEF thích hợp với những bài toán tích hợp dữ liệu phạm vi nhỏ. Trong khi đó, nhóm công cụ GHK lại chứng tỏ thế mạnh của mình với những bài toán cần độ chính xác cao, v.v. Từ kết quả nghiên cứu và phân tích về sáu nhóm công cụ tích hợp dữ liệu này, tôi đã thực hiện phát triển phần mềm tự động bóc tách và tích hợp dữ liệu sử dụng nhóm công cụ GHK. Phần này được trình bày trong chương tiếp theo – Chương 5.
+Chương 1 đã làm rõ bối cảnh thực tiễn, các bất cập trong việc giảng dạy và đánh giá thực hành ngôn ngữ truy vấn SQL, từ đó xác định mục tiêu, phạm vi chức năng và định hướng giải pháp tổng thể cho hệ thống web QueryX. Trên cơ sở các định hướng này, Chương 2 sẽ tiến hành khảo sát chi tiết nghiệp vụ, phân tích các yêu cầu chức năng, phi chức năng và xây dựng mô hình ca sử dụng cho toàn bộ hệ thống.
 
 \end{document}
