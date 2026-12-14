@@ -87,6 +87,7 @@ export function StatisticsPage({ embedded = false }: { embedded?: boolean }) {
     refetchInterval: 15_000,
   })
   useEffect(() => {
+    if (!realtimeVersion) return
     if (!updateTimer.current)
       updateTimer.current = setTimeout(() => {
         updateTimer.current = undefined

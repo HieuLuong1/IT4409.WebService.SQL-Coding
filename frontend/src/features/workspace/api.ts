@@ -181,8 +181,12 @@ export const workspaceApi = {
       params: { ...params, page_size: 6 }, signal,
     })).data,
   rooms: async () => (await apiClient.get<Room[]>('/workspace/rooms', { params: { summary: getSession()?.user.role === 'student' } })).data,
-  room: async (id: string, study = false) =>
-    (await apiClient.get<Room>(`/workspace/rooms/${id}`, { params: { study } })).data,
+  room: async (id: string, study = false, includeSubmissions = true) =>
+    (
+      await apiClient.get<Room>(`/workspace/rooms/${id}`, {
+        params: { study, include_submissions: includeSubmissions },
+      })
+    ).data,
   attemptSubmissions: async (attempt: Attempt, signal?: AbortSignal) =>
     (await apiClient.get<Submission[]>(`/workspace/attempts/${attempt.id}/submissions`, {
       params: { user_id: Number(attempt.userId) }, signal,

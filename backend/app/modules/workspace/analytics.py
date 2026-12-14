@@ -5,15 +5,20 @@ from app.modules.workspace.grading import proofs as grade_proofs
 from app.modules.workspace.repository.common import ATTEMPT_QUESTIONS
 from app.modules.workspace.timing import serialize_dates
 
+_SCOPED_ATTEMPT_QUESTIONS = ATTEMPT_QUESTIONS.replace(
+    "FROM practice_attempts a JOIN practice_rooms r USING(room_id)",
+    "FROM (SELECT * FROM practice_attempts WHERE CAST(:room AS integer) IS NULL OR room_id=:room) a JOIN practice_rooms r USING(room_id)",
+)
+
 ENTRIES = (
     "WITH room_questions AS ("
-    + ATTEMPT_QUESTIONS
+    + _SCOPED_ATTEMPT_QUESTIONS
     + """), question_totals AS (
     SELECT assigned_attempt_id,bool_and(definition_saved) AS definition_saved,
         count(*) AS question_count,COALESCE(sum(points),0) AS max_score
     FROM room_questions GROUP BY assigned_attempt_id
 ), latest AS (
-    SELECT DISTINCT ON (s.attempt_id,s.question_id) s.*
+    SELECT DISTINCT ON (s.attempt_id,s.question_id) s.attempt_id,s.question_id,s.score
     FROM submissions s JOIN practice_attempts a USING(attempt_id)
     JOIN room_questions q ON q.question_id=s.question_id AND q.assigned_attempt_id=a.attempt_id
     WHERE (CAST(:room AS integer) IS NULL OR a.room_id=:room)
@@ -130,25 +135,48 @@ def _serialize_entry(e, proofs):
     }
 
 
+STATS_QUERY = (
+    ENTRIES
+    + ", summary_cte AS ("
+    + SUMMARY
+    + "), room_cte AS ("
+    + ROOM_COUNTS
+    + "), dist_cte AS ("
+    + DISTRIBUTION
+    + "), total_cte AS (SELECT count(*) AS total FROM entries "
+    + SELECTION
+    + "), ranked AS (SELECT *, CASE WHEN is_exam AND grade_status='graded' AND max_score>0 THEN "
+    + "dense_rank() OVER(PARTITION BY room_id ORDER BY CASE WHEN is_exam AND grade_status='graded' THEN score/NULLIF(max_score,0) END DESC NULLS LAST) END AS rank FROM entries), "
+    + "page_cte AS (SELECT * FROM ranked "
+    + SELECTION
+    + """ ORDER BY start_at DESC,attempt_id DESC LIMIT :limit OFFSET :offset)
+    SELECT
+      (SELECT row_to_json(summary_cte) FROM summary_cte) AS summary,
+      (SELECT row_to_json(room_cte) FROM room_cte) AS room_counts,
+      (SELECT total FROM total_cte) AS total,
+      COALESCE((SELECT json_object_agg(bucket, count) FROM dist_cte), '{}'::json) AS buckets,
+      p.*
+    FROM (SELECT 1) _dummy
+    LEFT JOIN page_cte p ON true
+    """
+)
+
+
 def statistics(db, room_id=None, page=1, page_size=25, search="", filter="all"):
-    params = {"room": room_id}
-    selected = {**params, "search": search.strip(), "filter": filter}
-    summary = rows(db, ENTRIES + SUMMARY, **params)[0]
-    room_counts = rows(db, ROOM_COUNTS, **params)[0]
-    total = rows(db, ENTRIES + "SELECT count(*) AS total FROM entries " + SELECTION, **selected)[0][
-        "total"
-    ]
-    entries = rows(
-        db,
-        ENTRIES
-        + RANKED_ENTRIES
-        + SELECTION
-        + " ORDER BY start_at DESC,attempt_id DESC LIMIT :limit OFFSET :offset",
-        **selected,
-        limit=page_size,
-        offset=(page - 1) * page_size,
-    )
-    buckets = {r["bucket"]: r["count"] for r in rows(db, ENTRIES + DISTRIBUTION, **params)}
+    selected = {
+        "room": room_id,
+        "search": search.strip(),
+        "filter": filter,
+        "limit": page_size,
+        "offset": (page - 1) * page_size,
+    }
+    result_rows = rows(db, STATS_QUERY, **selected)
+    first = result_rows[0]
+    summary = first["summary"]
+    room_counts = first["room_counts"]
+    total = first["total"]
+    buckets = {int(k): v for k, v in (first["buckets"] or {}).items()}
+    entries = [r for r in result_rows if r.get("attempt_id") is not None]
     proofs = grade_proofs.for_attempts(
         db, [entry["attempt_id"] for entry in entries if entry["is_exam"]]
     )
@@ -177,40 +205,47 @@ def activities(db, room_id=None, page=1, page_size=25):
         + """), activity AS (
       SELECT 'room-'||room_id AS id,'room_created' AS type,room_id,NULL::int AS user_id,
         created_at AS occurred_at,NULL::text AS actor,NULL::text AS detail
-      FROM practice_rooms
+      FROM practice_rooms WHERE (CAST(:room AS integer) IS NULL OR room_id=:room)
       UNION ALL
       SELECT 'member-'||room_id||'-'||user_id,'room_joined',room_id,user_id,joined_at,
         NULL::text,NULL::text FROM practice_room_members
+      WHERE (CAST(:room AS integer) IS NULL OR room_id=:room)
       UNION ALL
       SELECT 'attempt-'||attempt_id,'attempt_started',room_id,user_id,start_at,NULL::text,
         'Lượt #'||attempt_id FROM practice_attempts
+      WHERE (CAST(:room AS integer) IS NULL OR room_id=:room)
       UNION ALL
       SELECT 'finish-'||attempt_id,'attempt_finished',room_id,user_id,end_at,NULL::text,
-        'Lượt #'||attempt_id FROM practice_attempts WHERE end_at IS NOT NULL
+        'Lượt #'||attempt_id FROM practice_attempts
+      WHERE end_at IS NOT NULL AND (CAST(:room AS integer) IS NULL OR room_id=:room)
       UNION ALL
       SELECT 'submission-'||s.submission_id,'submission_created',a.room_id,a.user_id,
         s.submitted_at,NULL::text,
         'Câu '||COALESCE(q.question_order::text,'?')||' · Bài #'||s.submission_id
       FROM submissions s JOIN practice_attempts a USING(attempt_id)
       JOIN room_questions q ON q.question_id=s.question_id AND q.assigned_attempt_id=a.attempt_id
+      WHERE (CAST(:room AS integer) IS NULL OR a.room_id=:room)
     ), filtered AS (
       SELECT a.*,r.title AS room_name,COALESCE(st.fullname,u.username) AS student_name
       FROM activity a JOIN practice_rooms r USING(room_id)
       LEFT JOIN users u ON u.user_id=a.user_id LEFT JOIN students st ON st.student_id=a.user_id
-      WHERE (CAST(:room AS integer) IS NULL OR a.room_id=:room)
     )
     """
     )
     params = {"room": room_id}
-    total = rows(db, query + "SELECT count(*) AS total FROM filtered", **params)[0]["total"]
     events = rows(
         db,
         query
-        + """SELECT * FROM filtered ORDER BY occurred_at DESC,id DESC
+        + """SELECT *, count(*) OVER() AS full_count FROM filtered ORDER BY occurred_at DESC,id DESC
         LIMIT :limit OFFSET :offset""",
         **params,
         limit=page_size,
         offset=(page - 1) * page_size,
+    )
+    total = (
+        events[0]["full_count"]
+        if events
+        else (0 if page == 1 else rows(db, query + "SELECT count(*) AS total FROM filtered", **params)[0]["total"])
     )
     return serialize_dates(
         db,

@@ -133,21 +133,33 @@ def _serialize_room(snapshot, r, user, teacher, current):
     )
 
 
-def list_rooms(db, room_id=None, user=None, *, summary=False, study=False):
-    snapshot = room_repo.snapshot(db, room_id, user, summary=summary, study=study)
-    _attach_execution_results(db, snapshot["submissions"])
+def list_rooms(db, room_id=None, user=None, *, summary=False, study=False, include_submissions=True):
+    snapshot = room_repo.snapshot(
+        db,
+        room_id,
+        user,
+        summary=summary,
+        study=study,
+        include_submissions=include_submissions,
+    )
+    if snapshot["submissions"]:
+        _attach_execution_results(db, snapshot["submissions"])
     current = timing.now(db)
     teacher = user is None or user.role in (Role.ADMIN, Role.TEACHER)
     rooms = [_serialize_room(snapshot, r, user, teacher, current) for r in snapshot["rooms"]]
     return serialize_dates(db, rooms)
 
 
-def get_room(db, room_id, user=None, *, study=False):
+def get_room(db, room_id, user=None, *, study=False, include_submissions=True):
     require_room_access(db, room_id, user)
-    rooms = list_rooms(db, room_id, user, study=study)
+    rooms = list_rooms(
+        db, room_id, user, study=study, include_submissions=include_submissions
+    )
     if not rooms:
         raise HTTPException(404, "Không tìm thấy phòng.")
     result = rooms[0]
+    if not include_submissions:
+        result["submissionsDeferred"] = True
     if study and user is not None and user.role == Role.STUDENT:
         latest = result["attempts"][0] if result["attempts"] else None
         result["currentAttempt"] = (

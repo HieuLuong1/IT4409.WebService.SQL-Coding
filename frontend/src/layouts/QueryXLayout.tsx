@@ -50,7 +50,6 @@ export function QueryXLayout() {
   const queryClient = useQueryClient()
   const [rooms, setRooms] = useState<Room[]>([])
   const [designs, setDesigns] = useState<Record<string, RoomDesign>>({})
-  const [loading, setLoading] = useState(true)
   const [roomLoad, setRoomLoad] = useState<{ key?: string; status: 'ready' | 'error' }>()
   const [error, setError] = useState('')
   const [editor, setEditor] = useState<EditorState>(null)
@@ -74,11 +73,17 @@ export function QueryXLayout() {
     roomMatch && ['rooms', 'student'].includes(roomMatch.params.page || '')
       ? roomMatch.params.id
       : undefined
+  const [loading, setLoading] = useState(() => Boolean(activeRoomId))
   // Joining by code can navigate to the same room URL again.
   const studentRoomKey = student && roomMatch?.params.page === 'student' ? location.key : undefined
+  const requestedView = new URLSearchParams(location.search).get('view') || 'overview'
+  const includeSubmissions =
+    !canManage || ['monitor', 'answers'].includes(requestedView)
+  const effectiveLoading =
+    loading || Boolean(activeRoomId && !rooms.some((r) => r.id === activeRoomId) && !error)
   const roomLoadStatus = !studentRoomKey
     ? 'ready'
-    : !loading && roomLoad?.key === studentRoomKey
+    : !effectiveLoading && roomLoad?.key === studentRoomKey
       ? roomLoad.status
       : 'loading'
   const socketRoomId =
@@ -86,7 +91,7 @@ export function QueryXLayout() {
     (canManage || rooms.some((r) => r.id === activeRoomId && r.joined && r.status !== 'closed'))
       ? activeRoomId
       : undefined
-  const activeRoomRef = useRef({ id: activeRoomId, key: studentRoomKey })
+  const activeRoomRef = useRef({ id: activeRoomId, key: studentRoomKey, includeSubmissions })
   const roomSaveVersion = useRef(0)
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const mounted = useRef(false)
@@ -119,7 +124,11 @@ export function QueryXLayout() {
           const saveVersion = roomSaveVersion.current
           try {
             // Trong phòng chỉ tải chi tiết; không chờ tải lại toàn bộ danh sách.
-            const detail = await workspaceApi.room(roomId, Boolean(requestedRoom.key))
+            const detail = await workspaceApi.room(
+              roomId,
+              Boolean(requestedRoom.key),
+              requestedRoom.includeSubmissions,
+            )
             const data = [detail]
             // A GET started before a successful save must not restore the old question selection.
             if (saveVersion !== roomSaveVersion.current) {
@@ -172,9 +181,13 @@ export function QueryXLayout() {
     }
   }, [refresh])
   useEffect(() => {
-    activeRoomRef.current = { id: activeRoomId, key: studentRoomKey }
+    activeRoomRef.current = { id: activeRoomId, key: studentRoomKey, includeSubmissions }
+    if (activeRoomId) {
+      setError('')
+      if (!rooms.some((r) => r.id === activeRoomId)) setLoading(true)
+    }
     void refresh().catch(() => {})
-  }, [activeRoomId, studentRoomKey, refresh])
+  }, [activeRoomId, studentRoomKey, includeSubmissions, refresh])
   useEffect(() => {
     let nextDeadline = Infinity
     for (const room of rooms) {
@@ -402,7 +415,7 @@ export function QueryXLayout() {
                     : 'Đang kết nối cập nhật trực tiếp…'}
         </div>
       )}
-      {loading && !standalone && !studentRoomKey ? (
+      {effectiveLoading && !standalone && !studentRoomKey ? (
         <div className="qx-panel qx-empty" role="status">
           Đang tải dữ liệu PostgreSQL…
         </div>

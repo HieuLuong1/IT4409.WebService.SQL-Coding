@@ -73,8 +73,19 @@ def room_page(
 
 
 @router.get("/rooms/{room_id}")
-def get_room(room_id: int, db: Db, user: CurrentUser, study: bool = False):
-    return execute(db, lambda: room_service.get_room(db, room_id, user, study=study))
+def get_room(
+    room_id: int,
+    db: Db,
+    user: CurrentUser,
+    study: bool = False,
+    include_submissions: bool = True,
+):
+    return execute(
+        db,
+        lambda: room_service.get_room(
+            db, room_id, user, study=study, include_submissions=include_submissions
+        ),
+    )
 
 
 @router.post("/rooms", status_code=201)

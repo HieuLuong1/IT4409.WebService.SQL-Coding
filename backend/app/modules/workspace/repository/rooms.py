@@ -81,7 +81,7 @@ def _with_definitions(db, attempts):
     return attempts
 
 
-def snapshot(db, room_id=None, user=None, *, summary=False, study=False, page=None):
+def snapshot(db, room_id=None, user=None, *, summary=False, study=False, page=None, include_submissions=True):
     """Phòng (một phòng hoặc tất cả phòng người dùng được thấy) kèm database, câu hỏi;
     lịch sử lượt làm và bài nộp chỉ tải khi xem chi tiết một phòng.
     Sinh viên chỉ thấy phòng công khai / phòng đã vào, và chỉ lịch sử của chính mình."""
@@ -117,7 +117,7 @@ def snapshot(db, room_id=None, user=None, *, summary=False, study=False, page=No
         question_counts = {}
     submissions = []
     # Danh sách dùng số lượng; lịch sử chỉ tải ở chi tiết phòng và chỉ của người được xem.
-    if room_id is not None and rooms and not study:
+    if room_id is not None and rooms and not study and include_submissions:
         attempts = _with_definitions(db, rows(db, _ROOM_ATTEMPTS, **params))
         submissions = rows(db, _ROOM_SUBMISSIONS, **params)
     return dict(
