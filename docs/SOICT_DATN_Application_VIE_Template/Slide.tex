@@ -293,11 +293,25 @@
 
 % --- Slide 11: Đóng góp 1 - Cô lập lượt làm ---
 \begin{frame}{Đóng góp 1: Thi lập trình SQL trực tuyến}
-    \begin{block}{Thực thi cách ly theo lượt làm (Sandbox PostgreSQL)}
-        Mỗi lượt làm được cấp bản sao CSDL riêng (\texttt{CREATE DATABASE ... TEMPLATE}) trong container sandbox. Điều này đảm bảo mỗi sinh viên thao tác độc lập, không ảnh hưởng đến CSDL chính và các thí sinh khác.
-    \end{block}
+    \begin{columns}[c]
+        \begin{column}{0.45\textwidth}
+            \small
+            \begin{block}{Thực thi cách ly theo lượt làm}
+                Mỗi lượt làm được cấp bản sao CSDL riêng (\texttt{CREATE DATABASE ... TEMPLATE}) trong container \texttt{sandbox-db}, giúp sinh viên thao tác độc lập và không ảnh hưởng CSDL chính hay thí sinh khác.
+            \end{block}
+            \vspace{0.15cm}
+            \begin{itemize}
+                \item \textbf{Vì sao dùng Docker:} Đóng gói môi trường chạy đồng nhất và giới hạn tài nguyên (RAM/CPU).
+            \end{itemize}
+        \end{column}
+        \begin{column}{0.55\textwidth}
+            \centering
+            \includegraphics[width=\linewidth, height=0.74\textheight, keepaspectratio]{Quy_trinh_sandbox.png}
+            \par\smallskip
+            {\scriptsize\textit{Quy trình cấp bản sao CSDL riêng cho từng lượt làm trong Docker}}
+        \end{column}
+    \end{columns}
 \end{frame}
-
 % --- Slide: Cơ chế chụp trạng thái & điều kiện kiểm tra theo câu lệnh ---
 % Yêu cầu gói: \usepackage{array} (trong preamble)
 \begin{frame}{Cơ chế chụp trạng thái \& Điều kiện kiểm tra}
@@ -495,103 +509,15 @@
         \end{column}
     \end{columns}
 \end{frame}
-
-% --- Slide 14a: Buoc 1 - Khoi tao dinh 10 va day ke (9, 7) vao stack ---
-\begin{frame}{Iterative DFS (Bước 1--2): Đẩy 10, mở rộng đẩy 9 và 7 vào stack}
+% --- Slide 14a: Khoi tao & Duyet nhanh trai (10 -> 7 -> 2) ---
+\begin{frame}{Iterative DFS (1/3): Khởi tạo \& Duyệt nhánh trái}
     \begin{columns}[c]
         \begin{column}{0.48\textwidth}
             \scriptsize
-            \textbf{Thao tác từng bước trên \texttt{stack}:}
             \begin{enumerate}
-                \item \textbf{Khởi tạo:} Đẩy \texttt{(10, False)} vào \texttt{stack}.
-                \item \textbf{Pop \texttt{(10, False)}:} Đưa \texttt{10} vào \colorbox{ActiveGold!35}{\texttt{active}}; đẩy lại \texttt{(10, True)} (chờ quay lui chốt \texttt{10}).
-                \item \textbf{Đẩy tiên quyết của 10:} Đẩy \texttt{(9, False)} rồi đẩy \texttt{(7, False)} vào \texttt{stack} $\Rightarrow$ đỉnh ngăn xếp là \texttt{(7, False)} nên \texttt{7} sẽ được lấy ra duyệt trước.
-            \end{enumerate}
-            \texttt{stack (đỉnh ở phải): [(10, True), (9, False), (7, False)]} \\
-            \texttt{active = \{10\}}, \quad \texttt{done = \{\}}
-        \end{column}
-        \begin{column}{0.52\textwidth}
-            \centering
-            \begin{tikzpicture}[
-                every node/.style={circle, draw=black!25, thick, minimum size=0.72cm, font=\sffamily\bfseries\small, fill=gray!5, text=gray!45},
-                edge/.style={-{Stealth[length=2mm]}, thick, draw=gray!25}
-            ]
-                \node[fill=ActiveGold!45, draw=ActiveGold!90!black, text=black] (q10) at (3.2, 4.4) {10};
-                \node[draw=ActiveGold!90!black, text=black, line width=1.1pt] (q7) at (1.5, 3.1) {7};
-                \node[draw=black!60, text=black!80] (q9) at (4.9, 3.1) {9};
-                \node (q2) at (1.5, 1.6) {2};
-                \node (q6) at (4.9, 1.6) {6};
-                \node (q3) at (3.6, 0.3) {3};
-                \node (q5) at (6.2, 0.3) {5};
-
-                \draw[edge, draw=ActiveGold!90!black, line width=1.2pt] (q10) -- (q7);
-                \draw[edge, draw=black!50] (q10) -- (q9);
-                \draw[edge] (q7) -- (q2);
-                \draw[edge] (q9) -- (q6);
-                \draw[edge] (q6) -- (q3);
-                \draw[edge] (q6) -- (q5);
-                \draw[edge] (q3) -- (q2);
-            \end{tikzpicture}
-            \par\smallskip
-            {\scriptsize\textit{\texttt{10} đang \texttt{active}; \texttt{7} nằm trên đỉnh \texttt{stack}, \texttt{9} nằm dưới \texttt{7}}}
-        \end{column}
-    \end{columns}
-\end{frame}
-
-% --- Slide 14b: Buoc 3 - Dua dinh 2 vao stack ---
-\begin{frame}{Iterative DFS (Bước 3): Pop 7, đẩy (7, True) và đẩy đỉnh 2 vào stack}
-    \begin{columns}[c]
-        \begin{column}{0.48\textwidth}
-            \scriptsize
-            \textbf{Cách đưa đỉnh \texttt{2} vào duyệt:}
-            \begin{enumerate}
-                \setcounter{enumi}{3}
-                \item \textbf{Pop \texttt{(7, False)}:} Đưa \texttt{7} vào \colorbox{ActiveGold!35}{\texttt{active}}; đẩy \texttt{(7, True)} vào \texttt{stack}.
-                \item \textbf{Xét tiên quyết của 7:} Thấy đỉnh \texttt{2} chưa thuộc \texttt{active} hay \texttt{done} $\Rightarrow$ đẩy \texttt{(2, False)} vào \texttt{stack}.
-                \item \textbf{Pop \texttt{(2, False)}:} Đưa \texttt{2} vào \texttt{active}; đẩy \texttt{(2, True)} vào \texttt{stack}. Vì \texttt{2} không có đỉnh tiên quyết nào nên không đẩy thêm con.
-            \end{enumerate}
-            \texttt{stack: [(10, True), (9, False), (7, True), (2, True)]} \\
-            \texttt{active = \{10, 7, 2\}}, \quad \texttt{done = \{\}}
-        \end{column}
-        \begin{column}{0.52\textwidth}
-            \centering
-            \begin{tikzpicture}[
-                every node/.style={circle, draw=black!25, thick, minimum size=0.72cm, font=\sffamily\bfseries\small, fill=gray!5, text=gray!45},
-                edge/.style={-{Stealth[length=2mm]}, thick, draw=gray!25}
-            ]
-                \node[fill=ActiveGold!45, draw=ActiveGold!90!black, text=black] (q10) at (3.2, 4.4) {10};
-                \node[fill=ActiveGold!45, draw=ActiveGold!90!black, text=black] (q7) at (1.5, 3.1) {7};
-                \node[draw=black!60, text=black!80] (q9) at (4.9, 3.1) {9};
-                \node[fill=ActiveGold!45, draw=ActiveGold!90!black, text=black] (q2) at (1.5, 1.6) {2};
-                \node (q6) at (4.9, 1.6) {6};
-                \node (q3) at (3.6, 0.3) {3};
-                \node (q5) at (6.2, 0.3) {5};
-
-                \draw[edge, draw=ActiveGold!90!black, line width=1.3pt] (q10) -- (q7);
-                \draw[edge, draw=black!50] (q10) -- (q9);
-                \draw[edge, draw=ActiveGold!90!black, line width=1.3pt] (q7) -- (q2);
-                \draw[edge] (q9) -- (q6);
-                \draw[edge] (q6) -- (q3);
-                \draw[edge] (q6) -- (q5);
-                \draw[edge] (q3) -- (q2);
-            \end{tikzpicture}
-            \par\smallskip
-            {\scriptsize\textit{Đường đi hiện tại: \texttt{10 $\rightarrow$ 7 $\rightarrow$ 2}; đỉnh \texttt{stack} là \texttt{(2, True)}}}
-        \end{column}
-    \end{columns}
-\end{frame}
-
-% --- Slide 14c: Buoc 4-5 - Rut/chot dinh 2 va quay lui chot dinh 7 ---
-\begin{frame}{Iterative DFS (Bước 4--5): Rút/chốt đỉnh 2 và quay lui chốt đỉnh 7}
-    \begin{columns}[c]
-        \begin{column}{0.48\textwidth}
-            \scriptsize
-            \textbf{Cách rút đỉnh \texttt{2} và chốt vào \texttt{done}:}
-            \begin{enumerate}
-                \setcounter{enumi}{6}
-                \item \textbf{Pop \texttt{(2, True)} (rời đỉnh 2):} Rút \texttt{2} khỏi \texttt{active}, thêm \texttt{2} vào \colorbox{DoneGreen!30}{\texttt{done}}.
-                \item \textbf{Pop \texttt{(7, True)} (rời đỉnh 7):} Mọi tiên quyết của \texttt{7} (chỉ có \texttt{2}) đã xong $\Rightarrow$ rút \texttt{7} khỏi \texttt{active}, thêm \texttt{7} vào \texttt{done}.
-                \item Đỉnh tiếp theo trên \texttt{stack} là \texttt{(9, False)} $\Rightarrow$ chuẩn bị rẽ sang nhánh phải từ \texttt{10}.
+                \item Đẩy \texttt{(10, False)} vào \texttt{stack}; pop ra đưa \texttt{10} vào \colorbox{ActiveGold!35}{\texttt{active}}, đẩy lại \texttt{(10, True)} cùng tiên quyết \texttt{9}, \texttt{7}.
+                \item Pop \texttt{(7, False)} $\rightarrow$ \texttt{7} vào \texttt{active}, đẩy \texttt{(7, True)} và \texttt{(2, False)}.
+                \item Duyệt \texttt{2} (không có tiên quyết): chốt \texttt{2}, rồi quay lui chốt \texttt{7} vào \colorbox{DoneGreen!30}{\texttt{done}}.
             \end{enumerate}
             \texttt{stack: [(10, True), (9, False)]} \\
             \texttt{active = \{10\}}, \quad \texttt{done = \{2, 7\}}
@@ -619,25 +545,23 @@
                 \draw[edge] (q3) -- (q2);
             \end{tikzpicture}
             \par\smallskip
-            {\scriptsize\textit{\texttt{2} và \texttt{7} đã chốt vào \texttt{done}; \texttt{10} vẫn nằm trong \texttt{active}}}
+            {\scriptsize\textit{Nhánh trái hoàn tất: \texttt{2, 7} đã chốt \texttt{done}; chuẩn bị rẽ sang \texttt{9}}}
         \end{column}
     \end{columns}
 \end{frame}
 
-% --- Slide 15: Thuat toan Iterative DFS - Buoc 3 (Cat tia trung lap tai dinh 2) [Giu nguyen] ---
-\begin{frame}{Minh họa Iterative DFS (Bước 6--10): Cắt tỉa nhánh trùng tại đỉnh 2}
+% --- Slide 14b: Duyet nhanh phai & Cat tia trung lap tai dinh 2 ---
+\begin{frame}{Iterative DFS (2/3): Nhánh phải \& Cắt tỉa tại đỉnh 2}
     \begin{columns}[c]
         \begin{column}{0.48\textwidth}
             \small
-            \textbf{Diễn biến Bước 6 -- 10:}
             \begin{enumerate}
-                \setcounter{enumi}{3}
                 \item Mở rộng nhánh phải từ $10 \rightarrow 9 \rightarrow 6 \rightarrow 3$.
-                \item Từ đỉnh $3$, thuật toán kiểm tra tiên quyết là đỉnh $2$.
-                \item \textbf{Tối ưu cắt tỉa:} Phát hiện $2 \in \texttt{done}$ $\rightarrow$ \textbf{bỏ qua ngay}, không duyệt lặp lại nhánh $2$!
-                \item Rút đỉnh $3$ khỏi \texttt{active} và chốt $3$ vào \texttt{done}.
+                \item Từ đỉnh \texttt{3}, kiểm tra tiên quyết là đỉnh \texttt{2}.
+                \item \textbf{Cắt tỉa:} Thấy $2 \in \texttt{done}$ $\rightarrow$ \textbf{bỏ qua}, không duyệt lại nhánh \texttt{2}.
+                \item Chốt \texttt{3} vào \texttt{done}; tiếp tục thăm nhánh \texttt{5} của \texttt{6}.
             \end{enumerate}
-            \vspace{0.2cm}
+            \vspace{0.15cm}
             \texttt{active = \{10, 9, 6\}} \\
             \texttt{done = \{2, 7, 3\}}
         \end{column}
@@ -664,28 +588,25 @@
                 \draw[edge, dashed, draw=HustRed, line width=1.3pt] (q3) -- node[midway, below, sloped, draw=none, fill=none, font=\tiny\bfseries, text=HustRed] {2 $\in$ done (Bỏ qua)} (q2);
             \end{tikzpicture}
             \par\smallskip
-            {\scriptsize\textit{Đồ thị phụ thuộc kim cương tại đỉnh $2$ được cắt tỉa tức thì nhờ tập \texttt{done}}}
+            {\scriptsize\textit{Nút \texttt{2} đã thuộc \texttt{done} nên cắt tỉa nhánh lặp}}
         \end{column}
     \end{columns}
 \end{frame}
 
-% --- Slide 16: Thuat toan Iterative DFS - Buoc 4 (Quay lui & Sap xep ket qua) ---
-\begin{frame}{Minh họa Iterative DFS (Bước 11--15): Hoàn tất \& Sắp xếp tô-pô}
+% --- Slide 14c: Quay lui & Sap xep to-po ---
+\begin{frame}{Iterative DFS (3/3): Quay lui \& Sắp xếp tô-pô}
     \begin{columns}[c]
         \begin{column}{0.48\textwidth}
             \small
-            \textbf{Diễn biến Bước 11 -- 15:}
             \begin{enumerate}
-                \setcounter{enumi}{7}
-                \item Thăm nhánh còn lại của $6$ là đỉnh $5$ $\rightarrow$ chốt $5$ vào \texttt{done}.
-                \item Lần lượt quay lui (pha $\text{leaving}=\text{True}$) để chốt $6 \rightarrow 9 \rightarrow 10$ vào \texttt{done}.
-                \item Sắp xếp \texttt{done} theo thứ tự ngân hàng (sắp xếp tô-pô để mọi câu tiên quyết đứng trước câu phụ thuộc):
+                \item Chốt \texttt{5}, rồi lần lượt quay lui chốt \texttt{6 $\rightarrow$ 9 $\rightarrow$ 10} vào \texttt{done}.
+                \item Sắp xếp \texttt{done} theo thứ tự ngân hàng (tiên quyết đứng trước):
                 \[
                     C(R) = [2, 3, 5, 6, 7, 9, 10]
                 \]
             \end{enumerate}
             \begin{exampleblock}{Kết quả}
-                Độ phức tạp tuyến tính $O(|V|+|E|)$. Hệ thống tự động cảnh báo và bổ sung đủ 6 câu tiên quyết khi GV chọn Câu 10.
+                Độ phức tạp $O(|V|+|E|)$; tự động bổ sung đủ 6 câu tiên quyết khi chọn Câu 10.
             \end{exampleblock}
         \end{column}
         \begin{column}{0.52\textwidth}
@@ -711,11 +632,10 @@
                 \draw[edge] (q3) -- (q2);
             \end{tikzpicture}
             \par\smallskip
-            {\scriptsize\textit{\texttt{active = \{\}}, \texttt{done = \{2, 7, 3, 5, 6, 9, 10\}} $\xrightarrow{\text{sort}}$ \texttt{[2, 3, 5, 6, 7, 9, 10]}}}
+            {\scriptsize\textit{\texttt{active = \{\}}, \texttt{done} sắp xếp $\rightarrow$ \texttt{[2, 3, 5, 6, 7, 9, 10]}}}
         \end{column}
     \end{columns}
 \end{frame}
-
 % --- Slide 17: Luong sinh de AI (Anh luong) ---
 \begin{frame}{Sinh đề ôn tập bằng AI: Luồng xử lý tổng quan}
     \begin{columns}[c]
@@ -811,19 +731,19 @@
 \section{Triển khai, Kiểm thử \& Đánh giá hiệu năng}
 % ===================================================
 
-% --- Slide A: Cau hinh trien khai hien tai ---
+% --- Slide A: Cau hinh trien khai hien tai & Kiem thu ---
 \begin{frame}{Cấu hình triển khai thực tế \& Kiểm thử}
     \begin{columns}[c]
-        \begin{column}{0.54\textwidth}
+        \begin{column}{0.55\textwidth}
             \small
             \textbf{Môi trường \& Hạ tầng:}
             \begin{itemize}
-                \item \textbf{Máy chủ:} MacBook Pro chip \textbf{Apple M5}, \textbf{16\,GB RAM} (Docker VM cấp 8\,GB, khả dụng $\approx 6,5\text{ GB}$ cho dữ liệu sandbox).
-                \item \textbf{Thành phần triển khai:} Docker Compose (\texttt{frontend}, \texttt{backend}, \texttt{sandbox}) kết hợp Supabase và Cloudflare Tunnel.
+                \item \textbf{Máy chủ:} MacBook Pro chip \textbf{Apple M5}, \textbf{16\,GB RAM} (Docker VM cấp 8\,GB; container \texttt{sandbox-db} giới hạn \textbf{4\,GB} = \texttt{4.096 MB}, khả dụng $\approx \mathbf{3.500\text{ MB}}$ cho DB sandbox).
+                \item \textbf{Thành phần triển khai:} Docker Compose (\texttt{backend}, \texttt{sandbox-db}) kết hợp ReactJS, Supabase và Cloudflare Tunnel.
                 \item \textbf{Tên miền demo:} \texttt{https://app.queryx-demo.online}.
             \end{itemize}
         \end{column}
-        \begin{column}{0.44\textwidth}
+        \begin{column}{0.43\textwidth}
             \small
             \textbf{Kết quả kiểm thử:}
             \begin{block}{Độ ổn định hệ thống}
@@ -836,26 +756,28 @@
     \end{columns}
 \end{frame}
 
-% --- Slide B: Uoc tinh chiu tai ly thuyet ---
-\begin{frame}{Ước tính chịu tải đồng thời (Lý thuyết trên 16\,GB RAM)}
-    \small
-    \renewcommand{\arraystretch}{1.25}
+% --- Slide B: Cac buoc tinh so ban ghi & so SV tren tran 4 GB ---
+\begin{frame}{Ước tính chịu tải đồng thời (Container \texttt{sandbox-db} = 4\,GB)}
+    \scriptsize
+    \textbf{Các bước tính (quỹ khả dụng $M_{\text{avail}} = 3.500\text{ MB}$, khung DB $\approx 8\text{ MB}$, mỗi bản ghi $\approx 150\text{ B}$):}
+    \begin{enumerate}
+        \setlength\itemsep{1pt}
+        \item \textbf{RAM mỗi SV (với $N_{\text{sv}}$ SV đồng thời):} $M_{\text{sv}} = \dfrac{3.500}{N_{\text{sv}}}\text{ (MB)}$
+        \item \textbf{RAM cho dữ liệu của 1 SV (trừ khung DB):} $M_{\text{rows}} = \left(M_{\text{sv}} - 8\right) \times 1024^2\text{ (bytes)}$
+        \item \textbf{Số bản ghi tối đa / 1 SV:} $R_{\text{sv,max}} = \left\lfloor \dfrac{M_{\text{rows}}}{150} \right\rfloor$
+    \end{enumerate}
+    \renewcommand{\arraystretch}{1.15}
     \resizebox{\textwidth}{!}{%
-    \begin{tabular}{|l|c|c|l|}
+    \begin{tabular}{|l|c|c|c|l|}
         \hline
-        \textbf{Kịch bản đề (5 bảng)} & \textbf{Dung lượng 1 DB} & \textbf{Số SV tối đa} & \textbf{Đánh giá} \\ \hline
-        Dữ liệu lớn ($10^6$ dòng/bảng) & $\approx 723\text{ MB}$ & 9 SV & Cần server $\ge 40\text{ GB}$ RAM cho 50 SV \\ \hline
-        Dữ liệu vừa ($10^5$ dòng/bảng) & $\approx 80\text{ MB}$ & \textbf{83 SV} & Đáp ứng trọn vẹn 1 lớp 50 SV \\ \hline
-        Dữ liệu chuẩn ($5.000$ dòng/bảng) & $\approx 11,6\text{ MB}$ & \textbf{$>500$ SV} & Nhẹ về RAM; giới hạn bởi CPU/mạng \\ \hline
+        \textbf{Kịch bản đề (5 bảng)} & \textbf{Dung lượng 1 DB} & \textbf{Số SV tối đa} & \textbf{Max dòng/bảng (50 SV)} & \textbf{Đánh giá theo trần 4\,GB} \\ \hline
+        Dữ liệu lớn ($10^6$ dòng/bảng) & $\approx 723\text{ MB}$ & 4 SV & $\approx 86.600$ dòng & Cần tăng \texttt{SANDBOX\_MEMORY\_LIMIT} \& RAM máy chủ \\ \hline
+        Dữ liệu vừa ($10^5$ dòng/bảng) & $\approx 79,5\text{ MB}$ & \textbf{44 SV} & $\approx 86.600$ dòng & Sát mức 1 lớp; nên nâng giới hạn RAM khi thi đông \\ \hline
+        Dữ liệu chuẩn ($5.000$ dòng/bảng) & $\approx 11,6\text{ MB}$ & \textbf{301 SV} & $\approx 86.600$ dòng & Đáp ứng tốt lớp học; bị chi phối thêm bởi CPU/I/O \\ \hline
     \end{tabular}%
     }
-    \vspace{0.3cm}
-    \begin{block}{Công thức ước tính}
-        \[
-            S_{\text{db}} \approx 8 + \dfrac{N_{\text{tables}} \times N_{\text{rows}} \times 150}{1024^2}\text{ (MB)}, \qquad
-            N_{\text{sv}} = \left\lfloor \dfrac{6.650}{S_{\text{db}}} \right\rfloor
-        \]
-    \end{block}
+    \par\smallskip
+    {\scriptsize\textit{Với $N_{\text{sv}} = 50$: $M_{\text{sv}} = 70\text{ MB} \Rightarrow M_{\text{rows}} = 62\text{ MB} \Rightarrow R_{\text{sv,max}} \approx 433.400\text{ bản ghi/SV}$ ($\approx 86.600\text{ dòng/bảng}$ với 5 bảng).}}
 \end{frame}
 
 % ===================================================

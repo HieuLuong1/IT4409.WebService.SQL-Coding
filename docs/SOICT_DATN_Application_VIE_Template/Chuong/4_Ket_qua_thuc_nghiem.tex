@@ -736,11 +736,11 @@ Hệ thống QueryX được triển khai theo mô hình kết hợp giữa môi
 Toàn bộ các thành phần của hệ thống được phân bổ trên ba nhóm hạ tầng chính:
 
 \begin{itemize}
-    \item \textbf{Nút máy chủ ứng dụng cục bộ (Docker Host):} Vận hành ba container độc lập thông qua công cụ điều phối \texttt{Docker Compose}, bao gồm:
+    \item \textbf{Nút máy chủ ứng dụng cục bộ (Docker Host):} Vận hành các dịch vụ thông qua \texttt{Docker Compose}, bao gồm:
     \begin{itemize}
         \item \texttt{queryx-frontend}: Máy chủ web Nginx phục vụ gói giao diện tĩnh React đã biên dịch tối ưu, đồng thời chuyển tiếp các yêu cầu có tiền tố \texttt{/api} và kết nối WebSocket sang dịch vụ backend.
         \item \texttt{queryx-backend}: Ứng dụng FastAPI chạy trên máy chủ ASGI Uvicorn (Python 3.13), xử lý toàn bộ nghiệp vụ API, quản lý phiên WebSocket và điều phối chấm bài.
-        \item \texttt{queryx-sandbox}: Hệ quản trị cơ sở dữ liệu PostgreSQL 17 (\texttt{postgres:17-alpine}) chạy trong mạng nội bộ Docker, tạo môi trường cách ly để thực thi câu lệnh SQL của sinh viên.
+        \item \texttt{queryx-sandbox}: Hệ quản trị cơ sở dữ liệu PostgreSQL 17 (\texttt{postgres:17-alpine}) chạy trong mạng nội bộ Docker, được đặt giới hạn tài nguyên (\texttt{mem\_limit: 4g}, \texttt{cpus: 4}, \texttt{shm\_size: 256mb}) để tạo môi trường cách ly thực thi câu lệnh SQL của sinh viên.
     \end{itemize}
     \item \textbf{Dịch vụ đám mây phụ trợ:} Cơ sở dữ liệu chính của hệ thống được lưu trữ trên nền tảng \textbf{Supabase PostgreSQL} (tích hợp \texttt{pg\_cron} để tự động đặt lại hạn mức sử dụng AI hằng ngày). Các tác vụ đọc tài liệu trình chiếu và sinh câu hỏi trắc nghiệm kết nối trực tiếp tới \textbf{Google Drive API} và \textbf{Google Gemini API}.
     \item \textbf{Cổng truy cập công khai (Cloudflare Tunnel):} Tiến trình nền \texttt{cloudflared} duy trì kết nối đường hầm mã hóa hai chiều từ máy chủ ứng dụng tới mạng biên của Cloudflare, ánh xạ tên miền công khai \url{https://app.queryx-demo.online} trực tiếp vào cổng phục vụ của \texttt{queryx-frontend}.
@@ -758,7 +758,7 @@ Bảng~\ref{table:cau_hinh_trien_khai} tổng hợp thông số cấu hình môi
         \textbf{Thành phần} & \textbf{Thông số cấu hình triển khai} \\ \hline
         Máy chủ ứng dụng & Máy tính MacBook Pro trang bị vi xử lý Apple M5, bộ nhớ hợp nhất $16\text{ GB}$ RAM, hệ điều hành macOS vận hành Docker Desktop và Docker Compose. \\ \hline
         Cơ sở dữ liệu chính & Supabase PostgreSQL (gói dịch vụ đám mây), kết nối qua giao thức PostgreSQL có mã hóa SSL. \\ \hline
-        Cơ sở dữ liệu sandbox & Container PostgreSQL 17 (\texttt{postgres:17-alpine}), giới hạn thời gian thực thi mỗi truy vấn nhằm tránh treo tiến trình. \\ \hline
+        Cơ sở dữ liệu sandbox & Container PostgreSQL 17 (\texttt{postgres:17-alpine}), giới hạn $4\text{ GB}$ RAM (\texttt{4g}), $4$ CPU và \texttt{shm\_size: 256mb}, có giới hạn thời gian thực thi mỗi truy vấn để tránh treo tiến trình. \\ \hline
         Tên miền truy cập & \url{https://app.queryx-demo.online} định tuyến qua Cloudflare Tunnel (\texttt{cloudflared}), hỗ trợ đầy đủ HTTP/2 và nâng cấp kết nối WebSocket (\texttt{wss://}). \\ \hline
     \end{tabular}
     \caption{Cấu hình môi trường triển khai thử nghiệm hệ thống QueryX}
@@ -773,47 +773,59 @@ Hệ thống đã được triển khai vận hành thử nghiệm tại tên mi
 \subsection{Ước tính năng lực chịu tải trên lý thuyết}
 \label{subsection:4.5.3}
 
-Do hệ thống mới dừng ở giai đoạn vận hành thử nghiệm và chưa thực hiện đo kiểm chịu tải đồng thời thực tế bằng công cụ chuyên dụng, nhóm tiến hành phân tích định lượng trên lý thuyết đối với thành phần tiêu tốn nhiều bộ nhớ nhất là container cơ sở dữ liệu cách ly (\texttt{queryx-sandbox}). Mỗi sinh viên khi tham gia làm bài sẽ được cấp phát một bản sao cơ sở dữ liệu độc lập trong container này; do đó, dung lượng bộ nhớ RAM khả dụng sẽ quyết định số lượng sinh viên có thể thi đồng thời.
+Do hệ thống mới dừng ở giai đoạn vận hành thử nghiệm và chưa thực hiện đo kiểm chịu tải đồng thời thực tế bằng công cụ chuyên dụng, nhóm tiến hành phân tích định lượng trên lý thuyết đối với container cơ sở dữ liệu cách ly (\texttt{queryx-sandbox}). Mỗi sinh viên khi tham gia làm bài sẽ được cấp phát một bản sao cơ sở dữ liệu độc lập trong container này; do đó, bộ nhớ RAM khả dụng trong giới hạn của container sẽ quyết định số lượng sinh viên có thể thi đồng thời cũng như số bản ghi tối đa mà mỗi sinh viên có thể làm việc.
 
-\subsubsection{Phân bổ ngân sách bộ nhớ của container sandbox}
+\subsubsection{Phân bổ ngân sách bộ nhớ và các bước tính}
 
-Trên máy chủ thử nghiệm MacBook Pro M5 cấu hình $16\text{ GB}$ RAM vật lý, các container Linux không chạy trực tiếp trên nhân macOS mà vận hành bên trong máy ảo Linux (Linux VM) do Docker Desktop quản lý. Trần bộ nhớ cấp phát mặc định cho máy ảo Linux chiếm $50\%$ tổng RAM vật lý, tương đương $8\text{ GB}$. Sau khi trừ phần bộ nhớ nhân hệ điều hành tự giữ lại để vận hành (khoảng $250\text{ MB}$), dung lượng RAM khả dụng thực tế cho các container đạt khoảng $7,6\text{ GB}$ ($\approx 7.780\text{ MB}$). Vì container PostgreSQL sandbox không bị giới hạn cứng mức trần riêng trong cấu hình \texttt{docker-compose.yml}, tiến trình cơ sở dữ liệu có thể mở rộng động tới toàn bộ ngưỡng $7.780\text{ MB}$ khi tải tăng cao.
-
-Để duy trì tiến trình nền của PostgreSQL, quản lý khoảng $50$ kết nối đồng thời và cấp phát bộ nhớ đệm tạm cho các phép truy vấn phức tạp (\texttt{JOIN}, \texttt{GROUP BY}), hệ thống cần dành riêng khoảng $1,1\text{ GB}$ ($\approx 1.130\text{ MB}$) bộ nhớ cố định. Phần RAM thực tế còn lại để lưu trữ dữ liệu và chỉ mục của các cơ sở dữ liệu bài thi là:
+Container \texttt{queryx-sandbox} được cấu hình mức trần bộ nhớ $4\text{ GB}$ ($4.096\text{ MB}$) trên máy chủ MacBook Pro M5 ($16\text{ GB}$ RAM vật lý, Docker VM cấp $8\text{ GB}$). Sau khi trừ phần bộ nhớ dành cho tiến trình nền của PostgreSQL, bộ nhớ chia sẻ và vùng đệm làm việc của cơ sở dữ liệu (khoảng $596\text{ MB}$), quỹ RAM khả dụng còn lại cho các bản sao cơ sở dữ liệu của sinh viên là:
 \begin{equation}
-    M_{\text{data}} = 7.780 - 1.130 = 6.650\text{ MB} \quad (\approx 6,5\text{ GB})
+    M_{\text{avail}} = 4.096 - 596 = 3.500\text{ MB}
 \end{equation}
 
-Ngoài ra, mỗi cơ sở dữ liệu PostgreSQL mới khởi tạo đều tiêu tốn khoảng $8\text{ MB}$ cho hệ thống bảng danh mục nội bộ (\texttt{pg\_catalog}). Với giả định mỗi bản ghi trong bảng chuẩn (từ $5$ đến $7$ cột kiểu \texttt{INT}, \texttt{VARCHAR}, \texttt{NUMERIC}, \texttt{DATE} kèm chỉ mục khóa chính/khóa ngoại) chiếm trung bình khoảng $150\text{ Bytes}$ (gồm $100\text{ Bytes}$ dữ liệu và $50\text{ Bytes}$ chỉ mục), dung lượng một bản sao cơ sở dữ liệu thực hành $S_{\text{db}}$ (tính theo $\text{MB}$) được ước tính theo công thức:
+Mỗi bản sao cơ sở dữ liệu PostgreSQL mới tạo tốn thêm khoảng $8\text{ MB}$ cho hệ thống bảng danh mục nội bộ (\texttt{pg\_catalog}), và mỗi bản ghi trong bảng chuẩn (kèm chỉ mục) ước tính chiếm trung bình khoảng $150\text{ Bytes}$. Với $N_{\text{sv}}$ sinh viên cùng giữ cơ sở dữ liệu trên quỹ $3.500\text{ MB}$, quá trình tính được thực hiện qua các bước sau:
+\begin{enumerate}
+    \item \textbf{RAM tối đa cho mỗi sinh viên:}
+    \begin{equation}
+        M_{\text{sv}} = \frac{3.500}{N_{\text{sv}}} \quad (\text{MB})
+    \end{equation}
+    \item \textbf{RAM dành riêng cho bản ghi của $1$ sinh viên (sau khi trừ $8\text{ MB}$ khung DB):}
+    \begin{equation}
+        M_{\text{rows}} = \left(\frac{3.500}{N_{\text{sv}}} - 8\right) \times 1024^2 \quad (\text{Bytes})
+    \end{equation}
+    \item \textbf{Số bản ghi tối đa trên $1$ sinh viên (mỗi bản ghi $\approx 150\text{ Bytes}$):}
+    \begin{equation}
+        R_{\text{sv,max}} = \left\lfloor \frac{\left(\dfrac{3.500}{N_{\text{sv}}} - 8\right) \times 1024^2}{150} \right\rfloor
+    \end{equation}
+\end{enumerate}
+
+Ngược lại, nếu đề thi có $N_{\text{tables}}$ bảng và trung bình $N_{\text{rows}}$ bản ghi mỗi bảng, dung lượng một cơ sở dữ liệu $S_{\text{db}}$ (tính theo $\text{MB}$) và số sinh viên tối đa $N_{\text{sv}}$ trên quỹ $3.500\text{ MB}$ được tính bởi:
 \begin{equation}
-    S_{\text{db}} \approx 8 + \frac{N_{\text{tables}} \times N_{\text{rows}} \times 150}{1024 \times 1024} \quad (\text{MB})
+    S_{\text{db}} \approx 8 + \frac{N_{\text{tables}} \times N_{\text{rows}} \times 150}{1024^2} \quad (\text{MB}), \qquad
+    N_{\text{sv}} = \left\lfloor \frac{3.500}{S_{\text{db}}} \right\rfloor
 \end{equation}
-trong đó $N_{\text{tables}}$ là số lượng bảng và $N_{\text{rows}}$ là số bản ghi trung bình trên mỗi bảng. Từ đó, số lượng sinh viên tối đa $N_{\text{sv}}$ có thể làm bài đồng thời trên cấu hình máy chủ hiện tại được xác định bởi:
-\begin{equation}
-    N_{\text{sv}} = \left\lfloor \frac{6.650}{S_{\text{db}}} \right\rfloor
-\end{equation}
+Ví dụ, nếu một lớp có $N_{\text{sv}} = 50$ sinh viên cùng lúc thì mỗi sinh viên có tối đa $M_{\text{sv}} = 70\text{ MB}$ (trừ $8\text{ MB}$ khung DB còn $62\text{ MB}$ dữ liệu), tương ứng tối đa $R_{\text{sv,max}} \approx 433.400$ bản ghi/sinh viên (khoảng $86.600$ dòng/bảng nếu đề có $5$ bảng).
 
 \subsubsection{Đánh giá theo các kịch bản quy mô đề thi}
 
-Áp dụng mô hình tính toán trên cho cấu trúc đề thi tiêu chuẩn gồm $5$ bảng dữ liệu ($N_{\text{tables}} = 5$), Bảng~\ref{table:uoc_tinh_chiu_tai} tổng hợp khả năng đáp ứng số lượng sinh viên thi đồng thời tương ứng với ba mức quy mô dữ liệu mẫu khác nhau.
+Áp dụng các bước tính trên cho cấu trúc đề thi tiêu chuẩn gồm $5$ bảng dữ liệu ($N_{\text{tables}} = 5$) trên quỹ $3.500\text{ MB}$ của container $4\text{ GB}$, Bảng~\ref{table:uoc_tinh_chiu_tai} tổng hợp khả năng chịu tải theo từng mức quy mô dữ liệu.
 
 \begin{table}[!htb]
     \centering
     \small
     \setlength{\tabcolsep}{4pt}
     \renewcommand{\arraystretch}{1.18}
-    \begin{tabular}{|>{\raggedright\arraybackslash}p{3.6cm}|>{\raggedright\arraybackslash}p{2.6cm}|>{\raggedright\arraybackslash}p{2.5cm}|>{\raggedright\arraybackslash}p{5.2cm}|}
+    \begin{tabular}{|>{\raggedright\arraybackslash}p{3.1cm}|>{\raggedright\arraybackslash}p{2.1cm}|>{\raggedright\arraybackslash}p{1.9cm}|>{\raggedright\arraybackslash}p{2.3cm}|>{\raggedright\arraybackslash}p{4.5cm}|}
         \hline
-        \textbf{Kịch bản đề thi (5 bảng)} & \textbf{Dung lượng 1 DB ($S_{\text{db}}$)} & \textbf{Số SV tối đa ($N_{\text{sv}}$)} & \textbf{Đánh giá khả năng đáp ứng} \\ \hline
-        \textbf{Dữ liệu lớn:} $1.000.000$ bản ghi/bảng & $\approx 723\text{ MB}$ & $9$ sinh viên & Vượt ngưỡng bộ nhớ nếu tổ chức thi cả lớp; cần máy chủ tối thiểu $40\text{ GB}$ RAM để đáp ứng $50$ sinh viên. \\ \hline
-        \textbf{Dữ liệu vừa:} $100.000$ bản ghi/bảng & $\approx 80\text{ MB}$ & $83$ sinh viên & Đáp ứng trọn vẹn một lớp học tiêu chuẩn $50$ sinh viên trên cấu hình máy chủ thử nghiệm hiện tại. \\ \hline
-        \textbf{Dữ liệu thực hành chuẩn:} $5.000$ bản ghi/bảng & $\approx 11,6\text{ MB}$ & $> 500$ sinh viên (theo RAM) & Rất nhẹ về bộ nhớ; nút thắt thực tế chuyển sang năng lực xử lý CPU và băng thông mạng (khoảng $50$--$100$ người). \\ \hline
+        \textbf{Kịch bản đề (5 bảng)} & \textbf{Dung lượng 1 DB} & \textbf{Số SV tối đa} & \textbf{Max dòng/bảng (50 SV)} & \textbf{Đánh giá theo trần 4\,GB} \\ \hline
+        \textbf{Dữ liệu lớn:} $10^6$ dòng/bảng & $\approx 723\text{ MB}$ & $4$ SV & $\approx 86.600$ dòng & Cần tăng {\footnotesize\texttt{SANDBOX\_\allowbreak MEMORY\_\allowbreak LIMIT}} và RAM máy chủ nếu thi đông. \\ \hline
+        \textbf{Dữ liệu vừa:} $10^5$ dòng/bảng & $\approx 79,5\text{ MB}$ & $44$ SV & $\approx 86.600$ dòng & Sát mức $1$ lớp; nên nâng giới hạn RAM khi thi tập trung. \\ \hline
+        \textbf{Dữ liệu chuẩn:} $5.000$ dòng/bảng & $\approx 11,6\text{ MB}$ & $301$ SV & $\approx 86.600$ dòng & Đáp ứng tốt lớp học; còn chịu tác động bởi CPU, I/O và số thao tác đồng thời. \\ \hline
     \end{tabular}
-    \caption{Ước tính số lượng sinh viên thi đồng thời theo quy mô cơ sở dữ liệu mẫu}
+    \caption{Ước tính chịu tải theo quy mô cơ sở dữ liệu trên container \texttt{sandbox-db} (4\,GB)}
     \label{table:uoc_tinh_chiu_tai}
 \end{table}
 
-Kết quả phân tích cho thấy, với quy mô dữ liệu thực hành chuẩn từ $5.000$ đến $100.000$ bản ghi mỗi bảng (tương đương các bộ dữ liệu mẫu như \texttt{hotel\_demo} hoặc \texttt{CHUAN\_CHAM\_SQL\_20} đã dùng trong kiểm thử), hệ thống hoàn toàn đủ năng lực phục vụ đồng thời một lớp học $50$ sinh viên trên cấu hình máy chủ hiện tại mà không xảy ra hiện tượng tràn bộ nhớ sandbox.
+Kết quả phân tích cho thấy, với quy mô dữ liệu thực hành chuẩn khoảng $5.000$ bản ghi mỗi bảng (như các bộ dữ liệu mẫu đã dùng trong kiểm thử), giới hạn $4\text{ GB}$ của container \texttt{queryx-sandbox} đáp ứng dư dả về bộ nhớ cho một lớp học $50$ sinh viên; trong khi với đề có dữ liệu vừa ($10^5$ dòng/bảng) hoặc lớn ($10^6$ dòng/bảng), người vận hành có thể điều chỉnh biến \texttt{SANDBOX\_MEMORY\_LIMIT} và cấu hình máy chủ tương ứng.
 
 \subsubsection{Hạn mức của chức năng sinh đề trắc nghiệm bằng AI}
 
@@ -844,5 +856,4 @@ Bảng~\ref{table:han_muc_gemini} ghi hạn mức của hai mô hình mà hệ t
 Khi mô hình chính hết hạn mức, hệ thống tự chuyển sang mô hình dự phòng, nên số đề tối đa mỗi ngày là $20 + 500 = 520$ đề, trong đó phần lớn do mô hình dự phòng soạn. Nếu mỗi sinh viên dùng hết $3$ lượt, hệ thống phục vụ được khoảng $\lfloor 520 / 3 \rfloor = 173$ sinh viên mỗi ngày. Mô hình chính chỉ nhận $5$ lượt mỗi phút, nên khi nhiều sinh viên cùng tạo đề trong một phút, các yêu cầu vượt mức sẽ chuyển sang mô hình dự phòng.
 
 Khi cả hai mô hình đều hết hạn mức, sinh viên nhận thông báo AI đã hết lượt miễn phí; lượt của sinh viên không bị trừ và sinh viên vẫn làm được đề từ ngân hàng câu hỏi. Để phục vụ nhiều sinh viên hơn, ví dụ $1.000$ đề mỗi ngày, cần gắn tài khoản thanh toán để nâng dự án lên gói trả phí của Gemini API.
-
 \end{document}
